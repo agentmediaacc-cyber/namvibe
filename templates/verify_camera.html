@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Live-camera verification | {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth page-camera">
+  <div class="auth-wrap auth-wrap--wizard">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card auth-card--camera">
+      <h1 class="auth-title">Live-camera human verification</h1>
+      <p class="auth-subtitle">Complete a short, professional NamVibe human check. NamVibe analyzes your camera locally on this device. One clean, straight-on private security photo is captured after the frontal baseline succeeds; it is not a profile photo and is never shared with members.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% if not configured %}
+        <section class="verify-card" id="unavailable-panel">
+          <div class="verify-card__head">
+            <span class="verify-card__badge">!</span>
+            <div>
+              <h2 class="verify-card__title">Human verification is unavailable right now</h2>
+              <p class="verify-card__meta">NamVibe's local human verification engine is not active on this deployment.</p>
+            </div>
+          </div>
+          <div class="alert alert-warning">
+            Human verification is completed only by NamVibe's server-controlled local challenge.
+            Please return when the engine is available.
+          </div>
+          <a href="{{ url_for('registration_bp.registration_verify') }}" class="btn btn-full">Back to verification</a>
+        </section>
+      {% elif pipeline.human_passed %}
+        <section class="verify-card verify-card--done">
+          <div class="verify-card__head">
+            <span class="verify-card__badge verify-card__badge--ok">✓</span>
+            <div>
+              <h2 class="verify-card__title">Human Verified ✓</h2>
+              <p class="verify-card__meta">Your live interactive human challenge is complete.</p>
+            </div>
+          </div>
+          <a href="{{ url_for('registration_bp.registration_whatsapp_page') }}" class="btn btn-primary btn-full">Continue to WhatsApp verification</a>
+        </section>
+      {% else %}
+        <!-- Camera stage -->
+        <section class="verify-card" id="camera-panel">
+          <div class="camera-stage">
+            <video id="camera-view" autoplay playsinline muted aria-label="Your live camera view"></video>
+            <div class="camera-guide" aria-hidden="true"></div>
+            <div class="camera-scanline" aria-hidden="true"></div>
+            <div class="camera-corners" aria-hidden="true"></div>
+            <div class="camera-status" id="camera-status" role="status" aria-live="polite">Waiting for camera…</div>
+          </div>
+
+          <div class="verify-progress-wrap"><div class="verify-progress-bar"><span id="challenge-progress-bar"></span></div><p class="verify-progress" id="challenge-progress" role="status" aria-live="polite">Preparing challenge…</p></div>
+          <ol class="verify-checklist" start="1">
+            <li>Allow camera access when your browser asks.</li>
+            <li>Only one face may be visible and it must be large enough to read.</li>
+            <li>Follow the randomized head-movement instructions and return to center when asked.</li>
+            <li>Tap the requested shape using the keyboard or touch.</li>
+          </ol>
+
+          <div id="object-grid" class="object-grid" hidden aria-label="Shape challenge"></div>
+
+          <div class="camera-accessory-notice">
+            <strong>Before you begin</strong>
+            <p>For the best security check, remove sunglasses, a cap or hat, and anything covering your eyes or face. Clear prescription glasses may remain if your eyes and landmarks are visible.</p>
+          </div>
+          <label class="privacy-consent"><input type="checkbox" id="human-evidence-consent"> <span>I understand that one private straight-on security photo may be captured for account security and moderation review. It is not a profile photo and other members cannot view it.</span></label>
+          <button type="button" class="btn btn-primary btn-full" id="btn-human-submit" disabled>
+            I'm ready — start my review
+          </button>
+          <button type="button" class="btn btn-full" id="btn-camera-retry" hidden>Retry camera setup</button>
+          <p class="field-hint" id="human-hint">
+            Camera analysis stays on this device. NamVibe does not retain continuous video,
+            face landmarks, templates or embeddings. Only the successful straight-on
+            security photo is retained privately for authorized security review; head-turn
+            measurements remain temporary in browser memory.
+          </p>
+        </section>
+      {% endif %}
+
+      <form class="auth-footer" method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        Signed in as <strong>{{ session.get('username', '') }}</strong> · <button type="submit" class="link-button">Log out</button>
+      </form>
+    </div>
+  </div>
+  {% if configured and not pipeline.human_passed %}
+  <script src="/static/js/namvibe-landmark-geometry.js" defer></script>
+  <script src="/static/js/namvibe-local-landmarker.js" defer></script>
+  <script src="/static/js/namvibe-accessory-detector.js" defer></script>
+  <script src="/static/js/verify_camera.js" defer></script>
+  {% endif %}
+</body>
+</html>

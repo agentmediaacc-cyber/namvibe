@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Manual WhatsApp verification | {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <main class="auth-wrap">
+    <section class="auth-card">
+      <h1>Manual WhatsApp verification</h1>
+      <p class="auth-subtitle">Enter the sender number and code exactly as received. The stored code is never displayed here.</p>
+      {% if not requests %}<p>No pending verification requests.</p>{% endif %}
+      {% for item in requests %}
+      <article class="verify-card">
+        <h2>{{ item.username }}</h2>
+        <p>Registered number: <strong>{{ item.phone_masked }}</strong></p>
+        <p>Attempts: {{ item.attempts_made }}/{{ item.max_attempts }} · Expires: {{ item.expires_at }}</p>
+        <form method="post" action="{{ url_for('admin_review_bp.verify_manual_whatsapp', user_id=item.user_id) }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <label>Sender WhatsApp number
+            <input name="sender_phone" inputmode="tel" autocomplete="off" required>
+          </label>
+          <label>Received verification code
+            <input name="code" inputmode="text" autocomplete="off" maxlength="10" required>
+          </label>
+          <button type="submit">Verify number</button>
+        </form>
+        <form method="post" action="{{ url_for('admin_review_bp.reject_manual_whatsapp', user_id=item.user_id) }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <label>Reason
+            <input name="reason" maxlength="200" required>
+          </label>
+          <button type="submit">Reject</button>
+        </form>
+      </article>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

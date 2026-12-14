@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS dating_finance_policy (
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ recipient_percent INTEGER NOT NULL DEFAULT 60 CHECK(recipient_percent BETWEEN 0 AND 100),
+ minimum_minor INTEGER NOT NULL DEFAULT 10000 CHECK(minimum_minor BETWEEN 100 AND 10000000),
+ hold_days INTEGER NOT NULL DEFAULT 7 CHECK(hold_days BETWEEN 1 AND 90),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO dating_finance_policy(id) VALUES(1) ON CONFLICT DO NOTHING;
+ALTER TABLE dating_finance_policy ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dating_finance_policy FROM PUBLIC;

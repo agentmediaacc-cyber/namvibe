@@ -1,1135 +1,1598 @@
-import os
-import time
-from datetime import datetime, timezone
-from functools import wraps
-
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for, jsonify
-from werkzeug.utils import secure_filename
-
-from services.auth_service import refresh_chain_session, set_current_user_password
-from services.auth_service import best_effort_age_dob_update
-from services.session_service import (
-    is_logged_in, 
-    get_current_auth_user, 
-    refresh_supabase_session_if_needed,
-    clear_auth_session,
-    K_USER_ID, K_PROFILE_WARNING, K_AGE_CHECK_REQUIRED, K_PENDING_DATE_OF_BIRTH
+"""
+NamVibe Profile Routes — Complete Blueprint
+All required page routes, action routes, and API endpoints.
+CSRF via app.before_request, rate limiting via in-memory buckets.
+"""
+import logging
+from pathlib import Path
+from flask import (
+    Blueprint, render_template, request, redirect, url_for,
+    session, jsonify, abort, flash, make_response, send_file
 )
-from services.notification_service import get_my_notifications
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from services.profile_service import (
-    block_profile,
-    bootstrap_profile_for_current_user,
-    create_or_update_profile,
-    favorite_profile,
-    follow_profile,
-    get_current_profile,
-    get_profile_bundle,
-    get_profile_by_id,
-    get_profile_by_username,
-    get_profile_content,
-    get_profile_settings,
-    get_profile_stats,
-    is_adult_profile,
-    is_profile_complete,
-    like_profile,
-    record_profile_view,
-    report_profile,
-    update_profile,
-    update_profile_setup,
-    upload_profile_avatar,
-    upload_profile_cover,
-    verify_profile_age,
-    _age_from_dob,
-    normalize_dob,
+    get_full_profile, get_public_profile, get_public_profile_extras,
+    get_core_profile, upsert_core_profile,
+    update_profile, get_profile_by_username, get_profile_by_member_id,
+    check_username_available, _normalize_username, _validate_username, _check_rate,
+    get_photos, get_all_interests, get_user_interests, set_user_interests,
+    toggle_interest, get_prompts, upsert_prompt, delete_prompt,
+    get_privacy, update_privacy, get_privacy_v2, update_privacy_v2,
+    is_blocked, block_user, unblock_user, get_blocked_users,
+    report_user,
+    like_profile, is_liked, follow_user, unfollow_user, is_following,
+    get_follow_counts, get_followers, get_following,
+    wave_user,
+    add_media, add_photo, delete_media, delete_photo, set_primary_media,
+    set_primary_photo, reorder_media, reorder_photos,
+    get_albums, create_album,
+    get_profile_goals, set_profile_goals, get_all_goals,
+    get_lifestyle, upsert_lifestyle,
+    get_looking_for, upsert_looking_for,
+    get_personality, upsert_personality,
+    record_profile_view, get_profile_viewers, get_view_count, get_view_stats,
+    get_analytics_summary,
+    get_active_sessions, revoke_session, revoke_all_sessions,
+    get_devices, get_login_history, get_security_events,
+    get_onboarding, update_onboarding, create_onboarding,
+    calculate_completion, get_wallet_summary,
+    get_social_links, add_social_link, remove_social_link,
+    get_timeline, add_timeline_event, get_travel, upsert_travel,
+    get_user_badges, get_verification_records,
+    get_moderation_status, is_account_active, is_profile_visible_to,
+    generate_qr_token, verify_qr_token,
+    generate_profile_qr_svg, generate_profile_qr_png_bytes,
+    generate_profile_qr_svg_str,
+    get_profile_canonical_url, can_share_qr,
+    log_security_event, log_privacy_audit, log_moderation,
+    VALID_REPORT_REASONS, VALID_MEDIA_TYPES, VALID_VISIBILITY,
 )
-from services.profile_dashboard_service import build_profile_dashboard
-from services.storage_service import upload_avatar, upload_cover, upload_verification_file
-from services.logging_service import log_error, log_warning
 
-profile_bp = Blueprint("profile", __name__, url_prefix="/profile")
+from services.location_service import (
+    upsert_location, get_current_location, remove_location,
+    get_visible_location, get_distance_between, find_nearby_users,
+    get_nearby_count, reverse_geocode, validate_coordinates,
+    update_visibility, get_permission_status,
+)
+from services.friend_service import get_friends, get_friend_requests, get_sent_requests
+from services.registration_service import MIN_AGE
 
-UPLOAD_MAP = {
-    "avatar": "static/uploads/profile/avatars",
-    "cover": "static/uploads/profile/covers",
-    "verification": "static/uploads/profile/verifications",
-}
+logger = logging.getLogger("namvibe.profile")
+profile_bp = Blueprint("profile_bp", __name__, url_prefix="/profile")
+
+# Deferred imports to avoid circular import with app.py
+_app = None
+
+def _get_app():
+    global _app
+    if _app is None:
+        import app as _mod
+        _app = _mod
+    return _app
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _uid():
+    return session.get("user_id")
 
 
-def _is_production_env():
-    if os.getenv("CHAIN_FAST_LOCAL") == "1":
+def _require_auth():
+    mod = _get_app()
+    auth_redirect = mod.require_auth()
+    if auth_redirect:
+        return None, auth_redirect
+    return _uid(), None
+
+
+def _rate_check(key, limit=30, window=60):
+    uid = _uid()
+    if uid:
+        key = f"profile:{key}:{uid}"
+    if not _check_rate(key, limit, window):
         return False
-    return os.getenv("FLASK_ENV") == "production" or os.getenv("ENV") == "production"
+    return True
 
 
-def login_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not is_logged_in():
-            if session.get("refresh_token"):
-                refresh_supabase_session_if_needed()
-        if not is_logged_in():
-            if request.path.startswith('/api/'):
-                return jsonify({"error": "Unauthorized", "message": "Authentication required"}), 401
-            return redirect(url_for("auth.login", next=request.path))
-        return f(*args, **kwargs)
-
-    return decorated_function
+def _json_or_redirect(data=None, error=None, status=200, redirect_url=None):
+    if request.headers.get("Accept") == "application/json" or request.path.startswith("/api/"):
+        if error:
+            return jsonify({"error": error}), status
+        return jsonify(data or {}), status
+    if error:
+        flash(error, "error")
+    elif data:
+        flash(data.get("message", "Success"), "success")
+    return redirect(redirect_url or url_for("homepage"))
 
 
-def save_upload(file, folder):
-    if not file or not file.filename:
-        return None
-    os.makedirs(folder, exist_ok=True)
-    filename = secure_filename(file.filename)
-    filename = f"{int(time.time())}_{filename}"
-    path = os.path.join(folder, filename)
-    file.save(path)
-    return "/" + path
+def _profile_redirect(target_id):
+    if not target_id:
+        return url_for("homepage")
+    mod = _get_app()
+    with mod._db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT username FROM users WHERE id = %s", (target_id,))
+            row = cur.fetchone()
+    if row:
+        return url_for("profile_bp.profile_public", username=row[0])
+    return url_for("homepage")
 
 
-def _profile_form_defaults():
-    return {
-        "email": session.get("email"),
-        "full_name": session.get("full_name", ""),
-        "username": session.get("email", "").split("@")[0] if session.get("email") else "",
-        "premium_tier": "free",
-        "profile_type": "member",
-    }
+def _db():
+    return _get_app()._db()
 
 
-def _redirect_back(username=None):
-    return redirect(request.referrer or (url_for("profile.public_profile", username=username) if username else url_for("profile.my_profile")))
+def _is_registration_profile(conn, user_id):
+    """Return true for accounts that already completed the signup funnel."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM registration_account WHERE user_id=%s", (user_id,))
+        return cur.fetchone() is not None
 
 
-def _session_profile_stub():
-    email = session.get("auth_email") or ""
-    username = session.get("username") or (email.split("@")[0] if "@" in email else "chainuser")
-    full_name = session.get("full_name") or username.replace("_", " ").title()
-    return _with_profile_defaults({
-        "id": session.get("profile_id"),
-        "auth_user_id": session.get("auth_user_id"),
-        "email": email,
-        "username": username,
-        "full_name": full_name,
-        "display_name": full_name,
-        "avatar_url": None,
-        "date_of_birth": session.get(K_PENDING_DATE_OF_BIRTH),
-        "profile_completed": False,
-        "profile_type": "member",
-    })
+def _safe_profile_view(target_id, viewer_id=None):
+    with _db() as conn:
+        if not is_account_active(conn, target_id):
+            return None, "Profile not found."
+        if viewer_id and viewer_id != target_id:
+            if is_blocked(conn, target_id, viewer_id):
+                return None, "Profile not found."
+            if is_blocked(conn, viewer_id, target_id):
+                return None, "You have blocked this user."
+            if not is_profile_visible_to(conn, target_id, viewer_id):
+                return None, "Profile not found."
+        profile = get_public_profile(conn, target_id, viewer_id)
+    return profile, None
 
 
-def _safe_number(value, default=0):
-    try:
-        if value in (None, ""):
-            return default
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
-
-
-def _with_profile_defaults(profile):
-    profile = dict(profile or {})
-    username = profile.get("username") or "chainuser"
-    display_name = profile.get("display_name") or profile.get("full_name") or username.replace("_", " ").title()
-    created_at = profile.get("created_at") or datetime.now(timezone.utc).isoformat()
-    profile.setdefault("id", profile.get("auth_user_id") or session.get("profile_id") or session.get("auth_user_id") or "local-profile")
-    profile.setdefault("auth_user_id", profile.get("id"))
-    profile["username"] = username
-    profile["display_name"] = display_name
-    profile["full_name"] = profile.get("full_name") or display_name
-    profile["bio"] = profile.get("bio") or ""
-    profile["avatar_url"] = profile.get("avatar_url") or profile.get("profile_photo")
-    profile["cover_url"] = profile.get("cover_url")
-    profile["location"] = profile.get("location") or profile.get("current_location") or profile.get("town") or profile.get("region") or profile.get("country_origin") or "Namibia"
-    profile["current_location"] = profile.get("current_location") or profile["location"]
-    profile["website"] = profile.get("website") or profile.get("portfolio_url") or ""
-    profile["is_verified"] = bool(profile.get("is_verified") or profile.get("verified") or profile.get("email_verified"))
-    profile["verified"] = bool(profile.get("verified") or profile["is_verified"])
-    profile["email_verified"] = bool(profile.get("email_verified") or profile["is_verified"])
-    profile["rank"] = profile.get("rank") or "New Member"
-    profile["created_at"] = created_at
-    profile["last_login_at"] = profile.get("last_login_at") or profile.get("last_active") or profile.get("updated_at") or created_at
-    profile["followers_count"] = _safe_number(profile.get("followers_count"))
-    profile["following_count"] = _safe_number(profile.get("following_count"))
-    profile["posts_count"] = _safe_number(profile.get("posts_count"))
-    profile["reels_count"] = _safe_number(profile.get("reels_count"))
-    profile["total_likes"] = _safe_number(profile.get("total_likes"))
-    profile["profile_views"] = _safe_number(profile.get("profile_views"))
-    profile["wallet_balance"] = float(profile.get("wallet_balance") or 0)
-    profile["chain_score"] = _safe_number(profile.get("chain_score"))
-    profile["trust_score"] = _safe_number(profile.get("trust_score"))
-    profile["dating_mode_enabled"] = bool(profile.get("dating_mode_enabled"))
-    profile["skills"] = profile.get("skills") or []
-    return profile
-
-
-def _profile_fallback_context():
-    viewer = _session_profile_stub()
-    return {
-        "unread_count": 0,
-        "viewer": viewer,
-        "profile": viewer,
-        "setup_warning": True,
-        "profile_fallback": True,
-        "current_year": datetime.now(timezone.utc).year,
-        "stats": {},
-        "content": {"posts": [], "reels": [], "rooms": [], "stories": []},
-        "activity": [],
-        "wallet": {},
-        "creator_tools": {},
-        "actions": [],
-        "presence": {"status": "offline"},
-        "is_following": False,
-        "is_page_liked": False,
-        "public_stats": {"posts": 0, "followers": 0, "reels": 0, "likes": 0},
-        "completion": {"percentage": 0, "missing_fields": []},
-        "level": {"title": "New Member", "score": 0, "next_target": 10, "progress_pct": 0},
-        "permissions": {"can_message": True, "can_call": True, "can_contact_email": bool(viewer.get("email"))},
-        "contact": {"message": True, "call": True, "email": bool(viewer.get("email")), "whatsapp": False},
-        "creator": {},
-        "marketplace": {"items": [], "featured_products": []},
-        "dating": {},
-        "portfolio": {"skills": []},
-        "ai": {},
-        "live": {"go_live_url": "/live/studio"},
-        "calls": {},
-        "reputation": {},
-        "achievements": [],
-        "theme_options": ["Namibia Gold", "Ocean Blue", "Emerald Green", "Royal Purple", "Dark Premium"],
-        "pinned": {"posts": [], "reels": [], "products": []},
-    }
-
-
-def _apply_profile_session(profile, fallback_email=None):
-    if not profile:
-        return
-    profile_id = profile.get("id")
-    auth_user_id = profile.get("auth_user_id") or session.get("auth_user_id") or session.get("user_id")
-    email = profile.get("email") or fallback_email or session.get("auth_email") or session.get("email")
-    if profile_id:
-        session["profile_id"] = profile_id
-    if auth_user_id:
-        session["user_id"] = auth_user_id
-        session["auth_user_id"] = auth_user_id
-    if email:
-        session["email"] = email
-    if profile.get("username"):
-        session["username"] = profile.get("username")
-    session.modified = True
-
-
-def _render_profile_index(profile, viewer=None, status_code=200, unread_count=0, setup_warning=False, bundle=None):
-    try:
-        bundle = bundle or get_profile_bundle(profile_id=profile["id"], viewer=viewer)
-    except Exception as error:
-        log_warning("profile_bundle_route_failed", profile_id=profile.get("id"), error=str(error))
-        bundle = None
-    if not bundle:
-        log_warning("profile_bundle_missing", profile_id=profile.get("id"), username=profile.get("username"))
-        fallback = _profile_fallback_context()
-        fallback["profile"] = _with_profile_defaults(profile)
-        fallback["viewer"] = _with_profile_defaults(viewer or profile)
-        try:
-            from services.profile_service import get_profile_content, get_profile_stats
-            fallback["content"] = get_profile_content(profile.get("id"))
-            fallback["stats"] = get_profile_stats(profile.get("id"))
-        except Exception:
-            pass
-        return render_template("profile/index.html", **fallback), status_code
-    try:
-        dashboard = build_profile_dashboard(profile=profile, viewer=viewer, bundle=bundle)
-    except Exception as error:
-        log_warning("profile_dashboard_build_failed", profile_id=profile.get("id"), error=str(error))
-        dashboard = {}
-    render_bundle = dict(bundle)
-    render_profile = _with_profile_defaults(dashboard.get("profile") or render_bundle.pop("profile", profile))
-    render_bundle.pop("profile", None)
-    context = {
-        "unread_count": unread_count,
-        "viewer": viewer,
-        "profile": render_profile,
-        "setup_warning": setup_warning,
-    }
-    context.update(render_bundle)
-    context.update(dashboard)
-    context["profile"] = render_profile
-    context["viewer"] = _with_profile_defaults(viewer) if viewer else None
-    return render_template("profile/index.html", **context), status_code
-
-
-def _resolve_profile_route(username=None, user_id=None):
-    viewer = get_current_profile() if is_logged_in() else None
-    profile = None
-    if username:
-        cleaned_username = username[1:] if username.startswith("@") else username
-        profile = get_profile_by_username(cleaned_username)
-    elif user_id:
-        profile = get_profile_by_id(user_id)
-
-    if not profile:
-        log_warning("public_profile_missing", username=username, user_id=user_id)
-        return render_template("profile/not_found.html", username=username or user_id or ''), 404
-
-    if viewer and viewer.get("id") != profile.get("id"):
-        record_profile_view(profile.get("id"), viewer.get("id"))
-
-    return _render_profile_index(profile, viewer=viewer)
-
-
-
-
-@profile_bp.route("/")
-@login_required
-def my_profile():
-    try:
-        if not _is_production_env() and (session.get("profile_id") or session.get("auth_user_id")):
-            session["age_verified"] = True
-            session["age_check_required"] = False
-            session.modified = True
-
-        # Trust session age check if explicitly False
-        if session.get(K_AGE_CHECK_REQUIRED) is True:
-            return redirect(url_for("profile.age_check"))
-
-        viewer = get_current_profile()
-        if not viewer:
-            if not _is_production_env() and session.get("profile_id"):
-                viewer = _session_profile_stub()
-                context = _profile_fallback_context()
-                context["profile"] = viewer
-                context["viewer"] = viewer
-                try:
-                    context["content"] = get_profile_content(viewer.get("id"))
-                    context["stats"] = get_profile_stats(viewer.get("id"))
-                except Exception:
-                    pass
-                return render_template("profile/index.html", **context)
-            session[K_PROFILE_WARNING] = True
-            log_warning(
-                "profile_missing_for_session",
-                auth_user_id=session.get("auth_user_id") or session.get("user_id"),
-                profile_id=session.get("profile_id"),
-                email=session.get("auth_email") or session.get("email"),
-            )
-            return redirect(url_for("profile.create_profile"))
-
-        if viewer.get("profile_fallback"):
-            context = _profile_fallback_context()
-            context["profile"] = viewer
-            context["viewer"] = viewer
-            try:
-                context["content"] = get_profile_content(viewer.get("id"))
-                context["stats"] = get_profile_stats(viewer.get("id"))
-            except Exception:
-                pass
-            return render_template("profile/index.html", **context)
-
-        session.pop(K_PROFILE_WARNING, None)
-
-        ok, result = verify_profile_age(viewer)
-        if not ok:
-            # Final fallback: if session says we already passed, trust it
-            if session.get(K_AGE_CHECK_REQUIRED) is False:
-                ok = True
-                result = None
-
-            if not ok:
-                if result == "REDIRECT_AGE_CHECK":
-                    session[K_AGE_CHECK_REQUIRED] = True
-                    return redirect(url_for("profile.age_check"))
-                log_warning("profile_age_verification_failed", profile_id=viewer.get("id"), detail=result)
-                return render_template("auth/profile_error.html", error_detail=result), 200
-
-        if not is_profile_complete(viewer):
-            return redirect(url_for("profile.onboarding"))
-
-        try:
-            bundle = get_profile_bundle(profile_id=viewer["id"], viewer=viewer)
-        except Exception as error:
-            log_warning("profile_bundle_current_failed", profile_id=viewer.get("id"), error=str(error))
-            bundle = None
-        if not bundle:
-            session[K_PROFILE_WARNING] = True
-            log_warning("profile_bundle_missing_for_current_user", profile_id=viewer.get("id"))
-            context = _profile_fallback_context()
-            context["profile"] = viewer
-            context["viewer"] = viewer
-            try:
-                context["content"] = get_profile_content(viewer.get("id"))
-                context["stats"] = get_profile_stats(viewer.get("id"))
-            except Exception:
-                pass
-            return render_template("profile/index.html", **context)
-
-        try:
-            _, _, unread_count = get_my_notifications()
-        except Exception as error:
-            log_warning("profile_notifications_failed", profile_id=viewer.get("id"), error=str(error))
-            unread_count = 0
-        setup_warning = session.get(K_PROFILE_WARNING)
-        return _render_profile_index(
-            viewer,
-            viewer=viewer,
-            unread_count=unread_count,
-            setup_warning=setup_warning,
-            bundle=bundle,
-        )
-    except Exception as error:
-        log_error("profile_route_failed", route="/profile/", error=str(error))
-        return render_template("auth/profile_error.html", error_detail="Profile could not be loaded right now."), 500
-
-
-@profile_bp.route("/age-check", methods=["GET", "POST"])
-@login_required
-def age_check():
-    viewer = _session_profile_stub()
-
-    error = None
-    if request.method == "POST":
-        raw_dob = request.form.get("date_of_birth")
-        dob = normalize_dob(raw_dob)
-        age = _age_from_dob(dob)
-
-        if age is None:
-            error = "Please enter a valid date of birth (DD/MM/YYYY or YYYY-MM-DD)."
-        elif age < 18:
-            # Explicitly block if underage
-            return render_template("auth/profile_error.html", error_detail="NamVibe is only available to users 18 and older."), 200
-        else:
-            session["age_verified"] = True
-            session[K_PENDING_DATE_OF_BIRTH] = dob
-            session["date_of_birth"] = dob
-            session[K_AGE_CHECK_REQUIRED] = False
-            session["age_check_required"] = False
-
-            # Ensure session active
-            if viewer.get("id"):
-                session["profile_id"] = viewer.get("id")
-            if viewer.get("auth_user_id"):
-                session["auth_user_id"] = viewer.get("auth_user_id")
-                session["user_id"] = viewer.get("auth_user_id")
-
-            saved = best_effort_age_dob_update(viewer.get("id"), viewer.get("auth_user_id"), dob)
-            if saved:
-                session.pop(K_PROFILE_WARNING, None)
-                flash("Age verified. Welcome back!", "success")
-            else:
-                session[K_PROFILE_WARNING] = True
-                flash("Age verified. Profile setup is finishing.", "warning")
-
-            session.modified = True
-            return redirect(url_for("profile.my_profile"))
-    return render_template("profile/age_check.html", error=error, viewer=viewer, current_year=datetime.now(timezone.utc).year)
-
-
-@profile_bp.route("/retry-bootstrap", methods=["GET", "POST"])
-@login_required
-def retry_bootstrap():
-    ok, result = bootstrap_profile_for_current_user()
-    if ok:
-        session.pop(K_PROFILE_WARNING, None)
-        flash("Profile sync successful.", "success")
-        return redirect(url_for("profile.my_profile"))
-    
-    return render_template("auth/profile_error.html", error_detail=f"Profile sync failed: {result}")
-
-
-@profile_bp.route("/create", methods=["GET", "POST"])
-@login_required
-def create_profile():
-    return redirect(url_for("profile.onboarding"))
-
+# ---------------------------------------------------------------------------
+# 1. PAGE ROUTES
+# ---------------------------------------------------------------------------
 
 @profile_bp.route("/setup", methods=["GET", "POST"])
-@login_required
-def setup_profile():
-    return redirect(url_for("profile.onboarding"))
+def setup_details():
+    from services.registration_service import validate_legal_name, validate_phone, validate_gender
+    uid, denied = _require_auth()
+    if denied:
+        return denied
+    values = {}
+    errors = {}
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT r.legal_first_name, u.account_status FROM registration_account r "
+            "JOIN users u ON u.id=r.user_id WHERE r.user_id=%s FOR UPDATE OF r", (uid,)
+        ).fetchone()
+        if not row or row[1] != "registered":
+            return redirect(url_for("profile_bp.profile_view"))
+        if row[0]:
+            return redirect(url_for("profile_bp.profile_view"))
+        if request.method == "POST":
+            values = {k: request.form.get(k, "").strip() for k in
+                      ("legal_first_name", "legal_last_name", "phone", "gender")}
+            for k, label in (("legal_first_name", "First name"), ("legal_last_name", "Surname")):
+                ok, msg = validate_legal_name(values[k], label)
+                if not ok:
+                    errors[k] = msg
+            ok, phone, msg = validate_phone(values["phone"])
+            if not ok:
+                errors["phone"] = msg
+            elif conn.execute("SELECT 1 FROM registration_account WHERE phone_e164=%s "
+                              "AND phone_verified AND user_id<>%s", (phone, uid)).fetchone():
+                errors["phone"] = "That phone number is already verified on another account."
+            ok, gender = validate_gender(values["gender"])
+            if not ok:
+                errors["gender"] = gender
+            if not errors:
+                conn.execute("UPDATE registration_account SET legal_first_name=%s, legal_last_name=%s, "
+                             "phone_e164=%s, gender=%s, updated_at=now() WHERE user_id=%s",
+                             (values["legal_first_name"], values["legal_last_name"], phone, gender, uid))
+                conn.execute("UPDATE users SET gender=%s WHERE id=%s", (gender, uid))
+                return redirect(url_for("profile_bp.profile_view"))
+    return render_template("signup.html", profile_setup=True, values=values, errors=errors)
+
+
+@profile_bp.route("")
+def profile_view():
+    uid, err = _require_auth()
+    if err:
+        return err
+    with _db() as conn:
+        from services.media_service import get_profile_avatar_url, get_profile_cover_media, get_albums_for_viewer
+        from services.post_service import user_posts
+        from services.read_group import together
+        details = (get_full_profile, get_core_profile, get_prompts, get_user_interests,
+                   get_profile_goals, get_privacy, get_privacy_v2, get_social_links,
+                   get_lifestyle, get_personality, get_looking_for, get_onboarding, get_follow_counts)
+        (profile, core, prompts, interests, goals, privacy, privacy_v2, social_links,
+         lifestyle, personality, looking_for, onboarding, follow_counts, avatar_url, cover,
+         photos, posts, albums, friend_preview, registration) = together(
+            conn, *(lambda db, getter=getter: getter(db, uid) for getter in details),
+            lambda db: get_profile_avatar_url(db, uid, viewer_id=uid),
+            lambda db: get_profile_cover_media(db, uid, viewer_id=uid),
+            lambda db: get_photos(db, uid, include_hidden=True),
+            lambda db: user_posts(db, uid, uid, limit=6),
+            lambda db: get_albums_for_viewer(db, uid, uid),
+            lambda db: get_friends(db, uid, limit=6),
+            lambda db: db.execute(
+                "SELECT r.legal_first_name IS NOT NULL AND r.legal_last_name IS NOT NULL AND r.phone_e164 IS NOT NULL, "
+                "u.account_status FROM registration_account r JOIN users u ON u.id=r.user_id WHERE r.user_id=%s", (uid,)
+            ).fetchone(),
+        )
+        if not profile:
+            flash("Profile not found.", "error")
+            return redirect(url_for("homepage"))
+        if avatar_url:
+            profile["avatar"] = avatar_url
+        if cover:
+            if cover["media_type"] == "cover_video":
+                profile["cover_video"] = cover["file_url"]
+                profile["cover_image"] = cover.get("thumb_url") or "/static/img/default-cover.webp"
+            else:
+                profile["cover_image"] = cover["file_url"]
+        core = core or {}
+        profile["core"] = core
+        first_photo_url = "/auth/register/photo" if registration and registration[1] == "registered" else "/profile/media"
+        setup_steps = [("Create account", True, None)]
+        if registration:
+            setup_steps.append(("Private account details", registration[0], "/profile/setup"))
+        setup_steps.extend([
+            ("Profile photo", bool(profile.get("avatar")), first_photo_url),
+            ("Bio", bool((profile.get("bio") or "").strip()), "/profile/edit#bio"),
+        ])
+        setup_finished = bool(onboarding and onboarding.get("completed"))
+        setup_percent = 100 if setup_finished else round(100 * sum(bool(done) for _, done, _ in setup_steps) / len(setup_steps))
+        if setup_finished:
+            setup_steps = []
+        display_name = (core.get("display_name") or profile.get("username") or "").strip()
+        for post in posts:
+            post["display_name"] = display_name
+            post["avatar"] = profile.get("avatar") or ""
+        avatars = together(conn, *(lambda db, mid=friend["id"]: get_profile_avatar_url(db, mid, viewer_id=uid)
+                                  for friend in friend_preview))
+        for friend, avatar in zip(friend_preview, avatars):
+            friend["avatar"] = avatar or ""
+    return render_template("profile/view.html",
+        profile=profile, core=core, photos=photos, prompts=prompts,
+        interests=interests, goals=goals, privacy=privacy, privacy_v2=privacy_v2,
+        setup_steps=setup_steps, setup_percent=setup_percent, first_photo_url=first_photo_url,
+        setup_has_registration=bool(registration),
+        social_links=social_links, lifestyle=lifestyle,
+        personality=personality, looking_for=looking_for,
+        follow_counts=follow_counts, posts=posts, albums=albums,
+        friend_preview=friend_preview,
+        user=profile, is_own=True,
+        viewer_id=uid, is_liked=False, is_following=False)
+
+
+@profile_bp.route("/photo/<uuid:media_id>", methods=["GET"])
+def profile_photo(media_id):
+    """Serve signup-photo bytes only through the current media audience policy."""
+    from services.media_service import can_view_media
+    viewer_id = _uid()
+    with _db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT pm.user_id, pm.storage_path, pm.mime_type, pm.review_status, "
+                "u.account_status, pm.storage_bucket, pm.visibility_level, pm.media_category, "
+                "pm.is_visible, pm.moderation_status, pm.album_id "
+                "FROM profile_media pm JOIN users u ON u.id = pm.user_id "
+                "WHERE pm.id = %s AND pm.media_type = 'profile_photo'", (media_id,))
+            row = cur.fetchone()
+        if not row:
+            return jsonify({"error": "Photo not found."}), 404
+        owner_id, storage_path, mime_type, review_status, account_status = row[:5]
+        media = {"id": media_id, "user_id": owner_id, "media_type": "profile_photo",
+                 "storage_path": storage_path, "mime_type": mime_type, "review_status": review_status,
+                 "storage_bucket": row[5], "visibility_level": row[6], "media_category": row[7],
+                 "is_visible": row[8], "moderation_status": row[9], "album_id": row[10]}
+        if (row[5] != "namvibe_private" or not storage_path or
+                account_status in {"suspended", "blocked", "rejected", "deactivated", "inactive", "deleted"} or
+                not can_view_media(conn, media, viewer_id)):
+            return jsonify({"error": "Photo not found."}), 404
+    root = Path(os.getenv("NAMVIBE_PRIVATE_STORAGE_ROOT", "instance/private")).resolve()
+    path = (root / storage_path).resolve()
+    if root not in path.parents or not path.is_file():
+        return jsonify({"error": "Photo unavailable."}), 404
+    response = send_file(path, mimetype=mime_type, as_attachment=False,
+                         download_name="profile-photo.jpg")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @profile_bp.route("/edit", methods=["GET", "POST"])
-@login_required
-def edit_profile():
-    viewer = get_current_profile()
-    if not viewer:
-        return redirect(url_for("profile.onboarding"))
-    
-    ok, result = verify_profile_age(viewer)
-    if not ok:
-        if result == "REDIRECT_AGE_CHECK":
-            return redirect(url_for("profile.age_check"))
-        return render_template("auth/profile_error.html", error_detail=result), 200
-        
-    if not is_profile_complete(viewer):
-        return redirect(url_for("profile.onboarding"))
-    setup_mode = request.args.get("setup") == "1"
+def profile_edit():
+    from urllib.parse import urlsplit
+    from services.profile_service import _normalize_enum, _ENUM_VALUES
 
-    if request.method == "POST":
-        data = dict(request.form)
-        
-        # Avatar Upload
-        avatar_file = request.files.get("avatar")
-        if avatar_file and avatar_file.filename:
-            res, err = upload_avatar(viewer["id"], avatar_file)
-            if res:
-                data["avatar_url"] = res["public_url"]
-                data["avatar_upload_id"] = res["upload_id"]
-            else:
-                flash(f"Avatar upload failed: {err}", "error")
-
-        # Cover Upload
-        cover_file = request.files.get("cover")
-        if cover_file and cover_file.filename:
-            res, err = upload_cover(viewer["id"], cover_file)
-            if res:
-                data["cover_url"] = res["public_url"]
-                data["cover_upload_id"] = res["upload_id"]
-            else:
-                flash(f"Cover upload failed: {err}", "error")
-
-        ok, result = update_profile_setup(viewer["id"], data) if setup_mode else update_profile(viewer["auth_user_id"], data)
-        if ok:
-            return redirect(url_for("profile.my_profile"))
-        return render_template("profile/edit.html", error=result, profile=viewer, form=request.form)
-
-    progress = viewer.get("profile_completion", 0)
-    return render_template("profile/edit.html", profile=viewer, form=viewer, setup_mode=setup_mode, progress=progress)
-
-
-@profile_bp.route("/@<username>")
-@profile_bp.route("/id/<user_id>")
-def view_profile(username=None, user_id=None):
-    try:
-        return _resolve_profile_route(username=username, user_id=user_id)
-    except Exception as error:
-        log_error("view_profile_failed", username=username, user_id=user_id, error=str(error))
-        return render_template("profile/not_found.html", username=username or user_id or ''), 404
-
-
-@profile_bp.route("", methods=["GET"])
-def my_profile_no_slash():
-    return redirect(url_for("profile.my_profile"), code=308)
-
-
-@profile_bp.route("/<username>")
-def public_profile(username):
-    try:
-        return _resolve_profile_route(username=username)
-    except Exception as error:
-        log_error("public_profile_failed", username=username, error=str(error))
-        return render_template("profile/not_found.html", username=username or ''), 404
-
-
-@profile_bp.route("/api/summary")
-@login_required
-def api_profile_summary():
-    """Lightweight profile summary endpoint for lazy loading."""
-    try:
-        viewer = get_current_profile()
-        if not viewer:
-            return jsonify({"error": "Unauthorized"}), 401
-        profile = get_profile_by_id(viewer["id"])
+    uid, err = _require_auth()
+    if err:
+        return err
+    errors = {}
+    status = 200
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
         if not profile:
-            return jsonify({"error": "Profile not found"}), 404
-        return jsonify({
-            "id": profile.get("id"),
-            "username": profile.get("username"),
-            "display_name": profile.get("display_name"),
-            "avatar_url": profile.get("avatar_url"),
-            "bio": profile.get("bio"),
-            "location": profile.get("location"),
-            "is_verified": bool(profile.get("is_verified")),
-            "is_online": bool(profile.get("is_online")),
-            "followers_count": profile.get("followers_count", 0),
-            "following_count": profile.get("following_count", 0),
-            "posts_count": profile.get("posts_count", 0),
-        }), 200
-    except Exception as e:
-        log_error("api_profile_summary_failed", error=str(e))
-        return jsonify({"error": "Summary unavailable"}), 500
+            return redirect(url_for("homepage"))
+        core = get_core_profile(conn, uid) or {}
+        photos = get_photos(conn, uid, include_hidden=True)
+        prompts = get_prompts(conn, uid)
+        interests = get_user_interests(conn, uid)
+        all_interests = get_all_interests(conn)
+        goals = get_profile_goals(conn, uid)
+        all_goals = get_all_goals(conn)
+        lifestyle = get_lifestyle(conn, uid) or {}
+        looking_for = get_looking_for(conn, uid) or {}
+        personality_data = get_personality(conn, uid) or {}
+        social_links = get_social_links(conn, uid)
+        if request.method == "POST":
+            if not _rate_check("edit", 10, 60):
+                errors["_form"] = "Too many edits. Try again in a minute."
+                status = 429
+            form = request.form
+            full_form = form.get("_profile_form") == "full"
 
+            def text_fields(spec):
+                values = {}
+                for field, maximum in spec.items():
+                    if field not in form:
+                        continue
+                    value = form.get(field, "").strip()
+                    if len(value) > maximum:
+                        errors[field] = f"{field.replace('_', ' ').capitalize()} must be {maximum} characters or fewer."
+                    values[field] = value
+                return values
 
-@profile_bp.route("/api/activity")
-@login_required
-def api_profile_activity():
-    """Lightweight profile activity endpoint for lazy loading."""
-    try:
-        viewer = get_current_profile()
-        if not viewer:
-            return jsonify({"error": "Unauthorized"}), 401
-        from services.profile_service import get_profile_activity
-        activity = get_profile_activity(viewer["id"]) or {}
-        return jsonify({
-            "posts": activity.get("posts", []),
-            "reels": activity.get("reels", []),
-            "stories": activity.get("stories", []),
-        }), 200
-    except Exception as e:
-        log_error("api_profile_activity_failed", error=str(e))
-        return jsonify({"error": "Activity unavailable"}), 500
+            def number_field(field, minimum, maximum, target):
+                if field not in form:
+                    return
+                value = form.get(field, "").strip()
+                target[field] = None
+                if not value:
+                    return
+                try:
+                    number = int(value)
+                    if not minimum <= number <= maximum:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    errors[field] = f"{field.replace('_', ' ').capitalize()} must be a whole number between {minimum} and {maximum}."
+                else:
+                    target[field] = number
 
+            data = text_fields({"first_name": 100, "last_name": 100, "bio": 1500,
+                                "gender": 50, "location": 200})
+            if "first_name" in data and not data["first_name"]:
+                errors["first_name"] = "Enter your first name."
+            number_field("age", MIN_AGE, 120, data)
+            if data.get("gender", "").lower().replace("_", "-") not in {
+                "", "male", "female", "non-binary", "other", "prefer-not"
+            }:
+                errors["gender"] = "Choose one of the gender options."
 
-@profile_bp.route("/api/wallet-card")
-@login_required
-def api_profile_wallet_card():
-    """Lightweight wallet card endpoint for lazy loading."""
-    try:
-        viewer = get_current_profile()
-        if not viewer:
-            return jsonify({"error": "Unauthorized"}), 401
-        from services.profile_service import get_wallet_snapshot
-        wallet = get_wallet_snapshot(viewer["id"]) or {}
-        return jsonify({
-            "coin_balance": wallet.get("coin_balance", 0),
-            "gift_earnings": wallet.get("gift_earnings", 0),
-            "pending_withdrawal": wallet.get("pending_withdrawal", 0),
-        }), 200
-    except Exception as e:
-        log_error("api_profile_wallet_card_failed", error=str(e))
-        return jsonify({"error": "Wallet unavailable"}), 500
+            new_username = form.get("username", "").strip()
+            if "username" in form:
+                valid, message = _validate_username(new_username)
+                if not valid:
+                    errors["username"] = message
+                elif not check_username_available(conn, new_username, uid):
+                    errors["username"] = "That username is already taken."
 
+            core_data = text_fields({
+                "display_name": 100, "pronouns": 100, "sexual_orientation": 100,
+                "marital_status": 100, "body_type": 100, "ethnicity": 100,
+                "nationality": 100, "country": 100, "region": 100, "city": 100,
+                "religion": 100, "cultural_background": 200, "occupation": 150,
+                "employer": 150, "education_level": 100, "school": 200,
+                "personal_story": 5000, "life_motto": 200,
+                "favourite_quote": 1500, "unique_qualities": 1500,
+            })
+            number_field("height_cm", 50, 300, core_data)
+            number_field("weight_kg", 20, 500, core_data)
 
-@profile_bp.route("/api/creator-card")
-@login_required
-def api_profile_creator_card():
-    """Lightweight creator tools endpoint for lazy loading."""
-    try:
-        viewer = get_current_profile()
-        if not viewer:
-            return jsonify({"error": "Unauthorized"}), 401
-        from services.profile_service import get_creator_tools
-        creator_tools = get_creator_tools(viewer["id"]) or {}
-        return jsonify({
-            "studio_enabled": creator_tools.get("studio_enabled", False),
-            "creator_notes": creator_tools.get("creator_notes", ""),
-            "featured_links": creator_tools.get("featured_links", []),
-        }), 200
-    except Exception as e:
-        log_error("api_profile_creator_card_failed", error=str(e))
-        return jsonify({"error": "Creator tools unavailable"}), 500
+            def selected_ids(field, choices, maximum):
+                if not full_form and field not in form:
+                    return None
+                values = form.getlist(field)
+                allowed = {item["id"] for item in choices}
+                try:
+                    ids = list(dict.fromkeys(int(value) for value in values))
+                except (TypeError, ValueError):
+                    ids = []
+                    errors[field] = f"Choose valid {field}."
+                if len(ids) > maximum or not set(ids).issubset(allowed):
+                    errors[field] = f"Choose up to {maximum} valid {field}."
+                return ids
 
+            goal_ids = selected_ids("goals", all_goals, 12)
+            interest_ids = selected_ids("interests", all_interests, 50)
+            l_data = text_fields({field: 200 for field in (
+                "smoking", "drinking", "fitness_level", "diet", "pets",
+                "wants_children", "political_views", "weekend_activities",
+                "sleep_habits", "religious_involvement",
+            )})
+            if "has_children" in form:
+                child_value = form.get("has_children", "").strip().lower()
+                if child_value not in {"", "yes", "no", "true", "false"}:
+                    errors["has_children"] = "Choose one of the children options."
+                l_data["has_children"] = None if not child_value else child_value in {"yes", "true"}
+            p_data = text_fields({field: 100 for field in (
+                "mbti", "love_language", "attachment_style",
+                "communication_style", "conflict_style",
+            )})
+            if p_data.get("mbti") and p_data["mbti"] not in {
+                "INTJ", "INTP", "ENTJ", "ENTP", "INFJ", "INFP", "ENFJ", "ENFP",
+                "ISTJ", "ISFJ", "ESTJ", "ESFJ", "ISTP", "ISFP", "ESTP", "ESFP",
+            }:
+                errors["mbti"] = "Choose a valid personality type."
+            number_field("introvert_extrovert", 0, 100, p_data)
+            for group in (l_data, p_data):
+                for field in tuple(group):
+                    if field in _ENUM_VALUES:
+                        raw = group[field]
+                        value = _normalize_enum(raw, field)
+                        if raw and value is None:
+                            errors[field] = f"Choose a valid {field.replace('_', ' ')} option."
+                        group[field] = value
 
-@profile_bp.route("/api/current", methods=["GET"])
-def api_current_profile():
-    try:
-        if not is_logged_in():
-            return jsonify({"error": "Authentication required"}), 401
-        profile = get_current_profile()
-        if not profile:
-            log_warning(
-                "api_current_profile_missing",
-                auth_user_id=session.get("auth_user_id") or session.get("user_id"),
-                profile_id=session.get("profile_id"),
-                email=session.get("auth_email") or session.get("email"),
-            )
-            return jsonify({"error": "Profile not found"}), 404
-        return jsonify(profile), 200
-    except Exception as error:
-        log_error("api_current_profile_failed", error=str(error))
-        return jsonify({"error": "Profile lookup failed"}), 500
+            lf_data = {}
+            for field, minimum, maximum in (
+                ("min_age", MIN_AGE, 120), ("max_age", MIN_AGE, 120),
+                ("max_distance_km", 1, 10000),
+            ):
+                number_field(field, minimum, maximum, lf_data)
+            min_age = lf_data.get("min_age", looking_for.get("min_age"))
+            max_age = lf_data.get("max_age", looking_for.get("max_age"))
+            if min_age is not None and max_age is not None and min_age > max_age:
+                errors["max_age"] = "Maximum age must be at least the minimum age."
+            for field, allowed in (
+                ("preferred_genders", {"Male", "Female", "Non-binary", "Other"}),
+                ("relationship_types", {"Casual", "Dating", "Friends", "Marriage", "Networking"}),
+                ("children_preference", {"yes", "no", "open", "have_already", "prefer_not"}),
+            ):
+                if full_form or field in form:
+                    values = list(dict.fromkeys(value.strip() for value in form.getlist(field) if value.strip()))
+                    if not set(values).issubset(allowed):
+                        errors[field] = f"Choose valid {field.replace('_', ' ')} options."
+                    lf_data[field] = values
 
+            social_values = {}
+            for platform in ("instagram", "twitter", "tiktok", "linkedin",
+                             "youtube", "spotify", "snapchat", "facebook"):
+                field = f"social_{platform}"
+                if field not in form:
+                    continue
+                value = form.get(field, "").strip()
+                social_values[platform] = value
+                if value:
+                    try:
+                        parsed = urlsplit(value)
+                        valid_url = (len(value) <= 2048 and parsed.scheme in {"http", "https"}
+                                     and bool(parsed.hostname) and not parsed.username
+                                     and not parsed.password and not any(char.isspace() for char in value))
+                    except ValueError:
+                        valid_url = False
+                    if not valid_url:
+                        errors[field] = "Use a complete http:// or https:// link."
 
-@profile_bp.route("/avatar", methods=["POST"])
-@login_required
-def avatar_upload():
-    viewer = get_current_profile()
-    file_obj = request.files.get("avatar")
-    try:
-        ok, result = upload_profile_avatar(viewer["auth_user_id"], file_obj) if viewer and file_obj else (False, "No avatar file provided.")
-    except Exception as error:
-        log_warning("profile_avatar_upload_failed", profile_id=(viewer or {}).get("id"), error=str(error))
-        ok, result = False, "Avatar upload failed. Please try again."
-    if request.accept_mimetypes.best == "application/json" or request.is_json:
-        return ({"status": "ok", "avatar_url": (result or {}).get("avatar_url")} if ok else {"error": result}), (200 if ok else 400)
-    if ok:
-        flash("Profile picture updated.", "success")
-    else:
-        flash(result, "error")
-    return redirect(url_for("profile.edit_profile"))
+            if not errors:
+                if new_username and _normalize_username(new_username) != profile["username"]:
+                    with conn.cursor() as cur:
+                        cur.execute("UPDATE users SET username=%s WHERE id=%s",
+                                    (_normalize_username(new_username), uid))
+                    session["username"] = _normalize_username(new_username)
+                update_profile(conn, uid, data)
+                upsert_core_profile(conn, uid, core_data)
+                if goal_ids is not None:
+                    set_profile_goals(conn, uid, goal_ids)
+                if interest_ids is not None:
+                    set_user_interests(conn, uid, interest_ids)
+                upsert_lifestyle(conn, uid, l_data)
+                upsert_looking_for(conn, uid, lf_data)
+                upsert_personality(conn, uid, p_data)
+                for platform, value in social_values.items():
+                    if value:
+                        add_social_link(conn, uid, platform, value)
+                    else:
+                        for link in social_links:
+                            if link["platform"] == platform:
+                                remove_social_link(conn, uid, link["id"])
+                calculate_completion(conn, uid)
+                flash("Profile updated!", "success")
+                return redirect(url_for("profile_bp.profile_view"))
 
-
-@profile_bp.route("/cover", methods=["POST"])
-@login_required
-def cover_upload():
-    viewer = get_current_profile()
-    file_obj = request.files.get("cover")
-    try:
-        ok, result = upload_profile_cover(viewer["auth_user_id"], file_obj) if viewer and file_obj else (False, "No cover file provided.")
-    except Exception as error:
-        log_warning("profile_cover_upload_failed", profile_id=(viewer or {}).get("id"), error=str(error))
-        ok, result = False, "Cover upload failed. Please try again."
-    if request.accept_mimetypes.best == "application/json" or request.is_json:
-        return ({"status": "ok", "cover_url": (result or {}).get("cover_url")} if ok else {"error": result}), (200 if ok else 400)
-    if ok:
-        flash("Cover photo updated.", "success")
-    else:
-        flash(result, "error")
-    return redirect(url_for("profile.edit_profile"))
-
-
-@profile_bp.route("/@<username>/follow", methods=["POST"])
-@login_required
-def follow(username):
-    try:
-        follow_profile(username)
-    except Exception as error:
-        log_warning("profile_follow_failed", username=username, error=str(error))
-    return _redirect_back(username)
-
-
-@profile_bp.route("/follow/<profile_id>", methods=["POST"])
-@login_required
-def follow_by_id(profile_id):
-    try:
-        target = get_profile_bundle(profile_id=profile_id, viewer=get_current_profile())
-        ok = bool(target and follow_profile(target["profile"]["username"]))
-    except Exception as error:
-        log_warning("profile_follow_by_id_failed", profile_id=profile_id, error=str(error))
-        ok = False
-    return {"status": "ok" if ok else "setup", "profile_id": profile_id}, (200 if ok else 202)
-
-
-@profile_bp.route("/@<username>/like", methods=["POST"])
-@login_required
-def like(username):
-    like_profile(username)
-    return _redirect_back(username)
-
-
-@profile_bp.route("/@<username>/favorite", methods=["POST"])
-@login_required
-def favorite(username):
-    favorite_profile(username)
-    return _redirect_back(username)
-
-
-@profile_bp.route("/@<username>/report", methods=["POST"])
-@login_required
-def report(username):
-    report_profile(username, reason=request.form.get("reason"))
-    return _redirect_back(username)
-
-
-@profile_bp.route("/report/<profile_id>", methods=["POST"])
-@login_required
-def report_by_id(profile_id):
-    target = get_profile_bundle(profile_id=profile_id, viewer=get_current_profile())
-    ok = bool(target and report_profile(target["profile"]["username"], reason=request.form.get("reason")))
-    return {"status": "ok" if ok else "setup", "profile_id": profile_id}, (200 if ok else 202)
-
-
-@profile_bp.route("/@<username>/block", methods=["POST"])
-@login_required
-def block(username):
-    block_profile(username)
-    return _redirect_back(username)
-
-
-@profile_bp.route("/block/<profile_id>", methods=["POST"])
-@login_required
-def block_by_id(profile_id):
-    target = get_profile_bundle(profile_id=profile_id, viewer=get_current_profile())
-    ok = bool(target and block_profile(target["profile"]["username"]))
-    return {"status": "ok" if ok else "setup", "profile_id": profile_id}, (200 if ok else 202)
-
-
-@profile_bp.route("/@<username>/premium")
-def premium(username):
-    viewer = get_current_profile()
-    bundle = get_profile_bundle(username=username, viewer=viewer)
-    if not bundle:
-        return render_template("profile/not_found.html", username=username), 404
-    return _render_profile_index(bundle["profile"], viewer=viewer, bundle=bundle)
-
-
-@profile_bp.route("/@<username>/creator-tools")
-@login_required
-def creator_tools(username):
-    viewer = get_current_profile()
-    bundle = get_profile_bundle(username=username, viewer=viewer)
-    if not bundle:
-        return render_template("profile/not_found.html", username=username), 404
-    return render_template("profile/creator_tools.html", viewer=viewer, **bundle)
-
-
-@profile_bp.route("/settings")
-@login_required
-def settings():
-    profile = get_current_profile()
-    profile_settings = get_profile_settings(profile["id"])
-    return render_template("profile/settings.html", profile=profile, profile_settings=profile_settings["settings"], account_security=profile_settings["security"])
+            # Keep the member's entries on validation failure. No writes above.
+            status = 429 if status == 429 else 422
+            profile.update({field: form.get(field, "") for field in data})
+            if "username" in form:
+                profile["username"] = new_username
+            core.update({field: form.get(field, "") for field in core_data})
+            lifestyle.update(l_data)
+            personality_data.update(p_data)
+            looking_for.update(lf_data)
+            for field in ("min_age", "max_age", "max_distance_km"):
+                if field in form:
+                    looking_for[field] = form.get(field, "")
+            if goal_ids is not None:
+                goals = [item for item in all_goals if item["id"] in goal_ids]
+            if interest_ids is not None:
+                interests = [item for item in all_interests if item["id"] in interest_ids]
+            social_links = [link for link in social_links if link["platform"] not in social_values]
+            social_links.extend({"platform": platform, "url": value} for platform, value in social_values.items())
+        completion = calculate_completion(conn, uid)
+    return render_template("profile/edit.html",
+        profile=profile, core=core, photos=photos, prompts=prompts,
+        interests=interests, all_interests=all_interests,
+        goals=goals, all_goals=all_goals, completion=completion,
+        lifestyle=lifestyle, looking_for=looking_for,
+        personality_data=personality_data, social_links=social_links,
+        errors=errors, user=profile), status
 
 
 @profile_bp.route("/onboarding", methods=["GET", "POST"])
-@login_required
-def onboarding():
-    profile = get_current_profile()
-    if not profile:
-        ok, result = bootstrap_profile_for_current_user()
-        if not ok:
-            session[K_PROFILE_WARNING] = True
-            return render_template(
-                "profile/onboarding.html",
-                profile=_session_profile_stub(),
-                form=_session_profile_stub(),
-                error="Finishing your profile setup...",
-                progress=0,
-                setup_mode=True,
-            ), 200
-        profile = result if isinstance(result, dict) else None
+def profile_onboarding():
+    uid, err = _require_auth()
+    if err:
+        return err
+    errors = {}
+    status = 200
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
         if not profile:
-            profile = get_current_profile()
-        if not profile:
-            profile = _session_profile_stub()
-
-    adult_state = is_adult_profile(profile)
-    if adult_state is False:
-        return render_template("auth/profile_error.html", error_detail="NamVibe is only available to users 18 and older."), 200
-
-    if request.method == "POST":
-        if not profile or not profile.get("id"):
-            log_warning("onboarding_profile_unavailable_after_bootstrap")
-            return render_template(
-                "profile/onboarding.html",
-                profile=_session_profile_stub(),
-                form=request.form,
-                error="We could not finish linking your profile yet. Please try again.",
-                progress=0,
-                setup_mode=True,
-            ), 200
-        data = dict(request.form)
-        partial_step = data.get("partial_step")
-        
-        # Avatar Upload
-        avatar_file = request.files.get("avatar") or request.files.get("camera_avatar")
-        if avatar_file and avatar_file.filename:
-            res, err = upload_avatar(profile["id"], avatar_file)
-            if res:
-                data["avatar_url"] = res["public_url"]
-                data["avatar_upload_id"] = res["upload_id"]
-
-        # Cover Upload
-        cover_file = request.files.get("cover")
-        if cover_file and cover_file.filename:
-            res, err = upload_cover(profile["id"], cover_file)
-            if res:
-                data["cover_url"] = res["public_url"]
-                data["cover_upload_id"] = res["upload_id"]
-
-        # Map 'interests' and 'languages' from comma-separated strings to lists if needed
-        if "interests" in data and isinstance(data["interests"], str):
-            data["interests"] = [i.strip() for i in data["interests"].split(",") if i.strip()]
-        if "languages" in data and isinstance(data["languages"], str):
-            data["languages"] = [l.strip() for l in data["languages"].split(",") if l.strip()]
-
-        ok, result = update_profile_setup(profile["id"], data, current_profile=profile)
-        
-        if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.is_json or partial_step:
-            if ok and isinstance(result, dict):
-                _apply_profile_session(result, fallback_email=data.get("email"))
-            return jsonify({"status": "ok" if ok else "error", "message": "Profile updated" if ok else result})
-
-        if ok:
-            completed_profile = result if isinstance(result, dict) else profile
-            _apply_profile_session(completed_profile, fallback_email=data.get("email"))
-            flash("Profile updated.", "success")
-            return redirect(url_for("profile.my_profile"))
-
-        log_error("onboarding_profile_write_failed", error=result, profile_id=profile.get("id"), auth_user_id=profile.get("auth_user_id"))
-            
-        return render_template(
-            "profile/onboarding.html",
-            profile=profile,
-            form=request.form,
-            error=result or "Profile could not be saved yet. Please check the highlighted fields and try again.",
-            progress=profile.get("profile_completion", 0),
-            setup_mode=True,
-        )
-
-    return render_template("profile/onboarding.html", profile=profile, form=profile, progress=profile.get("profile_completion", 0), setup_mode=True)
+            return redirect(url_for("homepage"))
+        core = get_core_profile(conn, uid) or {}
+        if request.method == "POST":
+            action = request.form.get("action", "finish")
+            name = request.form.get("display_name", "").strip()
+            bio = request.form.get("bio", "").strip()
+            if not _rate_check("onboarding", 30, 60):
+                errors["_form"] = "Too many requests. Try again in a minute."
+                status = 429
+            elif action not in {"skip", "finish", "photo"}:
+                errors["_form"] = "Choose Finish setup or Skip for now."
+            elif action != "skip":
+                if len(name) > 100:
+                    errors["display_name"] = "Your display name must be 100 characters or fewer."
+                if len(bio) > 1500:
+                    errors["bio"] = "Your bio must be 1,500 characters or fewer."
+            if not errors:
+                if action != "skip":
+                    if "display_name" in request.form:
+                        upsert_core_profile(conn, uid, {"display_name": name})
+                    if "bio" in request.form:
+                        update_profile(conn, uid, {"bio": bio})
+                if action == "photo":
+                    return redirect("/profile/media?next=/profile/onboarding")
+                update_onboarding(conn, uid, {"step": 11, "completed": True})
+                calculate_completion(conn, uid)
+                flash("You're all set. Welcome to your feed!", "success")
+                return redirect(url_for("homepage"))
+            status = 429 if status == 429 else 422
+            core["display_name"] = name
+            profile["bio"] = bio
+    return render_template("profile/onboarding.html", profile=profile, core=core,
+                           errors=errors), status
 
 
-@profile_bp.route("/verification", methods=["GET", "POST"])
-@login_required
-def verification():
-    profile = get_current_profile()
-    if request.method == "POST":
-        data = {}
-        
-        # Selfie Upload
-        selfie_file = request.files.get("selfie")
-        if selfie_file and selfie_file.filename:
-            res, err = upload_verification_file(profile["id"], selfie_file, upload_type='verification_selfie')
-            if res:
-                data["selfie_url"] = res["public_url"] or res["file_path"]
-                data["selfie_upload_id"] = res["upload_id"]
-            else:
-                flash(f"Selfie upload failed: {err}", "error")
-                return redirect(url_for("profile.verification"))
-
-        # ID Document Upload
-        id_file = request.files.get("id_document")
-        if id_file and id_file.filename:
-            res, err = upload_verification_file(profile["id"], id_file, upload_type='verification_id')
-            if res:
-                data["id_document_url"] = res["public_url"] or res["file_path"]
-                data["id_document_upload_id"] = res["upload_id"]
-            else:
-                flash(f"ID document upload failed: {err}", "error")
-                return redirect(url_for("profile.verification"))
-
-        if not data.get("selfie_upload_id") or not data.get("id_document_upload_id"):
-            flash("Both selfie and ID document are required.", "error")
-            return redirect(url_for("profile.verification"))
-
-        # Save verification request
-        from services.supabase_safe import safe_insert, safe_select, safe_update
-        existing = safe_select("chain_user_verifications", filters={"profile_id": profile["id"]}, limit=1, order_by=None)
-        
-        payload = {
-            "profile_id": profile["id"],
-            "verification_status": "pending",
-            "selfie_url": data.get("selfie_url"),
-            "selfie_upload_id": data.get("selfie_upload_id"),
-            "id_document_url": data.get("id_document_url"),
-            "id_document_upload_id": data.get("id_document_upload_id"),
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }
-        
-        if existing:
-            safe_update("chain_user_verifications", payload, eq={"id": existing[0]["id"]})
-        else:
-            payload["created_at"] = datetime.now(timezone.utc).isoformat()
-            safe_insert("chain_user_verifications", payload)
-            
-        flash("Verification request submitted successfully.", "success")
-        return redirect(url_for("profile.my_profile"))
-
-    from services.supabase_safe import safe_select
-    verification_request = (safe_select("chain_user_verifications", filters={"profile_id": profile["id"]}, limit=1, order_by=None) or [None])[0]
-    return render_template("profile/verification.html", profile=profile, verification=verification_request)
-
-
-@profile_bp.route("/settings", methods=["POST"])
-@login_required
-def update_settings():
-    profile = get_current_profile()
-    settings = get_profile_settings(profile["id"])
-    from services.supabase_safe import safe_insert, safe_update
-
-    payload = {
-        "allow_messages": request.form.get("allow_messages") == "on",
-        "allow_video_calls": request.form.get("allow_video_calls") == "on",
-        "show_online_status": request.form.get("show_online_status") == "on",
-        "profile_visibility": request.form.get("profile_visibility", "public"),
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
-    if settings["settings"].get("id"):
-        safe_update("chain_user_settings", payload, eq={"id": settings["settings"]["id"]})
-    else:
-        safe_insert("chain_user_settings", {"profile_id": profile["id"], **payload})
-    flash("Settings updated.", "success")
-    return redirect(url_for("profile.settings"))
+@profile_bp.route("/privacy", methods=["GET", "POST"])
+def profile_privacy():
+    from services.follow_service import get_follow_policy, set_follow_policy, FOLLOW_POLICIES
+    uid, err = _require_auth()
+    if err:
+        return err
+    errors = {}
+    status = 200
+    with _db() as conn:
+        privacy = get_privacy(conn, uid)
+        privacy_v2 = get_privacy_v2(conn, uid)
+        follow_policy = get_follow_policy(conn, uid)
+        profile = get_full_profile(conn, uid)
+        if request.method == "POST":
+            if not _rate_check("privacy", 10, 60):
+                errors["_form"] = "Too many changes. Try again in a minute."
+                status = 429
+            data = {field: request.form.get(field) == "on" for field in (
+                "show_age", "show_location", "show_online_status", "show_last_active",
+                "show_profile_views", "show_premium_badge", "show_verified_badge",
+                "searchable", "discoverable",
+            )}
+            data["allow_messages"] = request.form.get("allow_messages", privacy["allow_messages"])
+            if data["allow_messages"] not in {"everyone", "matches", "nobody"}:
+                errors["allow_messages"] = "Choose who can message you."
+            v2_data = {}
+            for field in (
+                "profile_visibility", "online_status_vis", "last_seen_vis",
+                "distance_vis", "age_vis", "dob_vis", "photos_vis", "videos_vis",
+                "stories_vis", "voice_intro_vis", "phone_vis", "email_vis",
+                "social_links_vis", "read_receipts_vis", "employer_vis",
+                "school_vis", "religion_vis", "travel_details_vis", "relationship_tl_vis",
+            ):
+                if field in request.form:
+                    value = request.form.get(field, "").strip()
+                    if value not in VALID_VISIBILITY:
+                        errors[field] = "Choose a valid audience."
+                    v2_data[field] = value
+            new_follow_policy = request.form.get("follow_policy", follow_policy)
+            if new_follow_policy not in FOLLOW_POLICIES:
+                errors["follow_policy"] = "Choose who can follow you."
+            if not errors:
+                update_privacy(conn, uid, data)
+                update_privacy_v2(conn, uid, v2_data)
+                set_follow_policy(conn, uid, new_follow_policy)
+                for field, value in data.items():
+                    if privacy.get(field) != value:
+                        log_privacy_audit(conn, uid, field, privacy.get(field), value)
+                for field, value in v2_data.items():
+                    if privacy_v2.get(field) != value:
+                        log_privacy_audit(conn, uid, field, privacy_v2.get(field), value)
+                if follow_policy != new_follow_policy:
+                    log_privacy_audit(conn, uid, "follow_policy", follow_policy, new_follow_policy)
+                flash("Privacy settings updated!", "success")
+                return redirect(url_for("profile_bp.profile_privacy"))
+            privacy.update(data)
+            privacy_v2.update(v2_data)
+            follow_policy = new_follow_policy
+            status = 429 if status == 429 else 422
+    return render_template("profile/privacy.html", privacy=privacy, privacy_v2=privacy_v2,
+                           follow_policy=follow_policy, errors=errors, user=profile, profile=profile), status
 
 
-@profile_bp.route("/security")
-@login_required
-def security():
-    profile = get_current_profile()
-    profile_settings = get_profile_settings(profile["id"])
-    return render_template("profile/security.html", profile=profile, account_security=profile_settings["security"])
+@profile_bp.route("/security", methods=["GET", "POST"])
+def profile_security():
+    uid, err = _require_auth()
+    if err:
+        return err
+    with _db() as conn:
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            if action == "revoke_session":
+                sid = request.form.get("session_id", type=int)
+                if sid:
+                    revoke_session(conn, uid, sid)
+                    log_security_event(conn, uid, "session_revoked",
+                                       ip=request.remote_addr,
+                                       ua=request.user_agent.string,
+                                       details={"session_id": sid})
+                    flash("Session revoked.", "success")
+            elif action == "revoke_all":
+                revoke_all_sessions(conn, uid)
+                log_security_event(conn, uid, "session_revoked",
+                                   ip=request.remote_addr,
+                                   ua=request.user_agent.string,
+                                   details={"all": True})
+                flash("All other sessions revoked.", "success")
+            return redirect(url_for("profile_bp.profile_security"))
+        profile = get_full_profile(conn, uid)
+        sessions = get_active_sessions(conn, uid)
+        devices = get_devices(conn, uid)
+        login_history = get_login_history(conn, uid, limit=10)
+        security_events = get_security_events(conn, uid, limit=10)
+        blocked = get_blocked_users(conn, uid)
+    return render_template("profile/security.html",
+        sessions=sessions, devices=devices,
+        login_history=login_history, security_events=security_events,
+        blocked=blocked, user=profile)
 
 
-@profile_bp.route("/security/set-password", methods=["POST"])
-@login_required
-def set_password():
-    password = request.form.get("password", "")
-    confirm_password = request.form.get("confirm_password", "")
-    if len(password) < 8:
-        flash("Password must be at least 8 characters.", "error")
-        return redirect(url_for("profile.security"))
-    if password != confirm_password:
-        flash("Passwords do not match.", "error")
-        return redirect(url_for("profile.security"))
-    ok, result = set_current_user_password(password)
-    flash(result, "success" if ok else "error")
-    return redirect(url_for("profile.security"))
+@profile_bp.route("/analytics")
+def profile_analytics():
+    uid, err = _require_auth()
+    if err:
+        return err
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
+        privacy = get_privacy(conn, uid)
+        viewers = get_profile_viewers(conn, uid, limit=20) if privacy.get("show_profile_views") else []
+        view_count = get_view_count(conn, uid)
+        view_stats = get_view_stats(conn, uid)
+        analytics = get_analytics_summary(conn, uid)
+    return render_template("profile/analytics.html",
+        profile=profile, viewers=viewers, view_count=view_count,
+        view_stats=view_stats, analytics=analytics, privacy=privacy, user=profile)
 
 
-@profile_bp.route("/activity")
-@login_required
-def activity():
-    viewer = get_current_profile()
-    bundle = get_profile_bundle(profile_id=viewer["id"], viewer=viewer)
-    return render_template("profile/index.html", viewer=viewer, **bundle)
+@profile_bp.route("/check-username")
+def check_username():
+    username = request.args.get("username", "").strip()
+    if not username or len(username) < 3:
+        return jsonify({"available": False, "error": "Username must be at least 3 characters."})
+    with _db() as conn:
+        available = check_username_available(conn, username)
+    return jsonify({"available": available})
 
 
-@profile_bp.route("/live")
-@login_required
-def my_live():
-    return redirect(url_for("live.live_channels"))
-
-
-@profile_bp.route("/posts")
-@login_required
-def my_posts():
-    return redirect(url_for("profile.my_profile"))
-
-
-@profile_bp.route("/wallet")
-@login_required
-def my_wallet():
-    return redirect(url_for("wallet.index"))
-
-
-@profile_bp.route("/notifications")
-@login_required
-def my_notifications():
-    return redirect(url_for("notification_engine.index"))
-
-
-@profile_bp.route("/creator/ai-assist", methods=["POST"])
-@login_required
-def ai_assist():
-    from services.creator_ai_service import get_caption_suggestions, generate_trending_hashtags
-    data = request.json or {}
-    c_type = data.get("type", "reel")
-    topic = data.get("topic", "lifestyle")
-    
-    captions = get_caption_suggestions(c_type, topic)
-    hashtags = generate_trending_hashtags(topic)
-    
-    return jsonify({
-        "captions": captions,
-        "hashtags": hashtags
-    })
-
-@profile_bp.route("/privacy", methods=["GET"])
-@login_required
-def privacy_settings():
-    profile = get_current_profile()
-    return render_template("profile/privacy.html", profile=profile)
-
-
-@profile_bp.route("/page/like/<page_id>", methods=["POST"])
-@login_required
-def like_page(page_id):
-    profile = get_current_profile()
-    from services.supabase_safe import safe_insert
-    ok = safe_insert("chain_page_likes", {"profile_id": profile["id"], "page_id": page_id})
-    return jsonify({"status": "ok" if ok else "error"})
-
-
-@profile_bp.route("/page/unlike/<page_id>", methods=["POST"])
-@login_required
-def unlike_page(page_id):
-    profile = get_current_profile()
-    from services.supabase_safe import write_query
-    sql = "DELETE FROM chain_page_likes WHERE profile_id = %s AND page_id = %s"
-    ok = write_query(sql, (profile["id"], page_id))
-    return jsonify({"status": "ok" if ok else "error"})
-
-
-@profile_bp.route("/unblock/<target_id>", methods=["POST"])
-@login_required
-def unblock(target_id):
-    profile = get_current_profile()
-    from services.supabase_safe import safe_update
-    # Soft delete block record
-    safe_update("chain_blocks", {"deleted_at": datetime.now(timezone.utc).isoformat()}, eq={"blocker_profile_id": profile["id"], "blocked_profile_id": target_id})
-    return jsonify({"status": "ok"})
-
-
-@profile_bp.route("/convert-to-page", methods=["POST"])
-@login_required
-def convert_to_page():
-    profile = get_current_profile()
-    from services.supabase_safe import safe_update
-    ok = safe_update("chain_profiles", {"is_page": True}, eq={"id": profile["id"]})
-    return jsonify({"status": "ok" if ok else "error"})
-
-
-@profile_bp.route("/settings/privacy", methods=["POST"])
-@login_required
-def update_privacy():
-    profile = get_current_profile()
-    visibility = request.form.get("visibility", "public")
-    allow_audio = request.form.get("allow_audio") == "on"
-    allow_video = request.form.get("allow_video") == "on"
-    
-    from services.supabase_safe import safe_update
-    payload = {
-        "profile_visibility": visibility,
-        "allow_audio_calls": allow_audio,
-        "allow_video_calls": allow_video,
-        "allow_group_calls": request.form.get("allow_group_calls") == "on",
-        "allow_conference_calls": request.form.get("allow_conference_calls") == "on",
-        "allow_add_to_call": request.form.get("allow_add_to_call") == "on",
-        "allow_unknown_callers": request.form.get("allow_unknown_callers") == "on",
-        "call_quality_audio": request.form.get("call_quality_audio", "auto"),
-        "call_quality_video": request.form.get("call_quality_video", "auto"),
-        "call_ringtone": request.form.get("call_ringtone", "chain_classic"),
-        "call_vibration": request.form.get("call_vibration") == "on",
-        "auto_answer_headset": request.form.get("auto_answer_headset") == "on",
-        "speaker_default": request.form.get("speaker_default") == "on",
-        "noise_suppression": request.form.get("noise_suppression") == "on",
-        "echo_cancellation": request.form.get("echo_cancellation") == "on",
-        "hd_video": request.form.get("hd_video") == "on",
-        "save_call_history": request.form.get("save_call_history") == "on"
-    }
-    ok = safe_update("chain_profiles", payload, eq={"id": profile["id"]})
-    flash("Privacy settings updated.", "success")
-    return redirect(url_for("profile.my_profile"))
-
-@profile_bp.route("/<user_id>/follow", methods=["POST"])
-@login_required
-def toggle_follow(user_id):
-    """
-    Production-grade follow/unfollow toggle.
-    Returns JSON for AJAX frontend.
-    """
-    from services.neon_service import write_query, fast_query
-    
-    viewer = get_current_profile()
-    if not viewer:
-        return jsonify({"error": "Unauthorized"}), 401
-    
-    target_id = user_id
-    if user_id.startswith("@"):
-        t_rows = fast_query("SELECT id FROM chain_profiles WHERE username = %s LIMIT 1", [user_id[1:]])
-        if not t_rows: return jsonify({"error": "User not found"}), 404
-        target_id = t_rows[0]["id"]
-        
-    if viewer["id"] == target_id:
-        return jsonify({"error": "Cannot follow yourself"}), 400
-        
-    # Toggle Logic
-    existing = fast_query(
-        "SELECT 1 FROM chain_follows WHERE follower_profile_id = %s AND following_profile_id = %s",
-        [viewer["id"], target_id]
+@profile_bp.route("/settings")
+def profile_settings():
+    uid, err = _require_auth()
+    if err:
+        return err
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
+        privacy = get_privacy(conn, uid)
+        privacy_v2 = get_privacy_v2(conn, uid)
+        completion = calculate_completion(conn, uid)
+        onboarding = get_onboarding(conn, uid)
+        wallet = get_wallet_summary(conn, uid)
+        badges = get_user_badges(conn, uid)
+        verification = get_verification_records(conn, uid)
+        sessions = get_active_sessions(conn, uid)
+        location = get_current_location(conn, uid)
+        nearby_count = get_nearby_count(conn, uid)
+    return render_template(
+        "profile/settings.html",
+        profile=profile,
+        privacy=privacy,
+        privacy_v2=privacy_v2,
+        completion=completion,
+        onboarding=onboarding,
+        wallet=wallet,
+        badges=badges,
+        verification=verification,
+        sessions=sessions,
+        location=location,
+        nearby_count=nearby_count,
+        user=profile,
     )
-    
-    if existing:
-        write_query(
-            "DELETE FROM chain_follows WHERE follower_profile_id = %s AND following_profile_id = %s",
-            [viewer["id"], target_id]
+
+
+@profile_bp.route("/connections")
+def profile_connections():
+    """Owner-only connection hub with distinct friend and follow requests."""
+    from services.follow_service import get_follow_requests, get_follow_state, get_follow_policy
+    uid, err = _require_auth()
+    if err:
+        return err
+    tab = request.args.get("tab", "friends").strip().lower()
+    if tab not in {"friends", "requests", "followers", "following"}:
+        tab = "friends"
+    with _db() as conn:
+        from services.read_group import together
+        (profile, friends, incoming, outgoing, followers, following, follow_requests, sent_follow_requests) = together(conn,
+            lambda db: get_full_profile(db, uid),
+            lambda db: get_friends(db, uid) if tab == "friends" else [],
+            lambda db: get_friend_requests(db, uid) if tab == "requests" else [],
+            lambda db: get_sent_requests(db, uid) if tab == "requests" else [],
+            lambda db: get_followers(db, uid) if tab == "followers" else [],
+            lambda db: get_following(db, uid) if tab == "following" else [],
+            lambda db: get_follow_requests(db, uid, incoming=True) if tab == "followers" else [],
+            lambda db: get_follow_requests(db, uid, incoming=False) if tab == "following" else [],
         )
-        following = False
-    else:
-        write_query(
-            "INSERT INTO chain_follows (follower_profile_id, following_profile_id, created_at) VALUES (%s, %s, NOW())",
-            [viewer["id"], target_id]
+        # Resolve both directions of each block and moderation for the whole visible page.
+        candidates = {item[key] for rows, key in ((friends,"id"),(incoming,"sender_id"),
+                      (outgoing,"receiver_id"),(followers,"id"),(following,"id")) for item in rows}
+        visible = set()
+        if candidates:
+            visible = {row[0] for row in conn.execute("""
+                SELECT u.id FROM users u WHERE u.id=ANY(%s) AND u.id<>%s
+                  AND NOT EXISTS (SELECT FROM profile_moderation pm WHERE pm.user_id=u.id
+                      AND NOT coalesce(pm.account_status IN ('active','under_review'),false))
+                  AND NOT EXISTS (SELECT FROM profile_blocked b
+                      WHERE (b.blocker_id=%s AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=%s))
+            """,(list(candidates),uid,uid,uid)).fetchall()}
+        visible_member = visible.__contains__
+        friends = [item for item in friends if visible_member(item["id"])]
+        incoming = [item for item in incoming if visible_member(item["sender_id"])]
+        outgoing = [item for item in outgoing if visible_member(item["receiver_id"])]
+        followers = [item for item in followers if visible_member(item["id"])]
+        following = [item for item in following if visible_member(item["id"])]
+        from services.friend_service import get_friend_count
+        counts, friend_count = together(conn, lambda db:get_follow_counts(db,uid),
+                                        lambda db:get_friend_count(db,uid))
+        counts["friends"] = friend_count
+        if followers:
+            states = together(conn, *(lambda db, mid=m["id"]: get_follow_state(db,uid,mid) for m in followers))
+            policies = together(conn, *(lambda db, mid=m["id"]: get_follow_policy(db,mid) for m in followers))
+            for member, state, policy in zip(followers,states,policies):
+                member.update(follow_state=state, follow_policy=policy)
+        if friends:
+            # These rows are confirmed friends and already passed the visibility/block checks.
+            from services.authz_service import member_access
+            sender_ok, active = together(conn, lambda db:member_access(db,uid),
+                                        lambda db:is_account_active(db,uid))
+            disabled = {row[0] for row in conn.execute(
+                "SELECT user_id FROM profile_privacy WHERE user_id=ANY(%s) AND allow_messages='nobody'",
+                ([m["id"] for m in friends],)).fetchall()}
+            for member in friends:
+                member["message_allowed"] = bool(sender_ok[0] and active and member["id"] not in disabled)
+    return render_template(
+        "profile/connections.html", profile=profile, user=profile,
+        active_tab=tab, friends=friends, incoming=incoming, outgoing=outgoing,
+        followers=followers, following=following, counts=counts,
+        follow_requests=follow_requests, sent_follow_requests=sent_follow_requests,
+    )
+
+
+@profile_bp.route("/albums")
+def profile_albums():
+    uid, err = _require_auth()
+    if err:
+        return err
+    from services.media_service import get_albums_for_viewer
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
+        albums = get_albums_for_viewer(conn, uid, uid)
+    return render_template("profile/albums.html", profile=profile, user=profile,
+                           albums=albums, is_owner=True)
+
+
+@profile_bp.route("/albums/<uuid:album_id>")
+def profile_album_detail(album_id):
+    viewer_id = session.get("user_id")
+    from services.media_service import get_album_for_viewer
+    with _db() as conn:
+        album = get_album_for_viewer(conn, album_id, viewer_id)
+        if not album or not is_account_active(conn, album["user_id"]):
+            abort(404)
+        profile = get_public_profile(conn, album["user_id"], viewer_id)
+        if not profile:
+            abort(404)
+    return render_template("profile/album_detail.html", album=album,
+                           profile=profile, user=profile,
+                           is_owner=viewer_id == album["user_id"],
+                           viewer_id=viewer_id)
+
+
+@profile_bp.route("/@<username>")
+def profile_public(username):
+    viewer_id = session.get("user_id")
+    normalized = _normalize_username(username)
+    with _db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE LOWER(username) = %s", (normalized,))
+            row = cur.fetchone()
+        if not row:
+            abort(404)
+        target_id = row[0]
+        if not is_account_active(conn, target_id):
+            abort(404)
+        if viewer_id != target_id and not is_profile_visible_to(conn, target_id, viewer_id):
+            abort(404)
+        from services.read_group import together
+        public_relationship = None
+        if viewer_id and viewer_id != target_id:
+            blocked_by_viewer, viewer_blocked, following, privacy = together(conn,
+                lambda db: is_blocked(db, target_id, viewer_id),
+                lambda db: is_blocked(db, viewer_id, target_id),
+                lambda db: is_following(db, viewer_id, target_id),
+                lambda db: get_privacy(db, target_id))
+            if blocked_by_viewer:
+                abort(404)
+            if viewer_blocked:
+                flash("You have blocked this user.", "info")
+                return redirect(url_for("homepage"))
+            public_relationship = {
+                "is_following": following,
+                "is_blocked_by_viewer": blocked_by_viewer,
+                "viewer_blocked": viewer_blocked,
+            }
+        else:
+            privacy = get_privacy(conn, target_id)
+        # Discoverability controls search listings, not direct authorized profile links.
+        profile = get_public_profile(
+            conn, target_id, viewer_id, relationship=public_relationship, _legacy_privacy=privacy
         )
-        following = True
-        
-    # Recount for response
-    counts = fast_query(
-        "SELECT COUNT(*) as count FROM chain_follows WHERE following_profile_id = %s",
-        [target_id]
-    )[0]
-    
+        if not profile:
+            abort(404)
+        authorized_field_access = profile.pop("_authorized_field_access", None)
+        from services.media_service import get_profile_avatar_url, get_profile_cover_media
+        photos = profile.get("photos") or []
+        # For visitors, get_public_profile() already returned the same
+        # authorized media set used by the page. Reuse it for avatar/cover;
+        # owners retain the resolver because owner previews may include
+        # moderation states excluded from the public gallery.
+        reusable_media = bool(viewer_id != target_id)
+        avatar_media = next(
+            (item for item in photos
+             if item.get("media_type") == "profile_photo" and item.get("is_primary")),
+            None,
+        ) if reusable_media else None
+        if reusable_media:
+            # The authorized gallery is the complete visitor media set.
+            profile["avatar"] = avatar_media.get("file_url", "") if avatar_media else ""
+        else:
+            avatar_url = get_profile_avatar_url(conn, target_id, viewer_id=viewer_id)
+            profile["avatar"] = avatar_url or ""
+        cover = None
+        if reusable_media:
+            cover_candidates = [
+                item for item in photos
+                if item.get("media_type") in {"cover_photo", "cover_video"}
+            ]
+            if cover_candidates:
+                cover = sorted(
+                    cover_candidates,
+                    key=lambda item: (
+                        not bool(item.get("is_primary")),
+                        item.get("display_order") or 0,
+                        -(item.get("created_at").timestamp()
+                          if getattr(item.get("created_at"), "timestamp", None)
+                          else 0),
+                    ),
+                )[0]
+        else:
+            cover = get_profile_cover_media(conn, target_id, viewer_id=viewer_id)
+        if cover:
+            if cover["media_type"] == "cover_video":
+                profile["cover_video"] = cover["file_url"]
+                profile["cover_image"] = cover.get("thumb_url") or "/static/img/default-cover.webp"
+            else:
+                profile["cover_image"] = cover["file_url"]
+        # get_public_profile() has already loaded these values through the
+        # same public authorization path. Reusing them avoids six sequential
+        # round trips without widening visibility or changing their shapes.
+        core = profile.get("core") or {}
+        prompts = profile.get("prompts") or []
+        interests = profile.get("interests") or []
+        goals = profile.get("goals") or []
+        badges = profile.get("badges") or []
+        from services.post_service import user_posts
+        from services.media_service import get_albums_for_viewer
+        from services.read_group import together
+        from services.follow_service import get_follow_state, get_follow_policy
+        follow_counts, extras, posts, albums, view_count, follow_policy = together(conn,
+            lambda db: get_follow_counts(db,target_id),
+            lambda db: get_public_profile_extras(db,target_id),
+            lambda db: user_posts(db,target_id,viewer_id,limit=6),
+            lambda db: get_albums_for_viewer(db,target_id,viewer_id,
+                _field_access=authorized_field_access, _authorized_media=photos),
+            lambda db: get_view_count(db,target_id),
+            lambda db: get_follow_policy(db,target_id))
+        from services.privacy_service import get_profile_field_access
+        extra_access = authorized_field_access if authorized_field_access is not None else get_profile_field_access(conn, target_id, viewer_id, ["social_links", "timeline", "travel"])
+        social_links = extras["social_links"] if extra_access["social_links"] else []
+        lifestyle = extras["lifestyle"]
+        personality = extras["personality"]
+        looking_for = extras["looking_for"]
+        timeline = extras["timeline"] if extra_access["timeline"] else []
+        travel = extras["travel"] if extra_access["travel"] else None
+        friend_preview = []
+        if viewer_id == target_id:
+            from services.friend_service import get_friends
+            friend_preview = get_friends(conn, target_id, limit=6)
+        location_allowed = viewer_id == target_id or (
+            privacy.get("show_location", True)
+            and bool((authorized_field_access or {}).get("distance", False)))
+        target_location = get_current_location(conn, target_id) if location_allowed else None
+        visible_location = get_visible_location(
+            conn, target_id, viewer_id, location=target_location
+        ) if target_location is not None else None
+        viewer_distance = None
+        if target_location is not None and viewer_id and viewer_id != target_id:
+            viewer_distance = get_distance_between(
+                conn, viewer_id, target_id, known_location_b=target_location
+            )
+        compatibility_score = None
+        viewer_liked = False
+        viewer_following = False
+        follow_state = "none"
+        friend_status = "none"
+        pending_request_id = None
+        message_allowed = False
+        call_allowed = False
+        if viewer_id and viewer_id != target_id:
+            viewer_following = bool(profile.get("is_following", False))
+            from services.friend_service import get_friend_status, get_friend_request_id
+            viewer_liked, follow_state, friend_status = together(conn,
+                lambda db:is_liked(db,viewer_id,target_id),
+                lambda db:get_follow_state(db,viewer_id,target_id),
+                lambda db:get_friend_status(db,viewer_id,target_id))
+            from services.messaging_service import _user_can_message
+            from services.call_service import _user_can_call
+            message_allowed = _user_can_message(conn, viewer_id, target_id)[0]
+            call_allowed = message_allowed and _user_can_call(conn, viewer_id, target_id)[0]
+            if friend_status == "request_sent":
+                pending_request_id = get_friend_request_id(conn, viewer_id, target_id)
+            elif friend_status == "request_received":
+                pending_request_id = get_friend_request_id(conn, target_id, viewer_id)
+            record_profile_view(conn, viewer_id, target_id, source="profile")
+            try:
+                from services.compatibility_service import calculate_compatibility
+                compat_result = calculate_compatibility(
+                    conn, viewer_id, target_id,
+                    preloaded={
+                        "profile_b": profile,
+                        "goals_b": goals,
+                        "interests_b": interests,
+                        "lifestyle_b": lifestyle,
+                        "personality_b": personality,
+                        "looking_b": looking_for,
+                    },
+                )
+                if compat_result and compat_result.get("compatible"):
+                    overall = compat_result.get("overall_pct")
+                    components = compat_result.get("components", {})
+                    comp_list = []
+                    for key, weight_label in [
+                        ("relationship_goals", "Goals"), ("shared_interests", "Interests"),
+                        ("lifestyle", "Lifestyle"), ("love_language", "Love Language"),
+                        ("communication_style", "Communication"), ("personality", "Personality"),
+                        ("children_prefs", "Children"), ("age_pref_match", "Age Match"),
+                        ("location_compat", "Location"),
+                    ]:
+                        comp = components.get(key, {})
+                        if comp.get("data_available") and comp.get("score") is not None:
+                            comp_list.append({"label": weight_label, "pct": comp["score"]})
+                    compatibility_score = {"overall_pct": overall, "components": comp_list}
+            except Exception as e:
+                logger.warning("Compatibility calculation failed for viewer=%s target=%s: %s", viewer_id, target_id, e)
+        display_name = (core.get("display_name") or profile.get("username") or "").strip()
+        for post in posts:
+            post["display_name"] = display_name
+            post["avatar"] = profile.get("avatar") or ""
+    live_stream = None
+    replays = []
+    live_stats = {}
+    try:
+        from services.live_stream_service import get_stream, get_replays, stream_statistics
+        with _db() as live_conn:
+            with live_conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id FROM live_streams WHERE user_id = %s AND status = 'live' AND deleted_at IS NULL LIMIT 1",
+                    (target_id,),
+                )
+                live_row = cur.fetchone()
+            if live_row:
+                live_stream = get_stream(live_conn, live_row[0], viewer_id)
+                live_stats = stream_statistics(live_conn, live_row[0]) or {}
+            replays = get_replays(live_conn, target_id, viewer_id=viewer_id, limit=6)
+    except Exception as e:
+        logger.warning("Live profile data failed for target=%s: %s", target_id, e)
+    return render_template("profile/public.html",
+        profile=profile, core=core, photos=photos, prompts=prompts,
+        interests=interests, goals=goals, badges=badges,
+        follow_counts=follow_counts, social_links=social_links,
+        lifestyle=lifestyle, personality=personality, looking_for=looking_for,
+        timeline=timeline, travel=travel,
+        privacy=privacy,
+        view_count=view_count, compatibility_score=compatibility_score,
+        is_own=(viewer_id == target_id),
+        viewer_id=viewer_id, is_liked=viewer_liked, is_following=viewer_following,
+        follow_state=follow_state, follow_policy=follow_policy,
+        friend_status=friend_status, pending_request_id=pending_request_id,
+        message_allowed=message_allowed, call_allowed=call_allowed,
+        visible_location=visible_location, viewer_distance=viewer_distance, location_allowed=location_allowed,
+        user=profile,
+        posts=posts, albums=albums, friend_preview=friend_preview,
+        live_stream=live_stream, replays=replays, live_stats=live_stats)
+
+
+@profile_bp.route("/id/<member_id>")
+def profile_by_member_id(member_id):
+    viewer_id = session.get("user_id")
+    with _db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM profile_core WHERE member_id = %s", (member_id,))
+            row = cur.fetchone()
+            if not row:
+                abort(404)
+            target_id = row[0]
+        if not is_account_active(conn, target_id):
+            abort(404)
+        if viewer_id and viewer_id != target_id:
+            if is_blocked(conn, target_id, viewer_id):
+                abort(404)
+            if is_blocked(conn, viewer_id, target_id):
+                flash("You have blocked this user.", "info")
+                return redirect(url_for("homepage"))
+            if not is_profile_visible_to(conn, target_id, viewer_id):
+                abort(404)
+        profile = get_public_profile(conn, target_id, viewer_id)
+        if not profile:
+            abort(404)
+        username = profile.get("username", "")
+    return redirect(url_for("profile_bp.profile_public", username=username))
+
+
+@profile_bp.route("/qr", methods=["GET", "POST"])
+def profile_qr():
+    """Show QR code page for the authenticated user's public profile.
+
+    GET  - Renders QR SVG encoding the canonical public profile URL,
+           plus a token-scan input for in-person discovery.
+    POST - Validates a scanned QR token and redirects to that profile.
+    """
+    uid, err = _require_auth()
+    if err:
+        return err
+
+    # --- handle token scan POST ---
+    if request.method == "POST":
+        token = request.form.get("token", "").strip()
+        if token:
+            with _db() as conn:
+                result = verify_qr_token(conn, token)
+            if result:
+                with _db() as conn2:
+                    target = get_full_profile(conn2, result["user_id"])
+                if target:
+                    return redirect(url_for("profile_bp.profile_public",
+                        username=target["username"]))
+            flash("Invalid or expired QR code.", "error")
+            return redirect(url_for("profile_bp.profile_qr"))
+
+    # --- GET: render QR page ---
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
+        eligible, reason = can_share_qr(conn, uid)
+
+    if not profile:
+        abort(404)
+
+    username = _normalize_username(profile.get("username", ""))
+    canonical_url = get_profile_canonical_url(username)
+    qr_svg = generate_profile_qr_svg(canonical_url) if eligible else None
+
+    return render_template("profile/qr.html",
+        qr_data=None,
+        user=profile,
+        qr_svg=qr_svg,
+        canonical_url=canonical_url,
+        qr_eligible=eligible,
+        qr_reason=reason,
+        is_share_api_supported=True,
+    )
+
+
+@profile_bp.route("/qr/download")
+def profile_qr_download():
+    """Download the QR code as a PNG image for the authenticated user."""
+    uid, err = _require_auth()
+    if err:
+        return err
+
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
+        eligible, reason = can_share_qr(conn, uid)
+
+    if not profile or not eligible:
+        abort(404)
+
+    username = _normalize_username(profile.get("username", ""))
+    canonical_url = get_profile_canonical_url(username)
+    png_bytes = generate_profile_qr_png_bytes(canonical_url)
+
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "" for c in username)
+    resp = make_response(png_bytes)
+    resp.headers["Content-Type"] = "image/png"
+    resp.headers["Content-Disposition"] = (
+        'attachment; filename="namvibe-qr-' + safe_name + '.png"'
+    )
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@profile_bp.route("/qr/download.svg")
+def profile_qr_download_svg():
+    """Download the QR code as an SVG image for the authenticated user."""
+    uid, err = _require_auth()
+    if err:
+        return err
+
+    with _db() as conn:
+        profile = get_full_profile(conn, uid)
+        eligible, reason = can_share_qr(conn, uid)
+
+    if not profile or not eligible:
+        abort(404)
+
+    username = _normalize_username(profile.get("username", ""))
+    canonical_url = get_profile_canonical_url(username)
+    svg_bytes = generate_profile_qr_svg_str(canonical_url)
+
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "" for c in username)
+    resp = make_response(svg_bytes)
+    resp.headers["Content-Type"] = "image/svg+xml"
+    resp.headers["Content-Disposition"] = (
+        'attachment; filename="namvibe-qr-' + safe_name + '.svg"'
+    )
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# 2. ACTION ROUTES (POST)
+# ---------------------------------------------------------------------------
+
+@profile_bp.route("/action/like", methods=["POST"])
+def action_like():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    target_id = request.form.get("target_id", type=int)
+    if not target_id:
+        return _json_or_redirect(error="Missing target")
+    if not _rate_check("like", 60, 60):
+        return _json_or_redirect(error="Too many likes. Slow down.")
+    with _db() as conn:
+        result, status = like_profile(conn, uid, target_id)
+    return _json_or_redirect(
+        data={"liked": result, "status": status},
+        redirect_url=_profile_redirect(target_id)
+    )
+
+
+@profile_bp.route("/action/follow", methods=["POST"])
+def action_follow():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required", status=401)
+    target_id = request.form.get("target_id", type=int)
+    if not target_id:
+        return _json_or_redirect(error="Choose a profile to follow.", status=400)
+    if not _rate_check("follow", 30, 60):
+        return _json_or_redirect(error="Too many follow requests. Try again in a minute.", status=429)
+    with _db() as conn:
+        result, state = follow_user(conn, uid, target_id)
+    next_tab = request.form.get("return_to")
+    destination = (url_for("profile_bp.profile_connections", tab=next_tab)
+                   if next_tab in {"followers", "following"} else (
+                       _profile_redirect(target_id) if result or state == "already_following"
+                       else url_for("profile_bp.profile_view")))
+    if not result and state != "already_following":
+        return _json_or_redirect(error="You cannot follow this profile right now.",
+                                 status=403, redirect_url=destination)
+    message = "Follow request sent." if state == "requested" else (
+        "You already follow this profile." if state == "already_following" else "You are now following this profile."
+    )
+    return _json_or_redirect(data={"ok": True, "followed": state in {"followed", "already_following"},
+                                  "status": state, "message": message},
+                             redirect_url=destination)
+
+
+@profile_bp.route("/action/unfollow", methods=["POST"])
+def action_unfollow():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required", status=401)
+    target_id = request.form.get("target_id", type=int)
+    if not target_id:
+        return _json_or_redirect(error="Choose a profile.", status=400)
+    with _db() as conn:
+        from services.follow_service import get_follow_state
+        state = get_follow_state(conn, uid, target_id)
+        changed = unfollow_user(conn, uid, target_id)
+    next_tab = request.form.get("return_to")
+    destination = (url_for("profile_bp.profile_connections", tab=next_tab)
+                   if next_tab in {"followers", "following"} else _profile_redirect(target_id))
+    message = "Follow request cancelled." if state == "requested" else "You are no longer following this profile."
+    return _json_or_redirect(data={"ok": True, "unfollowed": changed, "message": message},
+                             redirect_url=destination)
+
+
+@profile_bp.route("/action/wave", methods=["POST"])
+def action_wave():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    target_id = request.form.get("target_id", type=int)
+    if not target_id:
+        return _json_or_redirect(error="Missing target")
+    if not _rate_check("wave", 30, 60):
+        return _json_or_redirect(error="Too many waves.")
+    with _db() as conn:
+        result, status = wave_user(conn, uid, target_id)
+    return _json_or_redirect(
+        data={"waved": result, "status": status},
+        redirect_url=_profile_redirect(target_id)
+    )
+
+
+@profile_bp.route("/action/block", methods=["POST"])
+def action_block():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    target_id = request.form.get("target_id", type=int)
+    reason = request.form.get("reason", "").strip()[:500]
+    if not target_id:
+        return _json_or_redirect(error="Missing target")
+    with _db() as conn:
+        block_user(conn, uid, target_id, reason)
+    return _json_or_redirect(
+        data={"blocked": True},
+        redirect_url=url_for("homepage")
+    )
+
+
+@profile_bp.route("/action/report", methods=["POST"])
+def action_report():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    target_id = request.form.get("target_id", type=int)
+    reason = request.form.get("reason", "").strip()
+    details = request.form.get("details", "").strip()[:1000]
+    if not target_id or not reason:
+        return _json_or_redirect(error="Target and reason are required.")
+    if target_id == uid:
+        return _json_or_redirect(error="You cannot report yourself.")
+    if reason not in VALID_REPORT_REASONS:
+        return _json_or_redirect(error="Invalid reason.")
+    if not _rate_check("report", 5, 3600):
+        return _json_or_redirect(error="Report limit reached. Try again later.")
+    with _db() as conn:
+        report_user(conn, uid, target_id, reason, details)
+    return _json_or_redirect(
+        data={"reported": True, "message": "Thank you for helping keep NamVibe safe."},
+        redirect_url=url_for("homepage")
+    )
+
+
+@profile_bp.route("/action/unblock", methods=["POST"])
+def action_unblock():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    target_id = request.form.get("target_id", type=int)
+    if not target_id:
+        return _json_or_redirect(error="Missing target")
+    with _db() as conn:
+        unblock_user(conn, uid, target_id)
+    return _json_or_redirect(data={"unblocked": True}, redirect_url=url_for("profile_bp.profile_view"))
+
+
+@profile_bp.route("/action/share", methods=["POST"])
+def action_share():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    target_id = request.form.get("target_id", type=int)
+    if not target_id:
+        return _json_or_redirect(error="Missing target")
+    with _db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT username FROM users WHERE id = %s", (target_id,))
+            row = cur.fetchone()
+    if not row:
+        return _json_or_redirect(error="Profile not found.", status=404)
+    share_url = url_for("profile_bp.profile_public", username=row[0], _external=True)
+    return _json_or_redirect(data={"share_url": share_url})
+
+
+# ---------------------------------------------------------------------------
+# 3. PRIVACY / SECURITY API ROUTES
+# ---------------------------------------------------------------------------
+
+@profile_bp.route("/privacy/update", methods=["POST"])
+def privacy_update():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    if not _rate_check("privacy_update", 10, 60):
+        return _json_or_redirect(error="Too many requests.")
+    with _db() as conn:
+        old_privacy = get_privacy(conn, uid)
+        data = {}
+        for k in ["show_age", "show_location", "show_online_status", "show_last_active",
+                   "show_profile_views", "show_premium_badge", "show_verified_badge",
+                   "searchable", "discoverable", "allow_messages"]:
+            if k in request.form:
+                if k == "allow_messages":
+                    data[k] = request.form[k].strip()
+                else:
+                    data[k] = request.form.get(k) == "on"
+        if data:
+            update_privacy(conn, uid, data)
+        v2_data = {}
+        for k in [
+            "profile_visibility", "online_status_vis", "last_seen_vis",
+            "distance_vis", "age_vis", "dob_vis", "photos_vis", "videos_vis",
+            "stories_vis", "voice_intro_vis", "phone_vis", "email_vis",
+            "social_links_vis", "read_receipts_vis", "employer_vis",
+            "school_vis", "religion_vis", "travel_details_vis", "relationship_tl_vis",
+        ]:
+            val = request.form.get(k, "").strip()
+            if val:
+                v2_data[k] = val
+        if v2_data:
+            update_privacy_v2(conn, uid, v2_data)
+        for k in data:
+            if k in old_privacy and old_privacy[k] != data[k]:
+                log_privacy_audit(conn, uid, k, old_privacy[k], data[k])
+    return _json_or_redirect(data={"ok": True, "message": "Privacy updated."},
+                             redirect_url=url_for("profile_bp.profile_privacy"))
+
+
+@profile_bp.route("/security/session/revoke", methods=["POST"])
+def security_session_revoke():
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required")
+    session_id = request.form.get("session_id", type=int)
+    if not session_id:
+        return _json_or_redirect(error="Missing session ID.")
+    with _db() as conn:
+        ok = revoke_session(conn, uid, session_id)
+    if ok:
+        with _db() as log_conn:
+            log_security_event(log_conn, uid, "session_revoked",
+                               ip=request.remote_addr,
+                               ua=request.user_agent.string)
+        return _json_or_redirect(data={"ok": True},
+                                 redirect_url=url_for("profile_bp.profile_security"))
+    return _json_or_redirect(error="Session not found.", status=404)
+
+
+# ---------------------------------------------------------------------------
+# 5. OTHER JSON API ENDPOINTS
+# ---------------------------------------------------------------------------
+
+@profile_bp.route("/api/prompt/<int:prompt_id>", methods=["DELETE"])
+def api_delete_prompt(prompt_id):
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    with _db() as conn:
+        ok = delete_prompt(conn, uid, prompt_id)
+    return jsonify({"ok": True}) if ok else (jsonify({"error": "Not found"}), 404)
+
+
+@profile_bp.route("/api/prompt", methods=["POST"])
+def api_upsert_prompt():
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    if not _rate_check("prompts", 30, 60):
+        return jsonify({"error": "Too many changes. Try again in a minute."}), 429
+    prompt_id_raw = request.form.get("prompt_id", "").strip()
+    prompt_id = request.form.get("prompt_id", type=int)
+    if prompt_id_raw and (prompt_id is None or prompt_id < 1):
+        return jsonify({"error": "Choose a valid prompt."}), 400
+    prompt_text = request.form.get("prompt_text", "").strip()
+    answer = request.form.get("answer", "").strip()
+    if not prompt_text or not answer:
+        return jsonify({"error": "Prompt text and answer are required."}), 400
+    if len(prompt_text) > 200 or len(answer) > 500:
+        return jsonify({"error": "Keep the question within 200 characters and the answer within 500."}), 400
+    with _db() as conn:
+        # Serialize creation so simultaneous requests cannot exceed the UI limit.
+        conn.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (uid,))
+        if prompt_id is None and conn.execute(
+            "SELECT COUNT(*) FROM profile_prompts WHERE user_id=%s", (uid,)
+        ).fetchone()[0] >= 8:
+            return jsonify({"error": "You can add up to 8 prompts."}), 400
+        saved_id = upsert_prompt(conn, uid, prompt_id, prompt_text, answer)
+    if not saved_id:
+        return jsonify({"error": "Prompt not found."}), 404
+    return jsonify({"ok": True, "prompt_id": saved_id})
+
+
+@profile_bp.route("/api/interest/<int:interest_id>/toggle", methods=["POST"])
+def api_toggle_interest(interest_id):
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    with _db() as conn:
+        added = toggle_interest(conn, uid, interest_id)
+    return jsonify({"ok": True, "added": added})
+
+
+# ---------------------------------------------------------------------------
+# LOCATION API
+# ---------------------------------------------------------------------------
+
+@profile_bp.route("/api/location/update", methods=["POST"])
+def api_location_update():
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    if not _check_rate("location_update", 10, 60):
+        return jsonify({"error": "Too many location updates."}), 429
+    data = request.get_json(silent=True) or request.form
+    lat = data.get("latitude")
+    lng = data.get("longitude")
+    if not lat or not lng:
+        return jsonify({"error": "Latitude and longitude required."}), 400
+    if not validate_coordinates(lat, lng):
+        return jsonify({"error": "Invalid coordinate values."}), 400
+    accuracy = data.get("accuracy")
+    if accuracy is not None:
+        try:
+            accuracy = float(accuracy)
+        except (TypeError, ValueError):
+            accuracy = None
+    source = data.get("source", "browser")[:20]
+    visibility = data.get("visibility", "city")[:20]
+    with _db() as conn:
+        loc_id = upsert_location(conn, uid, float(lat), float(lng),
+                                  accuracy=accuracy, source=source, visibility=visibility)
+    if not loc_id:
+        return jsonify({"error": "Failed to save location."}), 500
+    try:
+        geo = reverse_geocode(float(lat), float(lng))
+        if geo.get("city") or geo.get("country"):
+            with _db() as conn2:
+                upsert_location(conn2, uid, float(lat), float(lng),
+                                accuracy=accuracy, source=source, visibility=visibility,
+                                city=geo.get("city"), region=geo.get("region"),
+                                country=geo.get("country"), country_code=geo.get("country_code"))
+    except Exception as e:
+        logger.warning("Reverse geocode failed for location update: %s", e)
+    return jsonify({"ok": True, "location_id": str(loc_id)})
+
+
+@profile_bp.route("/api/location/current", methods=["GET"])
+def api_location_current():
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    with _db() as conn:
+        loc = get_current_location(conn, uid)
+    if not loc:
+        return jsonify({"has_location": False}), 200
     return jsonify({
-        "status": "success",
-        "following": following,
-        "followers_count": counts["count"]
+        "has_location": True,
+        "visibility": loc.get("location_visibility"),
+        "city": loc.get("city"),
+        "region": loc.get("region"),
+        "country": loc.get("country"),
+        "accuracy_m": loc.get("accuracy_m"),
+        "source": loc.get("location_source"),
+        "last_updated": loc.get("last_updated"),
     })
+
+
+@profile_bp.route("/api/location/remove", methods=["POST"])
+def api_location_remove():
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    if not _check_rate("location_remove", 5, 60):
+        return jsonify({"error": "Too many requests."}), 429
+    with _db() as conn:
+        ok = remove_location(conn, uid)
+    return jsonify({"ok": ok})
+
+
+@profile_bp.route("/api/location/visibility", methods=["POST"])
+def api_location_visibility():
+    uid, err = _require_auth()
+    if err:
+        return jsonify({"error": "Not authenticated"}), 401
+    if not _check_rate("location_visibility", 10, 60):
+        return jsonify({"error": "Too many requests."}), 429
+    visibility = (request.get_json(silent=True) or request.form).get("visibility", "").strip()
+    if visibility not in ("exact", "city", "distance", "hidden"):
+        return jsonify({"error": "Invalid visibility."}), 400
+    with _db() as conn:
+        ok = update_visibility(conn, uid, visibility)
+    return jsonify({"ok": ok})
+
+
+@profile_bp.route("/action/follow-request/<uuid:request_id>/<action>", methods=["POST"])
+def action_follow_request(request_id, action):
+    from services.follow_service import resolve_follow_request
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required", status=401)
+    destination = url_for("profile_bp.profile_connections", tab="followers")
+    if action not in {"accept", "decline"}:
+        return _json_or_redirect(error="Choose Accept or Decline.", status=400, redirect_url=destination)
+    if not _rate_check("follow-resolve", 60, 60):
+        return _json_or_redirect(error="Too many changes. Try again in a minute.", status=429, redirect_url=destination)
+    with _db() as conn:
+        changed, state = resolve_follow_request(conn, uid, request_id, accept=action == "accept")
+    if not changed:
+        return _json_or_redirect(error="This follow request is no longer available.",
+                                 status=404, redirect_url=destination)
+    message = "Follow request accepted." if state == "accepted" else "Follow request declined."
+    return _json_or_redirect(data={"ok": True, "status": state, "message": message}, redirect_url=destination)
+
+
+@profile_bp.route("/action/remove-follower", methods=["POST"])
+def action_remove_follower():
+    from services.follow_service import remove_follower
+    uid, err = _require_auth()
+    if err:
+        return _json_or_redirect(error="Authentication required", status=401)
+    target_id = request.form.get("target_id", type=int)
+    destination = url_for("profile_bp.profile_connections", tab="followers")
+    if not target_id:
+        return _json_or_redirect(error="Choose a follower.", status=400, redirect_url=destination)
+    if not _rate_check("remove-follower", 60, 60):
+        return _json_or_redirect(error="Too many changes. Try again in a minute.", status=429, redirect_url=destination)
+    with _db() as conn:
+        changed = remove_follower(conn, uid, target_id)
+    return _json_or_redirect(data={"ok": True, "removed": changed, "message": "Follower removed."},
+                             redirect_url=destination)

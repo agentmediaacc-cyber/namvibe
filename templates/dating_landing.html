@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dating · {{ app_name }}</title>
+<link rel="stylesheet" href="/static/css/dating-social.css?v=14">
+<script defer src="/static/js/dating-social.js?v=14"></script>
+</head>
+<body class="nd-start">
+<nav class="nd-bar"><a href="/">← {{ app_name }}</a><strong>Dating</strong><a href="/safety">Safety</a></nav>
+<main class="nd-welcome">
+<section class="nd-sky">
+<svg viewBox="0 0 500 370" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#552144"/><stop offset=".58" stop-color="#d95662"/><stop offset="1" stop-color="#ffbb63"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h500v370H0z"/>
+<circle cx="337" cy="206" r="83" fill="#ffdc94"/>
+<path d="M0 242Q178 119 325 246L500 165V370H0" fill="#e07959"/>
+<path d="M0 180Q191 313 324 237T500 195V370H0" fill="#ab394c"/>
+<path d="M0 270Q153 208 302 290T500 262V370H0" fill="#6d2347"/>
+<path d="M0 335Q270 329 500 230V370H0" fill="#361a39"/>
+<g fill="none" stroke="#381a37" stroke-linecap="round"><path stroke-width="7" d="M398 282l4-37-14-25m14 25 18-27m-23 17-33-15"/><path stroke-width="3" d="M280 118q11-4 18 4 4-11 14-11m-2-19q9-2 14 4 4-9 12-9"/></g>
+<path d="M334 218q0-8 27-12 17-19 51-9 26-6 45 10 22 4 14 12-69 10-137-1" fill="#381a37"/>
+</svg><div><span>NAMVIBE · 18+</span><h1>Meet someone<br>in Namibia.</h1></div>
+</section>
+<section class="nd-intro">
+<span class="nd-tag">♡ &nbsp; NamVibe Dating</span>
+<h2>What do you have in common?</h2>
+<p>Find people by town, interests and relationship goals. A conversation starts when you both say yes.</p>
+<ul><li>Create a separate dating profile.</li><li>Choose who can see your picture.</li><li>Send a like, a rose or a Super Like.</li></ul>
+{% if dating_signed_in %}
+<form method="post" action="/matches/dating/join" id="nd-join">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label><input type="checkbox" name="consent" value="1" required> I’m 18 or older and choose to join Dating.</label>
+<button class="nd-main" type="submit">Set up my dating profile →</button>
+<p role="alert" hidden></p>
+</form>
+<a class="nd-secondary" href="/matches/dating/settings" data-resume>Already joined? Edit my profile</a>
+{% else %}
+<a class="nd-main" href="/auth/register">Create a NamVibe account →</a>
+<a class="nd-secondary" href="/auth/login?next=/dating">Log in to join Dating</a>
+{% endif %}
+<small>Adults only · Your registered date of birth is used to check eligibility. <a href="/safety">Dating safety</a></small>
+</section></main>
+</body></html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ 'Your profile' if profile_setup else 'Create account' }} · NamVibe</title>
+<link rel="stylesheet" href="/static/css/app.css"><link rel="stylesheet" href="/static/css/register.css"></head>
+<body class="page-auth"><main class="auth-wrap"><a class="back-link" href="/">NamVibe</a><section class="auth-card">
+{% macro field(key, label, kind, autocomplete, attrs='') %}
+<div class="field-group"><label for="{{ key }}">{{ label }}</label>
+<input id="{{ key }}" name="{{ key }}" type="{{ kind }}" autocomplete="{{ autocomplete }}" required {{ attrs|safe }}
+{% if kind != 'password' %}value="{{ values.get(key,'') }}"{% endif %}
+{% if errors.get(key) %}aria-invalid="true" aria-describedby="{{ key }}-error"{% endif %}>
+{% if key == 'password' %}<button type="button" class="password-toggle" data-password-toggle="password" aria-controls="password" aria-pressed="false">Show password</button>{% endif %}
+{% if errors.get(key) %}<p id="{{ key }}-error" class="field-error">{{ errors[key] }}</p>{% endif %}</div>
+{% endmacro %}
+<h1 class="auth-title">{{ 'Finish your profile' if profile_setup else 'Create your account' }}</h1>
+<p class="auth-subtitle">{{ 'These details are used for account verification. You can return to finish later.' if profile_setup else 'You must be 18 or older. Add your photo and preferences in your profile.' }}</p>
+{% if errors.get('_general') %}<p class="alert alert-error" role="alert">{{ errors['_general'] }}</p>{% endif %}
+<form class="auth-form" method="post" action="{{ url_for('profile_bp.setup_details' if profile_setup else 'registration_bp.register') }}">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+{% if profile_setup %}
+{{ field('legal_first_name','Legal first name','text','given-name','maxlength="100"') }}
+{{ field('legal_last_name','Legal surname','text','family-name','maxlength="100"') }}
+{{ field('phone','Mobile number','tel','tel','placeholder="081 234 5678"') }}
+<div class="field-group"><label for="gender">Gender</label><select id="gender" name="gender" required>
+<option value="">Choose an option</option>
+{% for key,label in [('female','Female'),('male','Male'),('non_binary','Non-binary'),('other','Other'),('prefer_not','Prefer not to say')] %}
+<option value="{{ key }}" {% if values.get('gender')==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+{% if errors.get('gender') %}<p class="field-error">{{ errors.gender }}</p>{% endif %}</div>
+<button class="btn btn-primary" type="submit">Save to profile</button>
+{% else %}
+<input type="hidden" name="flow" value="short">
+{{ field('username','Username','text','username','minlength="3" maxlength="30" autocapitalize="none"') }}
+{{ field('email','Email address','email','email','maxlength="254"') }}
+{{ field('dob','Date of birth','date','bday') }}
+{{ field('password','Password (at least 8 characters)','password','new-password','minlength="8" maxlength="1024"') }}
+<button class="btn btn-primary" type="submit">Create account</button>
+{% endif %}
+</form>{% if profile_setup %}<p class="auth-footer"><a href="/profile/edit">Edit profile and preferences</a> · <a href="/profile">Back to profile</a></p>
+{% else %}<p class="auth-footer">Already a member? <a href="/auth/login">Log in</a></p>{% endif %}
+</section></main><script defer src="/static/js/register.js?v=signup2"></script></body></html>

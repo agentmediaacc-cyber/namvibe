@@ -1,0 +1,45 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Reels - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/reels.css">
+{% endblock %}
+{% block header_title %}Reels{% endblock %}
+{% block content %}
+<div class="reels" data-testid="reels-page">
+  <div class="reels__tabs" data-testid="reels-tabs">
+    <button class="reels__tab reels__tab--active" data-tab="feed" data-testid="tab-feed">For You</button>
+    <button class="reels__tab" data-tab="following" data-testid="tab-following">Following</button>
+    <button class="reels__tab" data-tab="trending" data-testid="tab-trending">Trending</button>
+  </div>
+
+  <div class="reels__viewport" id="reels-viewport" data-testid="reels-viewport">
+    {% if reels %}
+      {% for reel in reels %}
+        <div class="reels__item" data-reel-id="{{ reel.id }}">
+          {% include 'reels/partials/reel_card.html' %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="reels__empty" data-testid="reels-empty">
+        <div class="empty-state">
+          <div class="empty-state__icon">🎬</div>
+          <div class="empty-state__message">No reels yet. Create your first reel!</div>
+          <a href="/reels/upload" class="btn btn--action">Upload Reel</a>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="reels__loader" id="reels-loader" style="display:none" data-testid="reels-loader">
+    <div class="reels__spinner"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/reels.js?v=c8fa031"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

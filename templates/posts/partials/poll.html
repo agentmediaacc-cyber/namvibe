@@ -1,0 +1,12 @@
+<div class="poll" data-poll-id="{{ post.id }}" data-testid="poll">
+  <h4 class="poll__question">{{ post.poll_options[0].question if post.poll_options else '' }}</h4>
+  <div class="poll__options">
+    {% for opt in post.poll_options %}
+      <button class="poll__option {% if post.viewer_votes and opt.id in post.viewer_votes %}poll__option--voted{% endif %}"
+              onclick="votePoll({{ post.id }}, {{ opt.id }})" data-testid="poll-option-{{ opt.id }}">
+        <span class="poll__option-text">{{ opt.option_text }}</span>
+        <span class="poll__option-count">{{ opt.vote_count }} votes</span>
+      </button>
+    {% endfor %}
+  </div>
+</div>

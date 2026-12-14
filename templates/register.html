@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Join {{ app_name }} | Registration</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth">
+  <div class="auth-wrap auth-wrap--wizard onboarding-shell" data-onboarding-stage="{{ step }}">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card auth-card--register">
+
+      <div class="reg-progress" role="list" aria-label="Registration progress">
+        {% for step_item in wizard_progress %}
+          <div class="reg-step reg-step--{{ step_item.state }}" role="listitem">
+            <span class="reg-step__dot" {% if step_item.state == 'current' %}aria-current="step"{% endif %}></span>
+            <span class="reg-step__label">{{ step_item.label }}</span>
+          </div>
+        {% endfor %}
+      </div>
+
+      <p class="onboarding-kicker">Your vibe starts here</p>
+      <h1 class="auth-title">
+        {% if step == 1 %}Start with the basics{% endif %}
+        {% if step == 2 %}Tell us what feels like you{% endif %}
+        {% if step == 3 %}Make it yours{% endif %}
+      </h1>
+      <p class="auth-subtitle">
+        {% if step == 1 %}Let's start with your identity. Your legal name is required for verification purposes and is never shown publicly by default.{% endif %}
+        {% if step == 2 %}Your age is calculated from your date of birth. We never share your full date of birth publicly. Tell us the kind of connection and area that suit you.{% endif %}
+        {% if step == 3 %}Your email and WhatsApp can be verified later. Next, you’ll add your first profile photo and enter NamVibe.{% endif %}
+      </p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% if general_error %}
+        <div class="alert alert-error">{{ general_error }}</div>
+      {% endif %}
+
+      <form class="auth-form" method="POST" action="{{ url_for('registration_bp.register') }}" novalidate>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="step" value="{{ step }}">
+
+        {% if step == 1 %}
+          <div class="field-group">
+            <label for="first_name">First name (legal name)</label>
+            <input type="text" id="first_name" name="first_name" value="{{ draft.get('first_name', '') }}"
+                   placeholder="Your legal first name" required maxlength="100"
+                   autocomplete="given-name" autofocus>
+            {% if errors.get('first_name') %}<p class="field-error">{{ errors['first_name'] }}</p>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label for="last_name">Surname / last name (legal name)</label>
+            <input type="text" id="last_name" name="last_name" value="{{ draft.get('last_name', '') }}"
+                   placeholder="Your legal surname" required maxlength="100"
+                   autocomplete="family-name">
+            {% if errors.get('last_name') %}<p class="field-error">{{ errors['last_name'] }}</p>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" value="{{ draft.get('username', '') }}"
+                   placeholder="Your public username" required minlength="3" maxlength="30"
+                   autocomplete="username">
+            <p class="field-hint">3–30 letters, numbers or underscores. This is your public handle — it cannot impersonate other people or use reserved names.</p>
+            {% if errors.get('username') %}<p class="field-error">{{ errors['username'] }}</p>{% endif %}
+          </div>
+
+          <p class="reg-note">
+            Your legal name is collected for verification and anti-fraud purposes.
+            It is stored separately from your public profile and is not displayed to other members.
+          </p>
+
+          <div class="auth-form__actions">
+            <a href="/auth/login" class="btn btn-ghost btn-back">Back</a>
+            <button type="submit" class="btn btn-primary">Continue</button>
+          </div>
+        {% endif %}
+
+        {% if step == 2 %}
+          <div class="field-group">
+            <label for="dob">Date of birth</label>
+            <input type="date" id="dob" name="dob" value="{{ draft.get('dob', '') }}"
+                   required min="1900-01-01" autocomplete="bday">
+            <p class="field-hint">Your age is calculated from this date. You must be at least 18 to register.</p>
+            {% if errors.get('dob') %}<p class="field-error">{{ errors['dob'] }}</p>{% endif %}
+          </div>
+
+          <fieldset class="field-group reg-gender choice-group">
+            <legend>Gender</legend>
+            {% set gend = draft.get('gender', '') %}
+            {% for g_key, g_label in [('female', 'Female'), ('male', 'Male'), ('non_binary', 'Non-binary'), ('other', 'Other'), ('prefer_not', 'Prefer not to say')] %}
+              <label class="reg-radio choice-card">
+                <input type="radio" id="gender_{{ g_key }}" name="gender" value="{{ g_key }}"
+                       {% if gend == g_key %}checked{% endif %}>
+                <span>{{ g_label }}</span>
+              </label>
+            {% endfor %}
+            <p class="field-hint">Choose the option that applies to you. This is separate from sexual orientation and dating preferences.</p>
+            {% if errors.get('gender') %}<p class="field-error">{{ errors['gender'] }}</p>{% endif %}
+          </fieldset>
+
+          <fieldset class="field-group choice-group">
+            <legend>Who are you interested in?</legend>
+            {% for g_key, g_label in [('female', 'Women'), ('male', 'Men'), ('non_binary', 'Non-binary people'), ('other', 'Other people')] %}
+              {% set image_name = 'preference-women' if g_key == 'female' else ('preference-men' if g_key == 'male' else 'preference-more') %}
+              <label class="reg-check choice-card choice-card--visual"><input type="checkbox" name="preferred_genders" value="{{ g_key }}" {% if g_key in (draft.get('preferred_genders') or []) %}checked{% endif %}> <img class="choice-card__image" src="{{ url_for('static', filename='img/onboarding/' ~ image_name ~ '.svg') }}" alt=""><span>{{ g_label }}</span></label>
+            {% endfor %}
+            {% if errors.get('preferred_genders') %}<p class="field-error">{{ errors['preferred_genders'] }}</p>{% endif %}
+          </fieldset>
+
+          <fieldset class="field-group choice-group">
+            <legend>What are you looking for?</legend>
+            {% for intent, label in [('dating', 'Dating'), ('long_term', 'Long-term relationship'), ('friendship', 'Friendship'), ('open', 'Open to meeting people')] %}
+              <label class="reg-check choice-card"><input type="checkbox" name="relationship_types" value="{{ intent }}" {% if intent in (draft.get('relationship_types') or []) %}checked{% endif %}> <span class="choice-card__emoji" aria-hidden="true">{% if intent == 'dating' %}❤{% elif intent == 'long_term' %}💞{% elif intent == 'friendship' %}👋{% else %}✦{% endif %}</span><span>{{ label }}</span></label>
+            {% endfor %}
+          </fieldset>
+
+          <div class="reg-inline-fields">
+            <div class="field-group"><label for="min_age">Preferred age from</label><input type="number" id="min_age" name="min_age" value="{{ draft.get('min_age', 18) }}" min="18" max="120" required></div>
+            <div class="field-group"><label for="max_age">Preferred age to</label><input type="number" id="max_age" name="max_age" value="{{ draft.get('max_age', 99) }}" min="18" max="120" required></div>
+          </div>
+          {% if errors.get('age_preferences') %}<p class="field-error">{{ errors['age_preferences'] }}</p>{% endif %}
+
+          <fieldset class="field-group">
+            <legend>Where are you based?</legend>
+            <input type="text" name="country" value="{{ draft.get('country', '') }}" placeholder="Country (for example Namibia)" required maxlength="80" autocomplete="country-name">
+            <input type="text" name="region" value="{{ draft.get('region', '') }}" placeholder="Region (for example Khomas)" required maxlength="80" autocomplete="address-level1">
+            <input type="text" name="city" value="{{ draft.get('city', '') }}" placeholder="City or town (for example Windhoek)" required maxlength="80" autocomplete="address-level2">
+            <p class="field-hint">Only this coarse location is used for matching. Never enter a street address.</p>
+            {% if errors.get('location') %}<p class="field-error">{{ errors['location'] }}</p>{% endif %}
+          </fieldset>
+
+          <div class="auth-form__actions">
+            <a href="{{ url_for('registration_bp.register') }}?step=1" class="btn btn-ghost btn-back">Back</a>
+            <button type="submit" class="btn btn-primary">Continue</button>
+          </div>
+        {% endif %}
+
+        {% if step == 3 %}
+          <div class="field-group">
+            <label for="email">Email address</label>
+            <input type="email" id="email" name="email" value="{{ draft.get('email', '') }}"
+                   placeholder="you@example.com" required autocomplete="email">
+            <p class="field-hint">Email verification is deferred for now. Your email is used for login and account notices.</p>
+            {% if errors.get('email') %}<p class="field-error">{{ errors['email'] }}</p>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label for="phone">Mobile phone number</label>
+            <input type="tel" id="phone" name="phone" value="{{ draft.get('phone', '') }}"
+                   placeholder="+1 555 000 0000" required autocomplete="tel" inputmode="tel">
+            <p class="field-hint">After account creation, we will show WhatsApp verification instructions when the service is available.</p>
+            {% if errors.get('phone') %}<p class="field-error">{{ errors['phone'] }}</p>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" value="{{ draft.get('password', '') }}"
+                   placeholder="At least 8 characters" required minlength="8" autocomplete="new-password">
+            <button type="button" class="password-toggle" data-password-toggle="password" aria-controls="password" aria-pressed="false">Show password</button>
+            {% if errors.get('password') %}<p class="field-error">{{ errors['password'] }}</p>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label for="confirm_password">Confirm password</label>
+            <input type="password" id="confirm_password" aria-describedby="confirm-password-error" name="confirm_password" value="{{ draft.get('confirm_password', '') }}"
+                   placeholder="Repeat your password" required minlength="8" autocomplete="new-password">
+            <button type="button" class="password-toggle" data-password-toggle="confirm_password" aria-controls="confirm_password" aria-pressed="false">Show password</button>
+            <p id="confirm-password-error" class="field-error" role="alert" {% if not errors.get('confirm_password') %}hidden{% endif %}>{{ errors.get('confirm_password', '') }}</p>
+          </div>
+
+          <div class="auth-form__actions">
+            <a href="{{ url_for('registration_bp.register') }}?step=2" class="btn btn-ghost btn-back">Back</a>
+            <button type="submit" class="btn btn-primary">Create account</button>
+          </div>
+        {% endif %}
+      </form>
+
+      <p class="auth-footer">Already have an account? <a href="/auth/login">Log in</a></p>
+    </div>
+  </div>
+  <script src="/static/js/register.js?v=signup2" defer></script>
+</body>
+</html>

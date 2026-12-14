@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ app_name }} Help & Support — get help with your account, billing, privacy, safety and technical issues. Our moderation team reviews every request.">
+  <meta name="theme-color" content="#FF6B6B">
+  <title>Help & Support — {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/js/app.js" defer></script>
+  <script>
+    window.NAMVIBE_APP = {
+      APP_NAME: '{{ app_name }}',
+      CSRF_TOKEN: '{{ csrf_token() }}',
+      LOGGED_IN: {{ 'true' if logged_in else 'false' }},
+      ENDPOINTS: {
+        LOGIN: '{{ url_for("login") }}',
+        REGISTER: '{{ url_for('registration_bp.register') }}',
+        LOGOUT: '{{ url_for("logout") }}',
+      }
+    };
+  </script>
+</head>
+<body class="page-support">
+  <main class="support-wrap">
+    <header class="support-hero">
+      <a href="/" class="btn btn-ghost btn-sm support-back">← Back to {{ app_name }}</a>
+      <h1>Help &amp; Support</h1>
+      <p>Tell us what's going on and our moderation team will pick it up. Every request gets a confirmation reference you can keep.</p>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="support-flashes" role="status">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if logged_in %}
+      <form class="support-card" method="POST" action="/profile/support/contact" data-testid="support-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label class="support-field">
+          <span>Subject</span>
+          <input
+            type="text" name="subject" maxlength="120" required
+            placeholder="What do you need help with?"
+            aria-label="Subject" data-testid="support-subject">
+        </label>
+        <label class="support-field">
+          <span>Category</span>
+          <select name="category" aria-label="Category" data-testid="support-category">
+            {% for c in categories %}
+              <option value="{{ c }}">{{ c.replace('-', ' ').title() }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="support-field">
+          <span>Details</span>
+          <textarea
+            name="message" maxlength="4000" required rows="6"
+            placeholder="Describe the issue. Never share your password, verification codes, or payment card details."
+            aria-label="Details" data-testid="support-message"></textarea>
+        </label>
+        <p class="support-note">
+          For issues with a specific member — harassment, scams, or rule violations — please use the
+          <strong>Report</strong> button on that member's profile so our team can act directly.
+        </p>
+        <button type="submit" class="btn btn-primary btn-lg" data-testid="support-submit">Send to support</button>
+      </form>
+    {% else %}
+      <div class="support-card support-card--center">
+        <p class="support-login-text">To contact support, create a free account first. You can also review our safety center and community guidelines without an account.</p>
+        <div class="support-actions">
+          <a href="/auth/register" class="btn btn-primary btn-lg">Create a free account</a>
+          <a href="/safety" class="btn btn-outline btn-lg">Safety center</a>
+        </div>
+      </div>
+    {% endif %}
+  </main>
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

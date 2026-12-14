@@ -1,0 +1,102 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Live - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/live.css">
+{% endblock %}
+{% block body_class %}live-page{% endblock %}
+{% block header_title %}Live{% endblock %}
+{% block header_actions %}
+  <a href="/live/studio" class="btn btn--action btn--small" data-testid="live-go-live">Go Live</a>
+{% endblock %}
+{% block content %}
+<div class="live-browse" data-testid="live-browse-page">
+  <section class="live-browse__feed" data-testid="live-feed-featured">
+    <h2 class="live-browse__heading">Live now</h2>
+    {% if feeds.featured %}
+      <div class="live-grid">
+        {% for s in feeds.featured %}
+          {% include 'live/partials/_stream_card.html' %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state__icon">📡</div>
+        <div class="empty-state__message">Nobody is live right now. Be the first to start a stream.</div>
+        <a href="/live/studio" class="btn btn--action btn--small">Go Live</a>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if feeds.trending %}
+  <section class="live-browse__feed" data-testid="live-feed-trending">
+    <h2 class="live-browse__heading">Trending</h2>
+    <div class="live-grid">
+      {% for s in feeds.trending %}
+        {% include 'live/partials/_stream_card.html' %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if feeds.friends %}
+  <section class="live-browse__feed" data-testid="live-feed-friends">
+    <h2 class="live-browse__heading">From friends</h2>
+    <div class="live-grid">
+      {% for s in feeds.friends %}
+        {% include 'live/partials/_stream_card.html' %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if feeds.nearby %}
+  <section class="live-browse__feed" data-testid="live-feed-nearby">
+    <h2 class="live-browse__heading">Near you</h2>
+    <div class="live-grid">
+      {% for s in feeds.nearby %}
+        {% include 'live/partials/_stream_card.html' %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if feeds.latest %}
+  <section class="live-browse__feed" data-testid="live-feed-latest">
+    <h2 class="live-browse__heading">Latest</h2>
+    <div class="live-grid">
+      {% for s in feeds.latest %}
+        {% include 'live/partials/_stream_card.html' %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if leaderboard %}
+  <section class="live-browse__feed" data-testid="live-gift-leaderboard">
+    <h2 class="live-browse__heading">Top creators this week</h2>
+    <ol class="live-leaderboard">
+      {% for entry in leaderboard %}
+        <li class="live-leaderboard__row">
+          <span class="live-leaderboard__rank">{{ loop.index }}</span>
+          {% if entry.avatar %}
+            <img src="{{ entry.avatar }}" alt="" class="live-leaderboard__avatar">
+          {% else %}
+            <span class="live-leaderboard__avatar-ph">{{ (entry.username or '?')[0] }}</span>
+          {% endif %}
+          <a href="/profile/@{{ entry.username }}" class="live-leaderboard__name">{{ entry.username }}</a>
+          <span class="live-leaderboard__value">{{ entry.gift_count }} gifts · {{ entry.total_coins }} coins</span>
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/live.js"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

@@ -1,282 +1,68 @@
-{% extends "base.html" %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Make it yours | NamVibe</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#faf9fa;color:#211d23;font:16px system-ui,sans-serif}
+    main{max-width:420px;margin:auto;padding:24px 22px 40px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;gap:12px}
+    header a{font-weight:800;color:inherit;text-decoration:none;min-height:44px;display:flex;align-items:center}
+    button,input,textarea{font:inherit}button{cursor:pointer}
+    .skip{background:none;border:0;color:#68616a;padding:12px;min-height:44px}
+    .avatar{width:92px;height:92px;border-radius:50%;background:#eee5eb;display:grid;place-items:center;margin:0 auto 4px;overflow:hidden;color:#a83b60;font-size:32px}
+    .avatar img{width:100%;height:100%;object-fit:cover}
+    .photo{display:block;width:100%;text-align:center;color:#a83b60;background:none;border:0;min-height:44px;font-size:14px;font-weight:600}
+    h1{text-align:center;font-size:28px;letter-spacing:-1px;margin:20px 0 8px}
+    p{text-align:center;color:#68616a;line-height:1.5;margin:0 0 24px}
+    label{display:block;font-weight:600;font-size:14px;margin:16px 0 7px}
+    input,textarea{width:100%;border:1px solid #ded9df;border-radius:12px;padding:12px;background:#fff;color:#211d23}
+    textarea{resize:vertical;min-height:96px}
+    .primary{width:100%;border:0;border-radius:12px;background:#a83b60;color:#fff;padding:14px;margin-top:22px;font-weight:700;min-height:48px}
+    .note{font-size:13px;margin-top:14px}
+    .error{border:1px solid #a83b60;border-radius:12px;padding:14px;margin:16px 0;line-height:1.5}
+    .error ul{padding-left:20px;margin:8px 0 0}.error a{color:inherit}
+    :focus-visible{outline:3px solid #a83b60;outline-offset:3px}
+    @media(prefers-color-scheme:dark){body{background:#171519;color:#f7f4f7}input,textarea{background:#252229;color:#fff;border-color:#514952}p,.skip{color:#c9c0cd}.photo{color:#ed97b5}.avatar{background:#32242e;color:#ed97b5}}
+  </style>
+</head>
+<body>
+<main class="onboarding-container" aria-labelledby="setupTitle">
+  <header>
+    <a href="/">NamVibe</a>
+    <form method="post" action="/profile/onboarding">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <button class="skip" type="submit" name="action" value="skip">Skip for now</button>
+    </form>
+  </header>
 
-{% block title %}Complete your Profile | NamVibe{% endblock %}
-{% block body_class %}chain-wallpaper-onboarding{% endblock %}
+  <div class="avatar">
+    {% if profile.avatar %}<img src="{{ profile.avatar }}" alt="Your profile photo">
+    {% else %}<span aria-hidden="true">{{ (profile.username or 'U')[0]|upper }}</span>{% endif %}
+  </div>
+  <button class="photo" type="submit" name="action" value="photo" form="setupForm">{{ 'Change photo' if profile.avatar else 'Add profile photo' }}</button>
 
-{% block extra_css %}
-<link rel="stylesheet" href="/static/css/chain_onboarding.css">
-<style>
-    .onboard-card {
-        max-width: 500px;
-        margin: 40px auto;
-        padding: 30px;
-        background: var(--chain-bg-panel-strong);
-        border: 1px solid var(--chain-border);
-        border-radius: 18px;
-        box-shadow: var(--chain-shadow-lg);
-        backdrop-filter: blur(20px);
-    }
-    .onboard-step { display: none; }
-    .onboard-step.is-active { display: block; }
-    .chip-grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-top: 20px;
-    }
-    .choice-chip {
-        padding: 10px 20px;
-        border-radius: 999px;
-        background: var(--chain-bg-soft);
-        border: 1px solid var(--chain-border);
-        cursor: pointer;
-        font-weight: 700;
-        transition: all 0.2s;
-    }
-    .choice-chip.is-selected {
-        background: var(--chain-primary);
-        color: white;
-        border-color: var(--chain-primary);
-    }
-    .progress-track {
-        height: 6px;
-        background: var(--chain-border);
-        border-radius: 999px;
-        margin-bottom: 30px;
-        overflow: hidden;
-    }
-    .progress-fill {
-        height: 100%;
-        background: var(--chain-primary);
-        width: 20%;
-        transition: width 0.3s ease;
-    }
-    .photo-upload-zone {
-        width: 120px;
-        height: 120px;
-        border-radius: 50%;
-        background: var(--chain-bg-soft);
-        border: 2px dashed var(--chain-border);
-        margin: 0 auto 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        position: relative;
-        cursor: pointer;
-    }
-    .photo-upload-zone img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .photo-upload-zone i {
-        font-size: 30px;
-        color: var(--chain-muted);
-    }
-</style>
-{% endblock %}
+  <h1 id="setupTitle">Make it yours.</h1>
+  <p>Let people know a little about you. You can change everything later.</p>
 
-{% block content %}
-<div class="onboard-shell">
-    <div class="onboard-card" id="onboarding-wizard">
-        <div class="progress-track">
-            <div class="progress-fill" id="progress-bar"></div>
-        </div>
+  {% if errors %}
+  <div class="error" role="alert">
+    <strong>Check these details.</strong>
+    <ul>{% for field, message in errors.items() %}<li>{% if field != '_form' %}<a href="#{{ 'name' if field == 'display_name' else field }}">{{ message }}</a>{% else %}{{ message }}{% endif %}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
 
-        <form id="onboarding-form" method="POST" enctype="multipart/form-data">
-            <!-- Step 1: Photo -->
-            <article class="onboard-step is-active" data-step="1">
-                <h2>Add a profile photo</h2>
-                <p>Let people know who you are.</p>
-                
-                <div class="photo-upload-zone" onclick="document.getElementById('avatar-input').click()">
-                    <img id="avatar-preview" src="{{ profile.avatar_url or '' }}" style="{{ 'display:block' if profile.avatar_url else 'display:none' }}">
-                    <i class="fas fa-camera" style="{{ 'display:none' if profile.avatar_url else 'display:block' }}"></i>
-                </div>
-                <input type="file" id="avatar-input" name="avatar" accept="image/*" hidden onchange="previewImage(this, 'avatar-preview')">
-                
-                <div class="action-cluster" style="justify-content: center;">
-                    <button type="button" class="primary" onclick="document.getElementById('avatar-input').click()">Choose from gallery</button>
-                    <button type="button" class="secondary" onclick="capturePhoto()">Take photo</button>
-                </div>
-                <input type="file" id="camera-input" name="camera_avatar" accept="image/*" capture="environment" hidden onchange="previewImage(this, 'avatar-preview')">
-            </article>
-
-            <!-- Step 2: Interests -->
-            <article class="onboard-step" data-step="2">
-                <h2>Your Interests</h2>
-                <p>Select what you love.</p>
-                <div class="chip-grid" data-target="interests">
-                    {% for interest in ['Music', 'Gaming', 'Fashion', 'Sports', 'Business', 'Travel', 'Dating', 'Technology', 'Movies', 'Food', 'Photography'] %}
-                    <div class="choice-chip" data-value="{{ interest }}">{{ interest }}</div>
-                    {% endfor %}
-                </div>
-                <input type="hidden" name="interests" id="interests-input" value="{{ profile.interests|join(',') if profile.interests else '' }}">
-            </article>
-
-            <!-- Step 3: Languages -->
-            <article class="onboard-step" data-step="3">
-                <h2>Languages</h2>
-                <p>What languages do you speak?</p>
-                <div class="chip-grid" data-target="languages">
-                    {% for lang in ['English', 'Spanish', 'French', 'German', 'Chinese', 'Japanese', 'Portuguese', 'Arabic', 'Hindi'] %}
-                    <div class="choice-chip" data-value="{{ lang }}">{{ lang }}</div>
-                    {% endfor %}
-                </div>
-                <input type="hidden" name="languages" id="languages-input" value="{{ profile.languages|join(',') if profile.languages else '' }}">
-            </article>
-
-            <!-- Step 4: Creator Type -->
-            <article class="onboard-step" data-step="4">
-                <h2>Creator Type</h2>
-                <p>How will you use NamVibe?</p>
-                <div class="chip-grid" data-target="creator_type">
-                    {% for type in ['Viewer', 'Creator', 'Streamer', 'Business', 'Musician', 'Influencer'] %}
-                    <div class="choice-chip" data-value="{{ type }}">{{ type }}</div>
-                    {% endfor %}
-                </div>
-                <input type="hidden" name="profile_type" id="creator_type-input" value="{{ profile.profile_type or 'viewer' }}">
-            </article>
-
-            <!-- Step 5: Finish -->
-            <article class="onboard-step" data-step="5">
-                <h2>You're all set!</h2>
-                <p>Your profile is ready. Welcome to NamVibe.</p>
-                <div style="text-align: center; margin-top: 30px;">
-                    <i class="fas fa-check-circle" style="font-size: 60px; color: var(--chain-primary);"></i>
-                </div>
-            </article>
-
-            <div class="onboard-actions" style="margin-top: 40px; display: flex; justify-content: space-between;">
-                <button type="button" class="secondary" id="prev-btn" style="visibility: hidden;">Back</button>
-                <button type="button" class="primary" id="next-btn">Next</button>
-                <button type="submit" class="primary" id="finish-btn" style="display: none;">Finish</button>
-                <button type="button" class="secondary" id="skip-btn">Skip</button>
-            </div>
-        </form>
-    </div>
-</div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    let currentStep = 1;
-    const totalSteps = 5;
-    const form = document.getElementById('onboarding-form');
-    const steps = document.querySelectorAll('.onboard-step');
-    const progressBar = document.getElementById('progress-bar');
-    const nextBtn = document.getElementById('next-btn');
-    const prevBtn = document.getElementById('prev-btn');
-    const finishBtn = document.getElementById('finish-btn');
-    const skipBtn = document.getElementById('skip-btn');
-
-    function updateWizard() {
-        steps.forEach(s => s.classList.remove('is-active'));
-        document.querySelector(`[data-step="${currentStep}"]`).classList.add('is-active');
-        
-        progressBar.style.width = `${(currentStep / totalSteps) * 100}%`;
-        
-        prevBtn.style.visibility = currentStep === 1 ? 'hidden' : 'visible';
-        
-        if (currentStep === totalSteps) {
-            nextBtn.style.display = 'none';
-            skipBtn.style.display = 'none';
-            finishBtn.style.display = 'inline-flex';
-        } else {
-            nextBtn.style.display = 'inline-flex';
-            skipBtn.style.display = 'inline-flex';
-            finishBtn.style.display = 'none';
-        }
-    }
-
-    nextBtn.addEventListener('click', async () => {
-        // Save current step data immediately
-        await saveStepData();
-        
-        if (currentStep < totalSteps) {
-            currentStep++;
-            updateWizard();
-        }
-    });
-
-    prevBtn.addEventListener('click', () => {
-        if (currentStep > 1) {
-            currentStep--;
-            updateWizard();
-        }
-    });
-
-    skipBtn.addEventListener('click', async () => {
-        if (currentStep < totalSteps) {
-            currentStep++;
-            updateWizard();
-        }
-    });
-
-    async function saveStepData() {
-        const formData = new FormData(form);
-        formData.append('partial_step', currentStep);
-        
-        try {
-            const response = await fetch('/profile/onboarding', {
-                method: 'POST',
-                body: formData
-            });
-            if (response.redirected) {
-                // If the server redirects, it means onboarding is complete
-                window.location.href = response.url;
-            }
-        } catch (error) {
-            console.error('Failed to save step:', error);
-        }
-    }
-
-    function previewImage(input, previewId) {
-        const preview = document.getElementById(previewId);
-        const icon = preview.nextElementSibling;
-        if (input.files && input.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                preview.src = e.target.result;
-                preview.style.display = 'block';
-                if (icon) icon.style.display = 'none';
-            }
-            reader.readAsDataURL(input.files[0]);
-        }
-    }
-
-    function capturePhoto() {
-        document.getElementById('camera-input').click();
-    }
-
-    // Chip Selection
-    document.querySelectorAll('.chip-grid').forEach(grid => {
-        const targetId = grid.dataset.target;
-        const input = document.getElementById(`${targetId}-input`);
-        
-        grid.querySelectorAll('.choice-chip').forEach(chip => {
-            // Initial state
-            const currentValues = input.value.split(',').filter(Boolean);
-            if (currentValues.includes(chip.dataset.value)) {
-                chip.classList.add('is-selected');
-            }
-
-            chip.addEventListener('click', () => {
-                if (targetId === 'creator_type') {
-                    // Single select
-                    grid.querySelectorAll('.choice-chip').forEach(c => c.classList.remove('is-selected'));
-                    chip.classList.add('is-selected');
-                    input.value = chip.dataset.value;
-                } else {
-                    // Multi select
-                    chip.classList.toggle('is-selected');
-                    const selected = Array.from(grid.querySelectorAll('.choice-chip.is-selected'))
-                                         .map(c => c.dataset.value);
-                    input.value = selected.join(',');
-                }
-            });
-        });
-    });
-</script>
-{% endblock %}
+  <form id="setupForm" method="post" action="/profile/onboarding">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <label for="name">Display name</label>
+    <input id="name" name="display_name" maxlength="100" value="{{ core.display_name or profile.username or '' }}" autocomplete="nickname">
+    <label for="bio">Bio (optional)</label>
+    <textarea id="bio" name="bio" maxlength="1500" placeholder="What's your vibe?">{{ profile.bio or '' }}</textarea>
+    <button class="primary" type="submit" name="action" value="finish">Finish setup</button>
+  </form>
+  <p class="note">Your interests, dating preferences and other details can be added anytime.</p>
+</main>
+</body>
+</html>

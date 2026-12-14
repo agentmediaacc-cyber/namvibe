@@ -1,0 +1,59 @@
+{% extends 'profile/base_profile.html' %}
+{% from 'profile/partials/_icons.html' import icon %}
+{% block title %}Incoming Call - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <script src="/static/js/calls.js?v=pair14" onerror="document.documentElement.dataset.callLoadFailed='1'"></script>
+  <link rel="stylesheet" href="/static/css/calls.css?v=social2">
+{% endblock %}
+{% block body_class %}calls-page{% endblock %}
+{% block header_title %}Incoming Call{% endblock %}
+{% block content %}
+<div role="alert" id="call-load-error" hidden>Call controls could not load. <a href="{{ request.path }}">Retry</a></div>
+<script>
+if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
+</script>
+<div class="call-incoming" data-testid="call-incoming-page">
+  {% if call %}
+    {% set caller = call.members | selectattr('user_id', 'eq', call.caller_id) | first %}
+    <div class="call-avatar call-avatar--large">
+      {% if caller and caller.avatar %}
+        <img src="{{ caller.avatar }}" alt="" class="call-avatar__img">
+      {% else %}
+        <div class="call-avatar__placeholder">{{ (caller.first_name or caller.username or '?')[0] }}</div>
+      {% endif %}
+    </div>
+    <h2 class="call-incoming__name">{{ caller.first_name or caller.username if caller else 'Call' }}</h2>
+    <p class="call-incoming__meta">{{ 'Video call' if call.call_type == 'video' else 'Voice call' }}<br>
+      <span class="call-incoming__ring" data-testid="call-ringing">Incoming call</span>
+    </p>
+
+    <div class="call-incoming__actions" data-testid="call-incoming-actions">
+      <button class="call-button call-button--decline" onclick="window.answerCall({{ call.id }}, 'reject')" data-testid="call-reject">
+        <span class="call-button__icon">{{ icon('phone-off',22) }}</span>
+        <span class="call-button__label">Decline</span>
+      </button>
+      <button class="call-button call-button--accept" onclick="window.answerCall({{ call.id }}, 'accept')" data-testid="call-accept">
+        <span class="call-button__icon">{{ icon('phone',22) }}</span>
+        <span class="call-button__label">Accept</span>
+      </button>
+    </div>
+    <script>
+      if (!window.answerCall) document.querySelectorAll('.call-incoming__actions button').forEach(function(b){b.disabled=true});
+    </script>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state__icon">{{ icon('phone',22) }}</div>
+      <div class="empty-state__message">This call is no longer active.</div>
+      <a href="/calls/history" class="btn btn--outline">View history</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

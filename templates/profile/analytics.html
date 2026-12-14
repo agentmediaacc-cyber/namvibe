@@ -1,0 +1,79 @@
+{% extends 'profile/base_profile.html' %}
+
+{% block title %}Profile Analytics – {{ app_name }}{% endblock %}
+{% block header_title %}Analytics{% endblock %}
+{% block header_actions %}{% endblock %}
+
+{% block content %}
+<div class="container container-narrow">
+
+  <section class="form-section" aria-label="Overview">
+    <h2 class="section-heading">{{ icon('bar-chart') }} Overview</h2>
+    <div class="analytics-stats">
+      <div class="analytics-stat">
+        <span class="stat-value">{{ view_count }}</span>
+        <span class="stat-label">Total Views</span>
+      </div>
+      <div class="analytics-stat">
+        <span class="stat-value">{{ view_stats | length }}</span>
+        <span class="stat-label">Active Days</span>
+      </div>
+      <div class="analytics-stat">
+        <span class="stat-value">{{ viewers | length }}</span>
+        <span class="stat-label">Recent Viewers</span>
+      </div>
+    </div>
+  </section>
+
+  {% if view_stats %}
+  <section class="form-section" aria-label="Views over time">
+    <h2 class="section-heading">{{ icon('trending-up') }} Views (Last 30 Days)</h2>
+    <div class="analytics-chart" id="viewsChart">
+      {% for day in view_stats %}
+      <div class="chart-bar" style="height: {{ [day.count * 10, 100] | min }}%">
+        <span class="chart-label">{{ day.count }}</span>
+        <span class="chart-date">{{ day.date[5:] }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if viewers %}
+  <section class="form-section" aria-label="Recent viewers">
+    <h2 class="section-heading">{{ icon('users') }} Recent Viewers</h2>
+    <div class="viewers-list">
+      {% for v in viewers %}
+      <div class="viewer-item">
+        <div class="viewer-avatar">
+          {% if v.avatar %}
+            <img src="{{ v.avatar }}" alt="{{ v.username }}">
+          {% else %}
+            <div class="avatar-letter">{{ v.username[0] | upper }}</div>
+          {% endif %}
+        </div>
+        <div class="viewer-info">
+          <a href="/profile/@{{ v.username }}" class="viewer-name">{{ v.username }}</a>
+          <span class="viewer-time">{{ v.viewed_at.strftime('%b %d, %H:%M') if v.viewed_at else '' }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% elif not privacy.show_profile_views %}
+  <section class="form-section" aria-label="Privacy notice">
+    <div class="empty-state">
+      <p>You have profile views hidden in your <a href="/profile/privacy">privacy settings</a>.</p>
+    </div>
+  </section>
+  {% else %}
+  <section class="form-section" aria-label="Empty viewers">
+    <div class="empty-state">
+      <div class="empty-icon">{{ icon('eye', 48) }}</div>
+      <p>No one has viewed your profile yet. Share your profile to get noticed!</p>
+    </div>
+  </section>
+  {% endif %}
+
+</div>
+{% endblock %}

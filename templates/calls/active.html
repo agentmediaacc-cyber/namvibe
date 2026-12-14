@@ -1,0 +1,116 @@
+{% extends 'profile/base_profile.html' %}
+{% from 'profile/partials/_icons.html' import icon %}
+{% block title %}Call - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <script src="/static/js/calls.js?v=pair14" onerror="document.documentElement.dataset.callLoadFailed='1'"></script>
+  <link rel="stylesheet" href="/static/css/calls.css?v=social2">
+{% endblock %}
+{% block body_class %}calls-page{% endblock %}
+{% block header_title %}Call{% endblock %}
+{% block content %}
+<div role="alert" id="call-load-error" hidden>Call controls could not load. <a href="{{ request.path }}">Retry</a></div>
+<script>
+if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
+</script>
+<div class="call-active" data-testid="call-active-page" data-call-id="{{ call.id }}" data-call-type="{{ call.call_type }}">
+  {% if livekit_configured and token %}
+    <div class="call-stage" data-testid="call-stage">
+      <div id="call-timer" class="call-timer" data-testid="call-timer" style="display:none">00:00</div>
+      <div id="call-quality" class="call-quality" data-testid="call-quality" title="Connection quality">—</div>
+
+      <div id="call-grid" class="call-grid" data-testid="call-grid">
+        <div id="participant-self" class="call-tile call-tile--self" data-testid="participant-self">
+          <div class="call-tile__video" id="self-video"></div>
+          <div class="call-tile__avatar" id="self-avatar">{{ session.get("username","Y")[:1]|upper }}</div>
+          <div class="call-tile__label">You</div>
+        </div>
+        <div class="call-tile call-tile--placeholder" data-testid="participant-waiting">
+          <div class="call-tile__avatar">{{ icon('phone',24) }}</div>
+          <div class="call-tile__label">Waiting for {% set peers = call.members|rejectattr('user_id','eq',session.get('user_id'))|list %}{{ (peers[0].first_name or peers[0].username) if peers|length == 1 else 'others' }}…</div>
+        </div>
+      </div>
+
+      <div id="call-incoming-popup" class="call-incoming-popup" style="display:none" data-testid="call-incoming-popup">
+        <div class="call-incoming-popup__body">
+          <span class="call-incoming-popup__ring">{{ icon('phone',24) }}</span>
+          <strong>Incoming call</strong>
+          <span id="call-incoming-popup-meta"></span>
+        </div>
+        <div class="call-incoming-popup__actions">
+          <button class="call-button call-button--decline call-button--small" onclick="window.declinePopup()" data-testid="call-popup-decline">Decline</button>
+          <button class="call-button call-button--accept call-button--small" onclick="window.acceptPopup()" data-testid="call-popup-accept">Accept</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="call-controls" data-testid="call-controls">
+      <button class="call-control" id="btn-toggle-mic" onclick="window.toggleMicrophone()" data-testid="call-mic">
+        <span class="call-control__icon">{{ icon('mic',24) }}</span>
+        <span class="call-control__label">Mute</span>
+      </button>
+      {% if call.call_type != 'voice' %}
+      <button class="call-control" id="btn-toggle-video" onclick="window.toggleCamera()" data-testid="call-video">
+        <span class="call-control__icon">{{ icon('video',24) }}</span>
+        <span class="call-control__label">Camera</span>
+      </button>
+      <button class="call-control" id="btn-switch-camera" onclick="window.switchCamera()" data-testid="call-switch-camera">
+        <span class="call-control__icon">{{ icon('refresh-cw',24) }}</span>
+        <span class="call-control__label">Switch</span>
+      </button>
+      {% endif %}
+      <button class="call-control" id="btn-share-screen" onclick="window.toggleScreenShare()" data-testid="call-screen-share">
+        <span class="call-control__icon">{{ icon('monitor',24) }}</span>
+        <span class="call-control__label">Share</span>
+      </button>
+      <button class="call-control" id="btn-record" onclick="window.toggleRecording()" data-testid="call-record">
+        <span class="call-control__icon">{{ icon('record',24) }}</span>
+        <span class="call-control__label">Record</span>
+      </button>
+      <button class="call-control call-control--speaker" id="btn-speaker" onclick="window.toggleSpeaker()" data-testid="call-speaker">
+        <span class="call-control__icon">{{ icon('volume',24) }}</span>
+        <span class="call-control__label">Speaker</span>
+      </button>
+      <button class="call-control call-control--end" onclick="window.hangUp()" data-testid="call-end">
+        <span class="call-control__icon">{{ icon('phone-off',24) }}</span>
+        <span class="call-control__label">End</span>
+      </button>
+    </div>
+
+    <details><summary>Audio and camera settings</summary><div class="call-device-picker" data-testid="call-device-picker">
+      <label for="device-audio-input">Mic
+        <select id="device-audio-input" data-testid="device-audio-input"></select>
+      </label>
+      <label for="device-audio-output">Speaker
+        <select id="device-audio-output" data-testid="device-audio-output"></select>
+      </label>
+      <label for="device-camera">Camera
+        <select id="device-camera" data-testid="device-camera"></select>
+      </label>
+    </div>
+  </details>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state__icon">{{ icon('phone-off',24) }}</div>
+      <div class="empty-state__message">LiveKit is not configured or the call is unavailable.</div>
+      <a href="/calls/history" class="btn btn--outline">View history</a>
+    </div>
+  {% endif %}
+</div>
+
+<script>
+window.livekitConfig = {
+  token: {{ token | tojson | safe if token else 'null' }},
+  wsUrl: {{ ws_url | tojson | safe if ws_url else 'null' }},
+  room: null
+};
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/livekit-client-2.26.3.umd.min.js"></script>
+
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

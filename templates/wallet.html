@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>Wallet — {{ app_name }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<style>
+.wallet-page { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+.wallet-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 32px; }
+.wallet-balance-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; text-align: center; flex: 1; min-width: 200px; }
+.wallet-balance-card .amount { font-size: 2.5rem; font-weight: 700; color: var(--accent); }
+.wallet-balance-card .label { color: var(--muted); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; }
+.subscription-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 24px; }
+.subscription-card.active { border-color: var(--accent); }
+.subscription-card .plan-name { font-size: 1.25rem; font-weight: 600; }
+.subscription-card .plan-price { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+.subscription-card .plan-status { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 0.8rem; font-weight: 500; }
+.subscription-card .plan-status.active { background: #d1fae5; color: #065f46; }
+.subscription-card .plan-status.expired { background: #fee2e2; color: #991b1b; }
+.subscription-card .plan-status.cancelled { background: #fef3c7; color: #92400e; }
+.plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-bottom: 32px; }
+.plan-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; text-align: center; cursor: pointer; transition: all 0.2s; }
+.plan-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.plan-card .plan-icon { font-size: 2rem; margin-bottom: 8px; }
+.plan-card .plan-name { font-weight: 600; font-size: 1.1rem; }
+.plan-card .plan-price { font-size: 1.8rem; font-weight: 700; color: var(--accent); margin: 8px 0; }
+.plan-card .plan-desc { color: var(--muted); font-size: 0.85rem; }
+.gifts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-bottom: 32px; }
+.gift-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; text-align: center; cursor: pointer; transition: all 0.2s; }
+.gift-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.gift-card .gift-icon { font-size: 2.5rem; }
+.gift-card .gift-name { font-weight: 500; font-size: 0.9rem; margin-top: 4px; }
+.gift-card .gift-price { color: var(--accent); font-weight: 600; font-size: 0.85rem; }
+.transaction-list { list-style: none; padding: 0; }
+.transaction-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.transaction-item:last-child { border-bottom: none; }
+.transaction-item .txn-type { font-weight: 500; }
+.transaction-item .txn-type.credit { color: #059669; }
+.transaction-item .txn-type.debit { color: #dc2626; }
+.transaction-item .txn-type.refund { color: #7c3aed; }
+.transaction-item .txn-amount { font-weight: 600; }
+.transaction-item .txn-desc { color: var(--muted); font-size: 0.85rem; }
+.transaction-item .txn-time { color: var(--muted); font-size: 0.8rem; }
+.empty-state { text-align: center; padding: 48px 16px; color: var(--muted); }
+.empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+.gift-dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; display: none; align-items: center; justify-content: center; }
+.gift-dialog-overlay.visible { display: flex; }
+.gift-dialog { background: var(--surface); border-radius: 16px; padding: 32px; max-width: 420px; width: 90%; }
+.gift-dialog h3 { margin-top: 0; }
+.gift-dialog input, .gift-dialog textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; }
+.gift-dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.history-section, .gifts-section, .subscriptions-section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 24px; }
+.history-section h3, .gifts-section h3, .subscriptions-section h3 { margin-top: 0; }
+.section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 20px; border-radius: 8px; border: none; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+.btn-primary { background: var(--accent, #6366f1); color: #fff; }
+.btn-primary:hover { opacity: 0.9; }
+.btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+.btn-outline:hover { border-color: var(--accent); }
+.btn-sm { padding: 6px 14px; font-size: 0.85rem; }
+.btn-danger { background: #dc2626; color: #fff; }
+.toast-box { position: fixed; top: 16px; right: 16px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+.toast { padding: 12px 20px; border-radius: 8px; color: #fff; font-weight: 500; animation: slideIn 0.3s ease; }
+.toast-success { background: #059669; }
+.toast-error { background: #dc2626; }
+.toast-info { background: #6366f1; }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.send-gift-area { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.send-gift-area input { flex: 1; min-width: 120px; }
+input, textarea, select { background: var(--bg); color: var(--text); }
+</style>
+</head>
+<body>
+<div class="toast-box" id="toastBox"></div>
+
+<header class="site-header" id="siteHeader" role="banner">
+  <nav class="nav-bar" id="navBar" role="navigation" aria-label="Main navigation">
+    <div class="nav-inner">
+      <a href="/" class="nav-logo" aria-label="{{ app_name }} home">
+        <span class="logo-text">{{ app_name }}</span>
+      </a>
+      <div class="nav-actions">
+        {% if logged_in %}
+          <a href="/wallet" class="nav-icon-btn" aria-label="Wallet" data-tooltip="Wallet">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+          </a>
+          <button class="nav-icon-btn" id="notifBtn" aria-label="Notifications" data-tooltip="Notifications">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span class="nav-badge" id="notifBadge"></span>
+          </button>
+          <div class="nav-avatar-wrap">
+            <button class="nav-avatar-btn" id="navAvatarBtn" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown">
+              <span class="nav-avatar-letter">{{ user.username[0] | upper if user and user.username else 'U' }}</span>
+            </button>
+            <div class="avatar-dropdown" id="avatarDropdown" role="menu">
+              <div class="dropdown-user-info">
+                <strong>{{ user.username if user else '' }}</strong>
+                <span>{{ balance.coins }} coins</span>
+              </div>
+              <a href="/profile" role="menuitem">Profile</a>
+              <a href="/wallet" role="menuitem">Wallet</a>
+              <a href="/profile/settings" role="menuitem">Settings</a>
+              <form method="POST" action="{{ url_for('logout') }}" role="none">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" role="menuitem">Sign Out</button>
+              </form>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+</header>
+<main class="wallet-page">
+  <div class="wallet-header">
+    <h1>Wallet</h1>
+    <div class="wallet-balance-card">
+      <div class="label">Balance</div>
+      <div class="amount" id="walletBalance">{{ balance.coins }}</div>
+      <div class="label">Coins</div>
+    </div>
+  </div>
+
+  <div class="subscriptions-section" id="subscriptionsSection">
+    <div class="section-header">
+      <h3>Premium Membership</h3>
+    </div>
+    {% if subscription %}
+      <div class="subscription-card active">
+        <div class="plan-status active">Active</div>
+        <div class="plan-name">{{ subscription.plan_type | capitalize }}</div>
+        <div class="plan-price">${{ "%.2f" | format(subscription.amount / 100) }} / {{ 'month' if subscription.plan_type != 'annual' else 'year' }}</div>
+        <div class="plan-desc">
+          Started {{ subscription.start_date.strftime('%b %d, %Y') if subscription.start_date else '' }} &middot;
+          Expires {{ subscription.end_date.strftime('%b %d, %Y') if subscription.end_date else 'Never' }}
+          {% if subscription.auto_renew %}&middot; Auto-renew{% endif %}
+        </div>
+        <button class="btn btn-outline btn-sm" id="cancelSubBtn" style="margin-top:12px">Cancel Subscription</button>
+      </div>
+    {% else %}
+      <p style="color:var(--muted);margin-bottom:16px">Choose a plan to unlock premium features:</p>
+      <div class="plans-grid">
+        {% for key, plan in plans.items() %}
+          <div class="plan-card" data-plan="{{ key }}" onclick="selectPlan('{{ key }}')">
+            <div class="plan-icon">{{ '⭐' if key == 'monthly' else '👑' if key == 'annual' else '🚀' }}</div>
+            <div class="plan-name">{{ plan.name }}</div>
+            <div class="plan-price">${{ "%.2f" | format(plan.price / 100) }}</div>
+            <div class="plan-desc">{{ plan.duration_days }} days</div>
+            <button class="btn btn-primary btn-sm" style="margin-top:12px">Subscribe</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="gifts-section" id="giftsSection">
+    <div class="section-header">
+      <h3>Gifts</h3>
+      <span style="color:var(--muted);font-size:0.85rem">Send coins to other members</span>
+    </div>
+    <div class="gifts-grid" id="giftsGrid">
+      {% for gift in gift_catalog %}
+        <div class="gift-card" data-gift-id="{{ gift.id }}" onclick="openGiftDialog('{{ gift.id }}','{{ gift.name }}','{{ gift.price }}','{{ gift.icon }}')">
+          <div class="gift-icon">{{ gift.icon }}</div>
+          <div class="gift-name">{{ gift.name }}</div>
+          <div class="gift-price">{{ gift.price }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="history-section">
+    <div class="section-header">
+      <h3>Transaction History</h3>
+    </div>
+    {% if history %}
+      <ul class="transaction-list" id="txnList">
+        {% for txn in history %}
+          <li class="transaction-item">
+            <div>
+              <div class="txn-type {{ txn.type }}">{{ txn.type | capitalize }}</div>
+              <div class="txn-desc">{{ txn.description or '' }}</div>
+              <div class="txn-time">{{ txn.created_at.strftime('%b %d, %Y %H:%M') if txn.created_at else '' }}</div>
+            </div>
+            <div class="txn-amount {{ txn.type }}">
+              {{ '+' if txn.type in ('credit','refund') else '-' }}{{ txn.amount }}
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <p>No transactions yet</p>
+      </div>
+    {% endif %}
+  </div>
+</main>
+
+<div class="gift-dialog-overlay" id="giftDialog">
+  <div class="gift-dialog">
+    <h3>Send Gift</h3>
+    <div style="text-align:center;font-size:3rem;margin:12px 0" id="giftDialogIcon">🎁</div>
+    <p style="text-align:center;font-weight:600" id="giftDialogName">Gift</p>
+    <p style="text-align:center;color:var(--accent)" id="giftDialogPrice">0 coins</p>
+    <input type="number" id="giftReceiverId" placeholder="Recipient User ID" min="1">
+    <textarea id="giftMessage" placeholder="Add a message (optional)" rows="2"></textarea>
+    <div class="actions">
+      <button class="btn btn-outline" onclick="closeGiftDialog()">Cancel</button>
+      <button class="btn btn-primary" id="sendGiftBtn" onclick="sendGift()">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function showToast(msg, type) {
+  var box = document.getElementById('toastBox');
+  if (!box) return;
+  var el = document.createElement('div');
+  el.className = 'toast toast-' + (type || 'info');
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 4000);
+}
+
+function getCSRF() {
+  var m = document.querySelector('meta[name="csrf-token"]');
+  return m ? m.getAttribute('content') : '';
+}
+
+var selectedGift = null;
+
+function openGiftDialog(id, name, price, icon) {
+  selectedGift = id;
+  document.getElementById('giftDialogIcon').textContent = icon;
+  document.getElementById('giftDialogName').textContent = name;
+  document.getElementById('giftDialogPrice').textContent = price + ' coins';
+  document.getElementById('giftMessage').value = '';
+  document.getElementById('giftDialog').classList.add('visible');
+}
+
+function closeGiftDialog() {
+  document.getElementById('giftDialog').classList.remove('visible');
+  selectedGift = null;
+}
+
+function sendGift() {
+  var receiverId = document.getElementById('giftReceiverId').value;
+  if (!receiverId) { showToast('Enter a recipient User ID', 'error'); return; }
+  if (!selectedGift) { showToast('Select a gift', 'error'); return; }
+  var btn = document.getElementById('sendGiftBtn');
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+  fetch('/api/wallet/gift', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCSRF() },
+    body: JSON.stringify({
+      receiver_id: parseInt(receiverId),
+      gift_id: selectedGift,
+      message: document.getElementById('giftMessage').value
+    })
+  }).then(function(r) { return r.json(); }).then(function(data) {
+    if (data.ok) {
+      showToast('Gift sent!', 'success');
+      document.getElementById('walletBalance').textContent = data.result.balance_after;
+      closeGiftDialog();
+    } else {
+      showToast(data.error || 'Failed to send gift', 'error');
+    }
+  }).catch(function() {
+    showToast('Network error', 'error');
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Send';
+  });
+}
+
+function selectPlan(planType) {
+  if (!confirm('Subscribe to ' + planType + ' plan?')) return;
+  fetch('/api/wallet/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCSRF() },
+    body: JSON.stringify({ plan_type: planType })
+  }).then(function(r) { return r.json(); }).then(function(data) {
+    if (data.ok) {
+      showToast('Subscription activated!', 'success');
+      location.reload();
+    } else {
+      showToast(data.error || 'Subscription failed', 'error');
+    }
+  }).catch(function() {
+    showToast('Network error', 'error');
+  });
+}
+
+var cancelBtn = document.getElementById('cancelSubBtn');
+if (cancelBtn) {
+  cancelBtn.addEventListener('click', function() {
+    if (!confirm('Cancel subscription? You will lose premium access at the end of the billing period.')) return;
+    fetch('/api/wallet/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCSRF() }
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      if (data.ok) {
+        showToast('Subscription cancelled', 'info');
+        location.reload();
+      } else {
+        showToast(data.error || 'Cancel failed', 'error');
+      }
+    });
+  });
+}
+</script>
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

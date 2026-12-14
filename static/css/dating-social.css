@@ -1,0 +1,72 @@
+.nd-start,.nv-dating-page{--berry:#9a2351;--deep:#361932;--line:#ebdae2;background:#fcf8f9;color:var(--deep);font-family:Inter,system-ui,sans-serif;margin:0}
+.nd-start *{box-sizing:border-box}
+.nd-start a,.nv-dating-page .ds-shell a{color:var(--berry);font-weight:650;text-decoration:none}
+.nd-start a:hover{text-decoration:underline}
+.nd-bar,.nd-welcome{max-width:980px;margin:auto}
+.nd-bar{display:flex;align-items:center;justify-content:space-between;padding:20px 18px;font-size:14px}
+.nd-welcome{display:grid;grid-template-columns:1fr 1fr;padding:18px;align-items:center}
+.nd-sky{position:relative;isolation:isolate;min-height:500px;border-radius:30px;overflow:hidden;background:#542142;color:white;box-shadow:0 20px 50px #50143021}
+.nd-sky svg{position:absolute;bottom:0;left:0;width:100%;height:auto;z-index:-1}
+.nd-sky div{padding:42px 32px}
+.nd-sky span,.nd-head small{letter-spacing:.18em;font-weight:750;font-size:11px}
+.nd-sky h1{font-size:clamp(30px,4.5vw,52px);line-height:1.08;letter-spacing:-.045em;margin:14px 0}
+.nd-intro{padding:26px 0 26px 44px}
+.nd-intro h2,.nd-head h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.04em;line-height:1.16;margin:14px 0 8px}
+.nd-tag{color:var(--berry);font-weight:750}
+.nd-intro p,.nd-intro li{font-size:15px;line-height:1.55;color:#674e5f}
+.nd-intro ul{padding:0;list-style:none;margin:18px 0 26px}
+.nd-intro li{margin:6px 0}
+.nd-intro li:before{content:'✓';color:var(--berry);font-weight:bold;margin-right:10px}
+.nd-intro label{display:flex;gap:10px;align-items:center;margin:16px 0;font-size:14px}
+.nd-intro input{flex:none;width:20px;height:20px;accent-color:var(--berry)}
+.nd-intro .nd-main,.nd-secondary{display:block;border-radius:16px;padding:14px;width:100%;font:700 15px system-ui;text-align:center;border:0;cursor:pointer}
+.nd-intro .nd-main{background:linear-gradient(110deg,#9c1c55,#c63757);color:white}
+.nd-intro small{display:block;line-height:1.6;color:#785e6f}
+.nd-intro [role=alert]{color:#982040}
+.nv-dating-page .profile-main{max-width:100%;padding:0;margin:auto;width:100%}
+.nv-dating-page .nv-dating-header{max-width:920px;box-sizing:border-box;padding:6px 16px;gap:6px}
+.nv-dating-header a:last-child{min-width:42px;text-align:center;font-size:16px}
+.nv-dating-page .ds-shell{width:100%;max-width:920px;margin:0 auto;padding:10px 16px 36px;box-sizing:border-box;overflow-wrap:anywhere}
+.nv-dating-page .ds-shell:not(.ds-discover){max-width:720px}
+.nd-head{background:radial-gradient(circle at 95% 140%,#fcaf75,transparent 45%),linear-gradient(120deg,#471f44,#aa295c);color:white;border-radius:24px;padding:24px;margin-bottom:16px}
+.nd-head p{margin:6px 0 0;color:#ffe5ec;font-size:14px}
+.nd-head h1{color:white;margin-top:8px}
+.nd-sort{display:flex;align-items:center;justify-content:space-between;margin:16px 0;gap:6px;flex-wrap:wrap;font-size:14px}
+.nd-sort select,#nd-sync,.nd-chips button,.nd-expand{background:white;border:1px solid #dfc6d2;border-radius:20px;padding:9px 13px;color:#811e46;font:600 14px system-ui;cursor:pointer}
+.nv-dating-page .ds-discovery-filters{padding:14px 18px;margin-bottom:14px}
+.nv-dating-page .ds-member-card{background:white;overflow:hidden;border:1px solid var(--line);padding:0;display:flex;flex-direction:column;gap:0;border-radius:24px;box-shadow:0 6px 18px #48182a08;margin:0}
+.nd-portrait{position:relative;display:grid;place-content:center;aspect-ratio:5/4;background:linear-gradient(140deg,#fae6d7,#f6ccda 55%,#ded0ed);text-align:center;color:#763056}
+.nd-portrait span{font-size:60px;font-weight:750}
+.nd-portrait img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;object-position:center 25%;border-radius:0!important;margin:0!important}
+.nd-portrait strong{position:absolute;bottom:12px;left:12px;background:#331c33df;color:white;padding:7px 12px;font-size:12px;border-radius:16px}
+.nd-details{padding:16px}
+.nd-details h2{font-size:22px;color:#391d37;letter-spacing:-.04em;margin:0 0 5px}
+.nd-details b{font-size:14px;color:#932054}
+.nd-details .nd-trust{font-size:12px;color:#715b6b}
+.nd-details .nd-bio{white-space:pre-wrap;font-size:15px;line-height:1.5;color:#45384a}
+.nv-dating-page .ds-member-card form{margin-top:auto;padding:0 14px 16px;display:grid;gap:8px}
+.nv-dating-page .ds-member-card form :is(button,a){font:650 14px system-ui;background:#9a2351;color:white;border:none;display:block;padding:12px;border-radius:14px;text-align:center;cursor:pointer}
+.nv-dating-page .ds-member-card form :is([value=decline],[value=unmatch],.ds-romantic-actions button){background:#faeef3;color:#84214b}
+.nd-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.nd-chips button[aria-pressed=true]{background:#8f2352;color:#fff}
+.nv-dating-page .ds-field :is(input,textarea,select){font-size:16px;min-width:0}
+.nv-dating-page .ds-chat-bubble{max-width:85%;padding:12px 16px;border-radius:18px;margin:9px 0;width:fit-content}
+.nv-dating-page .ds-chat-bubble.mine{background:#fbe0ec;margin-left:auto;color:#421b37}
+.nd-thread{max-height:46dvh;overflow-y:auto;overscroll-behavior:contain;margin:10px 0}
+#nd-sync-status{margin-left:10px}
+.nv-dating-page .ds-chat-compose{position:static}
+.nv-dating-page .ds-chat-compose textarea{width:100%;font-size:16px}
+@media(max-width:700px){
+.nd-welcome{display:block;padding:0 15px 25px}
+.nd-sky{min-height:210px;border-radius:22px}
+.nd-sky svg{width:100%;height:100%}
+.nd-sky div{padding:22px 16px;text-shadow:0 1px 8px #33173380}
+.nd-sky h1{font-size:clamp(23px,6.6vw,32px);max-width:70%}
+.nd-intro{padding:22px 4px 0}
+.nd-bar{padding:16px}
+.nv-dating-page .ds-shell{padding:6px 12px 28px}
+.nv-dating-page .ds-discover-grid{grid-template-columns:1fr}
+.nd-head{padding:20px}
+.nv-dating-page .nv-dating-bottom{box-sizing:border-box;width:100%}
+.nv-dating-page .nv-dating-bottom a{font-size:10px}
+}

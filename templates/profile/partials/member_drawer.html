@@ -1,0 +1,30 @@
+  <div class="profile-command-backdrop" data-command-center-backdrop data-command-center-close aria-hidden="true" hidden></div>
+  <aside class="profile-command" id="profileCommandCenter" data-command-center role="dialog" aria-modal="true" aria-labelledby="profileCommandTitle" aria-hidden="true" hidden>
+    <div class="profile-command__header"><div><h2 id="profileCommandTitle">Profile menu</h2></div><button type="button" class="profile-command__close" data-command-center-close aria-label="Close menu">{{ icon('x', 20) }}</button></div>
+    <div class="profile-command__body">
+      {% if setup_steps is defined %}
+      <section class="profile-command__group" data-testid="profile-completion">
+        <h3>Profile setup</h3>
+        <p>{{ setup_percent }}% complete · {{ 100 - setup_percent }}% left</p>
+        <progress value="{{ setup_percent }}" max="100" aria-label="Profile setup progress"></progress>
+        {% for label, done, path in setup_steps %}
+          {% if done %}<p>{{ icon('check', 16) }} {{ label }} · Done</p>
+          {% else %}<a href="{{ path }}">{{ label }}</a>{% endif %}
+        {% endfor %}
+      </section>
+      {% else %}
+      <section class="profile-command__group"><a href="/profile#setup-menu">Profile setup and progress</a></section>
+      {% endif %}
+      <section class="profile-command__group"><h3>Explore</h3>
+        {% for path, label in [('/feed','Discover'),('/matches','Dating'),('/games','Games'),('/reels','Reels'),('/live','Live'),('/calls','Calls'),('/events','Events'),('/safety','Safety')] %}
+          <a href="{{ path }}">{{ label }}</a>
+        {% endfor %}
+      </section>
+      <section class="profile-command__group"><h3>Profile</h3><a href="/posts/composer">{{ icon("edit",18) }} Create post</a><a href="/reels/upload">{{ icon("video",18) }} Upload reel</a><a href="{{ url_for('profile_bp.profile_public', username=profile.username) }}">{{ icon('external-link', 18) }} View public profile</a><a href="/profile/edit">{{ icon('edit', 18) }} Edit profile</a><a href="/profile/media">{{ icon('image', 18) }} Manage media</a><a href="/profile/albums">{{ icon('image', 18) }} Albums</a><a href="/profile/privacy">{{ icon('eye', 18) }} Privacy center</a><a href="/profile/qr">{{ icon('qr-code', 18) }} QR code</a></section>
+      <section class="profile-command__group"><h3>Connections</h3><a href="/profile/connections?tab=friends">{{ icon('users', 18) }} Friends</a><a href="/profile/connections?tab=requests">{{ icon('user-plus', 18) }} Friend requests</a><a href="/profile/connections?tab=followers">{{ icon('user-check', 18) }} Followers</a><a href="/profile/connections?tab=following">{{ icon('user-plus', 18) }} Following</a><a href="/profile/analytics">{{ icon('eye', 18) }} Profile visitors</a><a href="/profile/security">{{ icon('shield', 18) }} Blocked users</a></section>
+      <section class="profile-command__group"><h3>Messages</h3><a href="/messages">{{ icon('message-circle', 18) }} Inbox</a><a href="/help">{{ icon('flag', 18) }} Support</a></section>
+      <section class="profile-command__group"><h3>Social</h3><a href="/communities">{{ icon('users', 18) }} Communities</a><a href="/matches/preferences">{{ icon('sliders', 18) }} Matching preferences</a></section>
+      <section class="profile-command__group"><h3>Money</h3><a href="/wallet">{{ icon('wallet', 18) }} Wallet &amp; coins</a></section>
+      <section class="profile-command__group"><h3>Account</h3>{% if setup_has_registration|default(false) %}<a href="/auth/verify">{{ icon('shield', 18) }} Account verification</a>{% endif %}<a href="/profile/security">{{ icon('key', 18) }} Security &amp; active sessions</a><a href="/profile/settings">{{ icon('settings', 18) }} Settings</a><form method="POST" action="/auth/logout" class="profile-hero__menu-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">{{ icon('log-out', 18) }} Sign out</button></form></section>
+    </div>
+  </aside>

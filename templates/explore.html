@@ -1,0 +1,17 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Explore · NamVibe{% endblock %}
+{% block header_title %}Explore{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/explore.css?v=1">{% endblock %}
+{% block content %}
+<section class="nv-explore" data-explore>
+<h1>Discover your next vibe</h1><p>Find people, posts and conversations.</p>
+<form id="explore-search"><label for="explore-q">Search NamVibe</label><div class="nv-explore-search"><input id="explore-q" maxlength="80" required placeholder="Name, topic or hashtag"><button>Search</button></div></form>
+<div class="nv-explore-tabs" aria-label="Search category">{% for key,label in [('posts','Posts'),('people','People'),('hashtags','Hashtags'),('reels','Reels'),('communities','Communities')] %}<button type="button" data-type="{{key}}" aria-pressed="{{ 'true' if key=='posts' else 'false' }}">{{label}}</button>{% endfor %}</div>
+<section><h2>Recent searches</h2><div id="explore-history" class="nv-explore-tabs"></div><button type="button" id="explore-clear">Clear history</button></section>
+<label for="explore-sort">Filter loaded posts</label><select id="explore-sort"><option value="latest">Latest</option><option value="popular">Popular</option><option value="photo">Photos</option><option value="video">Videos</option></select>
+<section><h2>Explore topics</h2><div class="nv-explore-tabs" id="explore-topics">{% for topic in ['Music','Comedy','Sports','Fashion','Business','Lifestyle'] %}<button type="button" data-topic="{{topic}}">{{topic}}</button>{% endfor %}</div></section>
+<section><h2>Trending</h2><div id="explore-trends">Loading topics…</div></section>
+<p role="status" id="explore-status"></p><div id="explore-results"></div><button type="button" id="explore-more" hidden>Load more</button>
+<nav class="nv-explore-tabs"><a href="/reels">Reels</a><a href="/communities">Communities</a><a href="/">Home</a></nav>
+</section>{% endblock %}
+{% block scripts %}<script src="/static/js/explore.js?v=3" defer></script>{% endblock %}

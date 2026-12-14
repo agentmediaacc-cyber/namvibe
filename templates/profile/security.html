@@ -1,44 +1,90 @@
-{% extends "base.html" %}
+{% extends 'profile/base_profile.html' %}
 
-{% block title %}Security | {{ APP_NAME }} Premium{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="/static/css/profile_premium.css">
-{% endblock %}
+{% block title %}Security – {{ app_name }}{% endblock %}
+{% block header_title %}Security{% endblock %}
+{% block header_actions %}{% endblock %}
 
 {% block content %}
-<section class="profile-form-shell">
-    <div class="glass-panel form-panel">
-        <div class="panel-head">
-            <div>
-                <p>SECURITY</p>
-                <h2>Password and recovery</h2>
-            </div>
-            <a class="profile-empty-btn" href="/profile/settings">Back to Settings</a>
+<div class="container container-narrow">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <section class="form-section" aria-label="Active sessions">
+    <h2 class="section-heading">{{ icon('monitor') }} Active Sessions</h2>
+    {% if sessions %}
+      {% for s in sessions %}
+      <div class="session-card {% if s.is_active %}active{% endif %}">
+        <div class="session-info">
+          <p class="session-device">{{ s.user_agent[:60] if s.user_agent else 'Unknown device' }}</p>
+          <p class="session-meta">
+            {{ s.ip_address or 'Unknown IP' }}
+            {% if s.location %} &middot; {{ s.location }}{% endif %}
+          </p>
+          <p class="session-time">Last active: {{ s.last_activity.strftime('%b %d, %Y %H:%M') if s.last_activity else 'Unknown' }}</p>
         </div>
-
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                <div class="form-error" {% if category == 'success' %}style="background: rgba(0,212,255,.12); border-color: rgba(0,212,255,.28); color: #93c5fd;"{% endif %}>{{ message }}</div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
-
-        <div class="metric-stack" style="margin-bottom: 22px;">
-            <div><span>Email</span><strong>{{ account_security.email or profile.email }}</strong></div>
-            <div><span>Password login enabled</span><strong>{{ 'Yes' if account_security.password_set or profile.password_set else 'No' }}</strong></div>
-            <div><span>Recovery enabled</span><strong>{{ 'Yes' if account_security.recovery_enabled != false else 'No' }}</strong></div>
-        </div>
-
-        <form method="POST" action="/profile/security/set-password" class="profile-form-grid">
-            <label class="full"><span>New password</span><input type="password" name="password" minlength="8" required></label>
-            <label class="full"><span>Confirm password</span><input type="password" name="confirm_password" minlength="8" required></label>
-            <div class="full action-cluster">
-                <button class="profile-empty-btn" type="submit">Set Password</button>
-                <a class="profile-empty-btn" href="/auth/forgot-password">Use Recovery Email</a>
-            </div>
+        {% if s.is_active %}
+        <form method="POST" action="/profile/security" class="inline-form">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="revoke_session">
+          <input type="hidden" name="session_id" value="{{ s.id }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ icon('log-out') }} Revoke</button>
         </form>
-    </div>
-</section>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      <form method="POST" action="/profile/security" class="mt-md">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="revoke_all">
+        <button type="submit" class="btn btn-outline btn-full">{{ icon('shield-alert') }} Revoke All Other Sessions</button>
+      </form>
+    {% else %}
+      <div class="empty-state">
+        <p>No active sessions found.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="form-section" aria-label="Password">
+    <h2 class="section-heading">{{ icon('lock') }} Password</h2>
+    <p class="text-muted">Password changes are managed through your account authentication provider.</p>
+    <p class="text-muted">Use a secure, unique password and update it from the sign-in flow when needed.</p>
+  </section>
+
+  <section class="form-section" aria-label="Two-factor authentication">
+    <h2 class="section-heading">{{ icon('shield-check') }} Two-Factor Authentication</h2>
+    <p class="text-muted">Two-factor authentication is not exposed in this interface yet.</p>
+    <p class="text-muted">Session revocation is available above for active logins you do not recognize.</p>
+  </section>
+
+  <section class="form-section" aria-label="Blocked users">
+    <h2 class="section-heading">{{ icon('user-x') }} Blocked Users</h2>
+    {% if blocked %}
+      <div class="blocked-list" data-testid="blocked-list">
+        {% for b in blocked %}
+          <div class="blocked-item" data-testid="blocked-item">
+            <span class="blocked-name">{{ b.username }}</span>
+            <form method="POST" action="/profile/action/unblock" class="inline-form">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="target_id" value="{{ b.id }}">
+              <button type="submit" class="btn btn--ghost btn--sm">Unblock</button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted">You have not blocked anyone.</p>
+    {% endif %}
+  </section>
+
+  <section class="form-section" aria-label="Danger zone">
+    <h2 class="section-heading text-danger">{{ icon('alert-triangle') }} Danger Zone</h2>
+    <p class="text-muted">Account deletion is handled through support and account verification workflows.</p>
+  </section>
+</div>
 {% endblock %}

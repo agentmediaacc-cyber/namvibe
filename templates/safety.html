@@ -1,0 +1,32 @@
+{% from 'profile/partials/_icons.html' import icon %}
+
+    <!-- 6. Support -->
+    <section class="section sc-section" id="support" aria-label="Support">
+      <div class="container">
+        <div class="sc-support">
+          <span class="sc-support__icon">{{ icon('shield') }}</span>
+          <div class="sc-support__body">
+            <h2 class="sc-h2 sc-h2--support"><span class="section-icon">{{ icon('message-circle') }}</span>Support</h2>
+            <p class="sc-support__text">
+              Need help with your account or something on {{ app_name }}?
+              Send a request from the <strong>Help &amp; Support</strong> page and our moderation team
+              will review it — you'll get a confirmation reference you can keep.
+              For issues with a specific member, use the <strong>Report</strong> button on their profile.
+            </p>
+            {% if logged_in %}
+              <div class="sc-support__links">
+                <a href="/help" class="btn btn-primary btn-sm">Contact support</a>
+                <a href="/profile/privacy" class="btn btn-outline btn-sm">Privacy controls</a>
+                <a href="/profile/security" class="btn btn-outline btn-sm">Account security</a>
+                <a href="/profile/settings" class="btn btn-outline btn-sm">Settings</a>
+              </div>
+            {% else %}
+              <div class="sc-support__links">
+                <a href="/auth/register" class="btn btn-primary btn-sm">Create a free account</a>
+                <a href="/" class="btn btn-ghost btn-sm">Back to {{ app_name }}</a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </section>

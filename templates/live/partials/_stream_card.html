@@ -1,0 +1,27 @@
+{% if s %}
+<a href="/live/{{ s.id }}" class="live-card" data-testid="live-card" data-stream-id="{{ s.id }}">
+  <div class="live-card__media">
+    {% if s.thumbnail_url %}
+      <img src="{{ s.thumbnail_url }}" alt="" class="live-card__thumb" loading="lazy">
+    {% else %}
+      <div class="live-card__thumb live-card__thumb--empty">
+        <span>{{ s.category or 'live' }}</span>
+      </div>
+    {% endif %}
+    <span class="live-card__live">🔴 LIVE</span>
+    <span class="live-card__viewers">{{ (s.member_count or s.viewer_count or 0) | compact_number }}</span>
+  </div>
+  <div class="live-card__body">
+    <h3 class="live-card__title">{{ s.title }}</h3>
+    <div class="live-card__host">
+      {% if s.avatar %}
+        <img src="{{ s.avatar }}" alt="" class="live-card__avatar">
+      {% else %}
+        <span class="live-card__avatar-ph">{{ (s.first_name or s.username or '?')[0] }}</span>
+      {% endif %}
+      <span class="live-card__host-name">{{ s.first_name or s.username }}</span>
+      {% if s.is_online %}<span class="live-card__online" title="Online"></span>{% endif %}
+    </div>
+  </div>
+</a>
+{% endif %}

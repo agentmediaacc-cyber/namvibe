@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Confirm your number | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth">
+  <div class="auth-wrap auth-wrap--wizard">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card">
+      <h1 class="auth-title">Confirm your mobile number</h1>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% if not active %}
+        <section class="verify-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge">!</span>
+            <div>
+              <h2 class="verify-card__title">WhatsApp verification is not active here</h2>
+              <p class="verify-card__meta">This deployment has not yet enabled the WhatsApp verification service.</p>
+            </div>
+          </div>
+          <div class="alert alert-warning">
+            No code can be issued right now and no verification will be claimed until
+            the service is enabled. Please check back soon.
+          </div>
+          <a href="{{ url_for('registration_bp.registration_verify') }}" class="btn btn-full">Back to verification</a>
+        </section>
+      {% else %}
+        <div class="verify-steps">
+          <section class="verify-card" id="waiting-card">
+            <div class="verify-card__head">
+              <span class="verify-card__badge verify-card__badge--ok" aria-hidden="true">✓</span>
+              <div>
+                <h2 class="verify-card__title">Message sent — waiting for confirmation</h2>
+                <p class="verify-card__meta">We confirm your number as soon as the signed confirmation arrives.</p>
+              </div>
+            </div>
+
+            <p class="verify-status" id="wa-status" role="status" aria-live="polite">
+              Your code is active for <strong>{{ destination_display }}</strong>. Waiting…
+            </p>
+            <p class="field-hint">This page refreshes automatically. You can close WhatsApp after sending.</p>
+
+            <div class="auth-form">
+              <button type="button" class="btn btn-primary btn-full" id="btn-sent-message">I've sent the message</button>
+              <form method="post" action="{{ url_for('registration_bp.registration_whatsapp_start') }}" id="form-new-code">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-full" id="btn-resend">Request a new code</button>
+              </form>
+              <p class="field-hint">A new code replaces the previous one immediately.</p>
+            </div>
+          </section>
+        </div>
+      {% endif %}
+
+      <form class="auth-footer" method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        Signed in as <strong>{{ session.get('username', '') }}</strong> · <button type="submit" class="link-button">Log out</button>
+      </form>
+    </div>
+  </div>
+  {% if active %}<script src="/static/js/verify_whatsapp.js" defer></script>{% endif %}
+</body>
+</html>

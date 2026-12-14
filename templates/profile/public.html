@@ -1,169 +1,125 @@
-{% extends "profile/base_profile.html" %}
+{% extends 'profile/base_profile.html' %}
 
-{% block profile_body %}
+{% block title %}{{ (profile.core.display_name if profile.core is defined and profile.core.display_name else profile.username) }} – {{ app_name }}{% endblock %}
+{% block body_class %}profile-social {% if is_own %}member-app{% endif %}{% endblock %}
+{% block profile_shell_header %}{% if is_own %}{% include 'profile/partials/member_toolbar.html' %}{% else %}<header class="member-toolbar"><div><a href="/" aria-label="Home">{{ icon('home',20) }}</a><span>Profile</span><a href="/matches" aria-label="Discover">{{ icon('compass',20) }}</a></div></header>{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile-premium.css') }}?v=tidy4"><link rel="stylesheet" href="/static/css/posts.css?v=profile-v2"><script defer src="/static/js/friend-communication.js?v=20261208b"></script><style>.visitor-communication{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.visitor-communication .btn{display:flex;justify-content:center;align-items:center;gap:5px;min-width:0;font-size:13px;padding:10px 4px;white-space:normal}</style>{% endblock %}
+{% block header_actions %}
+  {% if not is_own and viewer_id and message_allowed|default(false) %}
+    <a href="/messages/{{ profile.username }}" title="Message" aria-label="Message">{{ icon('message-circle') }}</a>
+  {% endif %}
+{% endblock %}
 
-<div class="profile-tabs-container">
-    <nav class="profile-tabs">
-        <a href="#posts" class="tab-item is-active" onclick="switchTab(this, 'posts')">
-            <i class="fas fa-th-large"></i> <span>Posts</span>
-        </a>
-        <a href="#reels" class="tab-item" onclick="switchTab(this, 'reels')">
-            <i class="fas fa-film"></i> <span>Reels</span>
-        </a>
-        <a href="#live" class="tab-item" onclick="switchTab(this, 'live')">
-            <i class="fas fa-video"></i> <span>Live</span>
-        </a>
-        <a href="#about" class="tab-item" onclick="switchTab(this, 'about')">
-            <i class="fas fa-info-circle"></i> <span>About</span>
-        </a>
-    </nav>
+{% block content %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="alert alert-{{ category }}" role="alert">{{ message }}</div>{% endfor %}
+  {% endwith %}
 
-    <div class="tab-content" id="posts-content">
-        {% if content.posts %}
-            <div class="vertical-grid">
-                {% for post in content.posts %}
-                <article class="grid-card glass-card">
-                    {% if post.media_url %}<img src="{{ post.media_url }}" alt="Post media">{% endif %}
-                    <div class="card-info">
-                        <p>{{ post.caption or post.body }}</p>
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div class="empty-state">
-                <i class="fas fa-pen"></i>
-                <p>No posts yet.</p>
-            </div>
-        {% endif %}
+  {% set display_name = (core.display_name|trim if core and core.display_name else profile.username) %}
+  {% set first_name = display_name %}
+  {% set media_items = photos or [] %}
+  {% set has_personality = personality and (personality.mbti or personality.love_language or personality.attachment_style or personality.communication_style) %}
+  {% set has_lifestyle = lifestyle and (lifestyle.drinking or lifestyle.smoking or lifestyle.exercise or lifestyle.diet or lifestyle.pets or lifestyle.wants_children or lifestyle.has_children) %}
+  {% set has_about = profile.bio or (core and (core.personal_story or core.life_motto or core.favourite_quote or core.unique_qualities or core.occupation or core.education_level or core.pronouns or core.sexual_orientation)) %}
+
+  <section class="profile-hero" data-testid="profile-hero">
+    <div class="profile-hero__cover">
+      {% if profile.cover_video|default('') %}
+        <video class="profile-hero__cover-video" autoplay muted loop playsinline poster="{{ profile.cover_image or '/static/img/default-cover.webp' }}"><source src="{{ profile.cover_video }}" type="video/mp4"></video>
+      {% elif profile.cover_image|default('') %}
+        <img class="profile-hero__cover-image" src="{{ profile.cover_image }}" alt="Cover photo">
+      {% else %}<div class="profile-hero__cover-placeholder" aria-hidden="true"></div>{% endif %}
+      {% if is_own %}<a href="/profile/media#cover" class="profile-hero__cover-edit" data-testid="{{ 'edit-cover' if profile.cover_image or profile.cover_video else 'add-cover' }}">{{ icon('camera', 16) }} {{ 'Edit cover' if profile.cover_image or profile.cover_video else 'Add cover' }}</a>{% endif %}
     </div>
 
-    <div class="tab-content" id="reels-content" style="display: none;">
-        {% if content.reels %}
-            <div class="vertical-grid vertical-grid--reels">
-                {% for reel in content.reels %}
-                <article class="reel-thumbnail glass-card" onclick="window.location.href='/reels/{{ reel.id }}'">
-                    <img src="{{ reel.thumbnail_url or reel.media_url }}" alt="Reel">
-                    <div class="reel-stats">
-                        <span><i class="fas fa-play"></i> {{ reel.views_count or 0 }}</span>
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div class="empty-state">
-                <i class="fas fa-film"></i>
-                <p>No reels yet.</p>
-            </div>
-        {% endif %}
-    </div>
+    <div class="profile-hero__identity">
+      <div class="profile-hero__avatar" data-testid="profile-avatar">
+        {% if profile.avatar %}<img class="profile-hero__avatar-img" src="{{ profile.avatar }}" alt="{{ display_name }} profile photo">
+        {% else %}<div class="profile-hero__avatar-placeholder" aria-label="No public profile photo"><span>{{ display_name[0]|upper if display_name else 'N' }}</span></div>{% endif %}
+        {% if privacy.show_online_status|default(true) %}<span class="profile-hero__online {% if profile.is_online %}profile-hero__online--active{% endif %}" aria-label="{{ 'Online' if profile.is_online else 'Offline' }}"></span>{% endif %}
+        {% if is_own %}<a href="{{ first_photo_url|default('/profile/media#profile') }}" class="profile-hero__avatar-edit" data-testid="{% if profile.avatar %}edit-profile-photo{% else %}add-profile-photo{% endif %}" aria-label="{% if profile.avatar %}Edit profile photo{% else %}Add profile photo{% endif %}">{{ icon('camera', 16) }}<span class="profile-hero__avatar-action-label">{% if profile.avatar %}Edit profile photo{% else %}Add profile photo{% endif %}</span></a>{% endif %}
+      </div>
 
-    <div class="tab-content" id="live-content" style="display: none;">
-        {% if content.rooms %}
-            <div class="live-list">
-                {% for room in content.rooms %}
-                <a href="/live/room/{{ room.id }}" class="live-item glass-card">
-                    <div class="live-info">
-                        <b>{{ room.title }}</b>
-                        <span>{{ room.category }}</span>
-                    </div>
-                    <span class="live-status">{{ room.status|upper }}</span>
-                </a>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div class="empty-state">
-                <i class="fas fa-video"></i>
-                <p>No live history.</p>
-            </div>
-        {% endif %}
-    </div>
+      <div class="profile-hero__text">
+        <h1 class="profile-hero__name">{{ display_name }}</h1>
+        <p class="profile-hero__username" data-testid="profile-username">@{{ profile.username }}</p>{% if is_own %}{% endif %}
+        <div class="profile-badges profile-hero__badges" aria-label="Profile badges">
+          {% if privacy.show_verified_badge|default(true) and profile.verified %}<span class="profile-badges__badge profile-hero__badge profile-hero__badge--verified">{{ icon('shield-check', 16) }} Verified</span>{% endif %}
+          {% if privacy.show_premium_badge|default(true) and profile.premium %}<span class="profile-badges__badge profile-hero__badge profile-hero__badge--premium">{{ icon('star', 16) }} Premium</span>{% endif %}
 
-    <div class="tab-content" id="about-content" style="display: none;">
-        <div class="glass-panel">
-            <div class="metric-stack">
-                {% if profile.preferred_language %}<div><span>Preferred language</span><strong>{{ profile.preferred_language }}</strong></div>{% endif %}
-                {% if profile.interests %}<div><span>Interests</span><strong>{{ profile.interests|join(', ') }}</strong></div>{% endif %}
-                {% if profile.activities %}<div><span>Hobbies / activities</span><strong>{{ profile.activities|join(', ') }}</strong></div>{% endif %}
-                {% if profile.looking_for %}<div><span>Looking for</span><strong>{{ profile.looking_for|join(', ') }}</strong></div>{% endif %}
-                {% if profile.relationship_status %}<div><span>Relationship status</span><strong>{{ profile.relationship_status }}</strong></div>{% endif %}
-                {% if profile.creator_category %}<div><span>Creator category</span><strong>{{ profile.creator_category }}</strong></div>{% endif %}
-            </div>
         </div>
+        {% if privacy.show_age|default(true) and profile.age %}<p class="profile-hero__meta">{{ profile.age|age_display }} years old</p>{% endif %}
+        {% if viewer_distance is defined and viewer_distance is not none %}<p class="profile-hero__location">{{ icon('map-pin', 14) }} {{ viewer_distance }} km away</p>
+        {% elif (is_own or privacy.show_location|default(true)) and profile.location %}<p class="profile-hero__location">{{ icon('map-pin', 14) }} {{ profile.location }}</p>
+        {% elif visible_location is defined and visible_location and visible_location.city %}<p class="profile-hero__location">{{ icon('map-pin', 14) }} {{ visible_location.city }}</p>{% endif %}
+        {% if privacy.show_last_active|default(true) and profile.last_active %}<p class="profile-hero__active">{{ icon('clock', 14) }} Last active {{ profile.last_active|time_ago }}</p>{% endif %}
+        {% if profile.bio %}<p class="profile-hero__bio">{{ profile.bio|truncate(180, true) }}</p>{% endif %}
+      </div>
     </div>
-</div>
 
-<style>
-    .profile-tabs {
-        display: flex;
-        justify-content: center;
-        gap: 60px;
-        border-bottom: 1px solid var(--chain-border);
-        margin-bottom: 30px;
-    }
-    .tab-item {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 15px 10px;
-        color: var(--chain-muted);
-        text-decoration: none;
-        font-weight: 700;
-        border-bottom: 2px solid transparent;
-        transition: all 0.2s;
-        cursor: pointer;
-    }
-    .tab-item.is-active {
-        color: var(--chain-primary);
-        border-bottom-color: var(--chain-primary);
-    }
-    .vertical-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 15px;
-    }
-    .grid-card, .reel-thumbnail {
-        aspect-ratio: 4/5;
-        overflow: hidden;
-        border-radius: 12px;
-        position: relative;
-    }
-    .reel-thumbnail { aspect-ratio: 9/16; cursor: pointer; }
-    .grid-card img, .reel-thumbnail img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .reel-stats {
-        position: absolute;
-        bottom: 10px;
-        left: 10px;
-        color: white;
-        font-size: 13px;
-        font-weight: 700;
-        text-shadow: 0 2px 4px rgba(0,0,0,0.5);
-    }
-    .empty-state {
-        text-align: center;
-        padding: 60px 20px;
-        color: var(--chain-muted);
-    }
-    .empty-state i { font-size: 48px; margin-bottom: 20px; opacity: 0.3; }
+    <div class="profile-hero__stats" data-testid="profile-stats">
+      {{ stat_metric('image', media_items|length, 'Media', '#media') }}
+      {{ stat_metric('users', follow_counts.followers|default(0, true), 'Followers', '/profile/connections?tab=followers' if is_own else none) }}
+      {{ stat_metric('user-plus', follow_counts.following|default(0, true), 'Following', '/profile/connections?tab=following' if is_own else none) }}
+    </div>
 
-    @media (max-width: 768px) {
-        .vertical-grid { grid-template-columns: repeat(2, 1fr); }
-        .profile-tabs { gap: 30px; font-size: 14px; }
-    }
-</style>
+    {% if is_own %}
+      <nav class="visitor-communication" aria-label="Contact a friend">
+        <a class="btn btn--primary" href="/messages#friend-contacts">{{ icon('message-circle',16) }} Message</a>
+        <a class="btn btn--outline" href="/calls?mode=voice#friend-contacts">{{ icon('phone',16) }} Audio call</a>
+        <a class="btn btn--outline" href="/calls?mode=video#friend-contacts">{{ icon('video',16) }} Video call</a>
+      </nav>
+      <div class="profile-hero__actions" data-testid="profile-actions">
+        <a href="/profile/edit" class="btn btn--primary btn--sm" data-testid="primary-edit-profile">{{ icon('edit', 16) }} Edit profile</a>
+        <a href="/profile/media" class="btn btn--outline btn--sm" data-testid="primary-add-media">{{ icon('image', 16) }} Add media</a>
+        <button type="button" class="btn btn--outline btn--sm" data-copy-url="{{ url_for('profile_bp.profile_public', username=profile.username, _external=True) }}">{{ icon('share-2', 16) }} Share</button>
 
-<script>
-    function switchTab(el, tabId) {
-        document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('is-active'));
-        el.classList.add('is-active');
-        
-        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-        document.getElementById(tabId + '-content').style.display = 'block';
-    }
-</script>
+      </div>
+    {% elif viewer_id %}
+      <div class="profile-hero__actions" data-testid="profile-actions">
+        <form method="POST" action="/profile/action/like" class="inline-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="target_id" value="{{ profile.id }}"><button type="submit" class="btn btn--action {% if is_liked %}btn--liked{% endif %}">{{ icon('heart', 16) }} {{ 'Unlike' if is_liked else 'Like' }}</button></form>
 
+        {% set following_state = follow_state|default('following' if is_following else 'none') %}
+        {% if following_state == 'none' and follow_policy|default('everyone') == 'nobody' %}<button type="button" class="btn btn--action" disabled>Follows unavailable</button>{% else %}<form method="POST" action="/profile/action/{{ 'unfollow' if following_state in ('following', 'requested') else 'follow' }}" class="inline-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="target_id" value="{{ profile.id }}"><button type="submit" class="btn btn--action">{{ icon('user-plus', 16) }} {% if following_state == 'following' %}Unfollow{% elif following_state == 'requested' %}Cancel request{% elif follow_policy|default('everyone') == 'approval' %}Request to follow{% else %}Follow{% endif %}</button></form>{% endif %}
+        {% if friend_status is defined and friend_status in ('none', 'request_sent', 'request_received', 'friends') %}<button type="button" class="btn btn--action" data-friend-action="{% if friend_status == 'none' %}request{% elif friend_status == 'request_sent' %}cancel{% elif friend_status == 'request_received' %}accept{% else %}remove{% endif %}" data-friend-target="{{ profile.id }}" data-friend-request="{{ pending_request_id or '' }}">{{ icon('users', 16) }} {% if friend_status == 'none' %}Add friend{% elif friend_status == 'request_sent' %}Request sent{% elif friend_status == 'request_received' %}Accept friend{% else %}Friends{% endif %}</button>{% endif %}
+        <details class="profile-hero__more"><summary class="btn btn--action" aria-label="More profile actions">{{ icon('more-horizontal', 16) }} More</summary><div class="profile-hero__more-menu">
+          <form method="POST" action="/profile/action/wave" class="profile-hero__menu-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="target_id" value="{{ profile.id }}"><button type="submit" class="profile-hero__menu-item">{{ icon('smile', 16) }} Wave</button></form>
+          <button type="button" class="profile-hero__menu-item profile-hero__menu-item--danger" data-modal-open="report-modal">{{ icon('flag', 16) }} Report</button>
+          <form method="POST" action="/profile/action/block" class="profile-hero__menu-form" onsubmit="return confirm('Block this user?')"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="target_id" value="{{ profile.id }}"><button type="submit" class="profile-hero__menu-item profile-hero__menu-item--danger">{{ icon('user-x', 16) }} Block</button></form>
+        </div></details>
+      </div>
+      <div class="visitor-communication" data-testid="visitor-communication">
+        {% if message_allowed %}<a class="btn btn--primary" href="/messages/{{ profile.username }}">{{ icon('message-circle',16) }} Message</a>{% else %}<button class="btn btn--outline" disabled title="Messaging restricted by member privacy">Message</button>{% endif %}
+        <button type="button" class="btn btn--outline" data-friend-call="{{ profile.id }}" data-call-type="voice" {% if not call_allowed %}disabled{% endif %}>{{ icon('phone',16) }} Audio call</button>
+        <button type="button" class="btn btn--outline" data-friend-call="{{ profile.id }}" data-call-type="video" {% if not call_allowed %}disabled{% endif %}>{{ icon('video',16) }} Video call</button>
+      </div>
+      {% if not message_allowed %}<p class="profile-hero__meta">Communication is restricted by this member's privacy settings. Following alone may not grant access; an accepted friendship may be required.</p>{% endif %}
+    {% else %}<div class="profile-hero__guest-cta"><p>Like {{ display_name }}? Join {{ app_name }} to connect.</p><a href="/auth/register" class="btn btn--primary btn--sm">Sign up free</a><a href="/auth/login" class="btn btn--outline btn--sm">Log in</a></div>{% endif %}
+  </section>
+
+  {% if is_own %}
+  {% include 'profile/partials/member_drawer.html' %}
+  {% endif %}
+
+  {% if is_own %}
+  {% if setup_percent is defined and setup_percent < 100 %}<button type="button" class="member-setup-strip" data-command-center-open aria-controls="profileCommandCenter" aria-expanded="false"><span class="member-setup-icon">{{ icon('sparkles',20) }}</span><span class="member-setup-copy"><strong>Make your profile stand out</strong><small>{{ setup_percent }}% complete</small><progress value="{{ setup_percent }}" max="100" aria-label="Profile completion"></progress></span>{{ icon('chevron-right',18) }}</button>{% endif %}
+
+  {% endif %}
+  <nav class="profile-nav" data-testid="profile-section-nav" aria-label="Profile sections"><div class="profile-nav__inner"><a href="#posts" class="profile-nav__tab active" data-nav="posts">{{ icon('message-circle', 16) }} <span>Posts</span></a><a href="#media" class="profile-nav__tab" data-nav="media">{{ icon('image', 16) }} <span>Media</span></a>{% if albums %}<a href="#albums" class="profile-nav__tab" data-nav="albums">{{ icon('image', 16) }} <span>Albums</span></a>{% endif %}{% if goals or interests or has_about or has_lifestyle or looking_for or core.occupation or core.education_level or profile.gender or (privacy.show_age|default(true) and profile.age) %}<a href="#about" class="profile-nav__tab" data-nav="about">{{ icon('book-open', 16) }} <span>About</span></a>{% endif %}{% if is_own %}<a href="#friends" class="profile-nav__tab" data-nav="friends">{{ icon('users', 16) }} <span>Friends</span></a>{% endif %}</div></nav>
+  <div class="profile-nav-sentinel"></div>
+
+  <div class="profile-content">
+    <section id="posts" data-section="posts" class="profile-group" data-testid="profile-section-posts"><div class="section-card"><div class="section-card__header"><h2>{{ icon('message-circle', 18) }} Posts</h2></div>{% if posts %}<div class="profile-post-list">{% for post in posts %}{% include 'profile/partials/_post_card.html' %}{% endfor %}</div>{% else %}<div class="profile-empty-state"><span class="member-empty-icon">{{ icon("edit",24) }}</span><strong>No posts yet.</strong>{% if is_own %}<span>Share a photo, a thought or a moment from your day.</span><a class="member-empty-action" href="/posts/composer">Create your first post</a>{% else %}<span>{{ display_name }} hasn't posted yet.</span>{% endif %}</div>{% endif %}</div></section>
+
+    <section id="media" data-section="media" class="profile-group" data-testid="profile-section-media">{% call section_card('media', 'image', 'Media', '/profile/media' if is_own else None) %}{% if media_items %}<div class="gallery-grid profile-media-grid" data-testid="profile-media-grid">{% for item in media_items %}<div class="gallery-item profile-media-item" data-testid="profile-media-item">{% if item.media_type in ('video', 'video_intro', 'reel') %}<video controls preload="metadata" poster="{{ item.thumb_url or '' }}" aria-label="{{ display_name }} video"><source src="{{ item.file_url }}" type="video/mp4"></video>{% elif item.media_type in ('voice', 'voice_intro') %}<audio controls preload="metadata" aria-label="{{ display_name }} voice introduction"><source src="{{ item.file_url }}"></audio>{% else %}<img src="{{ item.thumb_url or item.file_url }}" data-full-src="{{ item.file_url }}" loading="lazy" alt="{{ display_name }}'s photo">{% endif %}</div>{% endfor %}</div>{% else %}<div class="profile-empty-state"><strong>No public media yet.</strong>{% if is_own %}<a href="/profile/media">Add your first photo</a>{% endif %}</div>{% endif %}{% endcall %}</section>
+
+    {% if albums %}<section id="albums" data-section="albums" class="profile-group" data-testid="profile-section-albums"><div class="section-card"><div class="section-card__header"><h2>{{ icon('image', 18) }} Albums</h2>{% if is_own %}<a href="/profile/albums">Manage</a>{% endif %}</div><div class="profile-album-inline-grid">{% for album in albums %}<a href="/profile/albums/{{ album.id }}"><strong>{{ album.name }}</strong><span>{{ album.media_count }} items</span></a>{% endfor %}</div></div></section>{% endif %}
+
+    {% if goals or interests or has_about or has_lifestyle or looking_for or core.occupation or core.education_level or profile.gender or (privacy.show_age|default(true) and profile.age) %}<section id="about" data-section="about" class="profile-group" data-testid="profile-section-about">{% call section_card('details', 'user', 'About', '/profile/edit' if is_own else None) %}<div class="info-grid">{% if privacy.show_age|default(true) and profile.age %}{{ info_row('calendar', 'Age', profile.age|age_display) }}{% endif %}{% if profile.gender %}{{ info_row('user', 'Gender', profile.gender|replace('_',' ')|capitalize) }}{% endif %}{% if core.pronouns %}{{ info_row('users', 'Pronouns', core.pronouns) }}{% endif %}{% if core.occupation %}{{ info_row('briefcase', 'Occupation', core.occupation) }}{% endif %}{% if core.education_level %}{{ info_row('graduation-cap', 'Education', core.education_level) }}{% endif %}{% if has_lifestyle and lifestyle.drinking %}{{ info_row('coffee', 'Drinking', lifestyle.drinking) }}{% endif %}{% if has_lifestyle and lifestyle.smoking %}{{ info_row('smile', 'Smoking', lifestyle.smoking) }}{% endif %}{% if has_lifestyle and lifestyle.diet %}{{ info_row('leaf', 'Diet', lifestyle.diet) }}{% endif %}{% if has_lifestyle and lifestyle.pets %}{{ info_row('heart', 'Pets', lifestyle.pets) }}{% endif %}{% if looking_for.min_age %}{{ info_row('search', 'Looking for', (looking_for.min_age|string) ~ '–' ~ (looking_for.max_age|string) ~ ' years') }}{% endif %}</div>{% for label, entries, key in [('Relationship goals', goals, 'label'), ('Interests', interests, 'name')] %}
+      {% if entries %}<div class="profile-tags"><h3>{{ label }}</h3><ul>{% for entry in entries %}<li>{{ entry[key] if entry is mapping else entry }}</li>{% endfor %}</ul></div>{% endif %}
+    {% endfor %}{% if social_links %}<div class="social-links-list">{% for link in social_links %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" class="social-link">{{ icon('external-link', 16) }} {{ link.platform }}</a>{% endfor %}</div>{% endif %}{% endcall %}</section>{% endif %}
+    {% if is_own %}<section id="friends" data-section="friends" class="profile-group" data-testid="profile-section-friends"><div class="section-card"><div class="section-card__header"><h2>{{ icon('users', 18) }} Friends</h2><a href="/profile/connections">View all</a></div>{% if friend_preview %}<div class="profile-friends-preview">{% for friend in friend_preview %}<a href="/profile/@{{ friend.username }}"><span>{% if friend.avatar %}<img src="{{ friend.avatar }}" alt="{{ friend.first_name or friend.username }} profile photo">{% else %}<span class="profile-friend-placeholder" aria-hidden="true">{{ (friend.first_name or friend.username)[0]|upper }}</span>{% endif %}</span><strong>{{ friend.first_name or friend.username }}</strong><small>@{{ friend.username }}</small></a>{% endfor %}</div>{% else %}<div class="profile-empty-state"><strong>No friends to show yet.</strong><a href="/profile/connections">Find people to connect with</a></div>{% endif %}</div></section>{% endif %}
+  </div>
+
+  {% if viewer_id and not is_own %}<div class="modal" id="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title" hidden><div class="modal__backdrop" data-modal-close></div><div class="modal__content"><h2 id="report-modal-title">Report {{ first_name }}</h2><form method="POST" action="/profile/action/report"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="target_id" value="{{ profile.id }}"><label for="report-reason">Reason</label><select id="report-reason" name="reason" required><option value="spam">Spam</option><option value="harassment">Harassment</option><option value="inappropriate_photos">Inappropriate photos</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select><label for="report-details">Details (optional)</label><textarea id="report-details" name="details" rows="3"></textarea><div class="modal-actions"><button type="button" class="btn btn--outline btn--sm" data-modal-close>Cancel</button><button type="submit" class="btn btn--danger btn--sm">Submit report</button></div></form></div></div>{% endif %}
 {% endblock %}

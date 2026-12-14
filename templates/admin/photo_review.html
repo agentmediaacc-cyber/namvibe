@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile Photo Review</title></head>
+<body><main class="admin-review-page">
+  <h1>Profile Photo Review</h1>
+  <p>Review first profile photos privately. These images are not public member media until approved.</p>
+  {% if not photos %}<p>No profile photos are waiting for review.</p>{% endif %}
+  <div class="admin-review-grid">
+    {% for photo in photos %}
+    <article class="admin-review-card">
+      <img src="/admin/review/photos/{{ photo.id }}/image" alt="Private front photo submitted by {{ photo.username }}" loading="lazy">
+      <h2>@{{ photo.username }}</h2>
+      <p>{{ photo.city or 'Location not set' }}{% if photo.region %}, {{ photo.region }}{% endif %}</p>
+      <p>Status: <strong>{{ photo.review_status|replace('_', ' ')|title }}</strong></p>
+      <form method="post" action="/admin/review/photos/{{ photo.id }}/approve">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn--primary" type="submit">Approve</button>
+      </form>
+      <form method="post" action="/admin/review/photos/{{ photo.id }}/retake">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label>Reason <input name="reason" maxlength="240" required></label>
+        <button class="btn btn--outline" type="submit">Request new photo</button>
+      </form>
+      <form method="post" action="/admin/review/photos/{{ photo.id }}/flag">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn--outline" type="submit">Flag</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</main></body></html>

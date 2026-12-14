@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+{% from 'profile/partials/_icons.html' import icon %}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Communities | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="page-list">
+  <header class="page-header">
+    <a href="/" class="back-link">← {{ app_name }}</a>
+    <h1>{{ icon('users',28) }} Communities</h1>
+    <p>Find your people and join the conversation.</p>
+  </header>
+  <main class="page-main">
+    <div class="container">
+      {% if communities %}
+        <div class="communities-grid">
+          {% for comm in communities %}
+            {% set name = comm.get('name', '') if comm is mapping else comm[1] %}
+            {% set desc = comm.get('description', '') if comm is mapping else comm[2] %}
+            {% set members = comm.get('member_count', 0) if comm is mapping else comm[3] %}
+            {% set cat = comm.get('category', '') if comm is mapping else comm[4] %}
+            <div class="community-card">
+              <span class="community-category">{{ cat }}</span>
+              <h3 class="community-name">{{ name }}</h3>
+              <p class="community-desc">{{ desc }}</p>
+              <span class="community-members">{{ members }} members</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon">👥</div>
+          <h3 class="empty-title">No communities yet</h3>
+          <p class="empty-text">Be the first to create one.</p>
+        </div>
+      {% endif %}
+    </div>
+  </main>
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

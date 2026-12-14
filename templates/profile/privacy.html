@@ -1,45 +1,111 @@
-{% extends "base.html" %}
+{% extends 'profile/base_profile.html' %}
 
-{% block title %}Privacy Settings | NamVibe{% endblock %}
+{% block title %}Privacy Settings – {{ app_name }}{% endblock %}
+{% block header_title %}Privacy Settings{% endblock %}
+{% block header_actions %}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 600px; margin: 40px auto; padding: 0 20px;">
-    <div class="glass-card" style="padding: 30px;">
-        <h2 style="margin-bottom: 25px;">Privacy & Safety</h2>
-        
-        <form action="/profile/settings/privacy" method="POST">
-            <div class="form-group" style="margin-bottom: 25px;">
-                <label style="display: block; font-weight: 700; margin-bottom: 10px;">Account Visibility</label>
-                <select name="visibility" class="form-control" style="width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--chain-border); background: var(--chain-bg-soft);">
-                    <option value="public" {% if profile.profile_visibility == 'public' %}selected{% endif %}>Public (Everyone can see your content)</option>
-                    <option value="private" {% if profile.profile_visibility == 'private' %}selected{% endif %}>Private (Only followers can see your content)</option>
-                    <option value="premium" {% if profile.profile_visibility == 'premium' %}selected{% endif %}>Premium Only (Only subscribers can see your content)</option>
-                </select>
-                <small style="color: var(--chain-muted); margin-top: 8px; display: block;">Control who can view your profile and media.</small>
-            </div>
+<div class="container container-narrow">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
 
-            <div class="form-group" style="margin-bottom: 25px;">
-                <label style="display: flex; align-items: center; gap: 12px; cursor: pointer;">
-                    <input type="checkbox" name="allow_audio" {% if profile.allow_audio_calls != False %}checked{% endif %} style="width: 20px; height: 20px;">
-                    <span style="font-weight: 600;">Allow Audio Calls</span>
-                </label>
-            </div>
+  {% if errors %}<div class="alert alert-error" role="alert"><strong>Check your privacy settings.</strong><ul>{% for field, message in errors.items() %}<li>{{ message }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="POST" action="/profile/privacy" class="profile-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 
-            <div class="form-group" style="margin-bottom: 25px;">
-                <label style="display: flex; align-items: center; gap: 12px; cursor: pointer;">
-                    <input type="checkbox" name="allow_video" {% if profile.allow_video_calls != False %}checked{% endif %} style="width: 20px; height: 20px;">
-                    <span style="font-weight: 600;">Allow Video Calls</span>
-                </label>
-            </div>
+    <section class="form-section" aria-label="Profile and media audiences">
+      <h2 class="section-heading">{{ icon('eye') }} Profile and media</h2>
+      <p class="form-help">Choose who can see your profile and media. Individual uploads can have a more private audience.</p>
+      {% for field, label in [('profile_visibility','Who can see my profile'),('photos_vis','Profile photo and photos'),('videos_vis','Videos'),('stories_vis','Stories'),('voice_intro_vis','Voice introduction')] %}
+      <div class="form-group">
+        <label for="{{ field }}">{{ label }}</label>
+        <select id="{{ field }}" name="{{ field }}">
+          {% for value, audience in [('public','Everyone, including visitors'),('members','Signed-in members'),('friends','Friends'),('matches','Matches'),('nobody','Only me')] %}
+          <option value="{{ value }}" {% if privacy_v2.get(field) == value %}selected{% endif %}>{{ audience }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+      <p class="form-help">Friends are people whose friend requests you have accepted. Following someone does not make them a friend.</p>
+    </section>
 
-            <div class="form-group" style="margin-bottom: 30px;">
-                <a href="/profile/blocked" style="color: var(--chain-primary); text-decoration: none; font-weight: 700;">
-                    <i class="fas fa-user-slash"></i> Manage Blocked Users
-                </a>
-            </div>
+    <section class="form-section" aria-label="Follower control">
+      <h2 class="section-heading">{{ icon('user-plus') }} Followers</h2>
+      <div class="form-group">
+        <label for="follow_policy">Who can follow me</label>
+        <select id="follow_policy" name="follow_policy" aria-describedby="followPolicyHelp">
+          <option value="everyone" {% if follow_policy == 'everyone' %}selected{% endif %}>Everyone</option>
+          <option value="approval" {% if follow_policy == 'approval' %}selected{% endif %}>Only people I approve</option>
+          <option value="nobody" {% if follow_policy == 'nobody' %}selected{% endif %}>Nobody</option>
+        </select>
+        <p class="form-help" id="followPolicyHelp">This controls new followers. Choosing Nobody also clears pending follow requests. You can remove existing followers in <a href="/profile/connections?tab=followers">Connections</a>.</p>
+      </div>
+    </section>
 
-            <button type="submit" class="primary" style="width: 100%; padding: 15px; border-radius: 12px;">Save Changes</button>
-        </form>
+    <section class="form-section" aria-label="Visibility">
+      <h2 class="section-heading">{{ icon('eye') }} Visibility</h2>
+
+      <label class="toggle-row">
+        <span>Show my age</span>
+        <input type="checkbox" name="show_age" {% if privacy.show_age %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show my location</span>
+        <input type="checkbox" name="show_location" {% if privacy.show_location %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show online status</span>
+        <input type="checkbox" name="show_online_status" {% if privacy.show_online_status %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show last active</span>
+        <input type="checkbox" name="show_last_active" {% if privacy.show_last_active %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show profile views</span>
+        <input type="checkbox" name="show_profile_views" {% if privacy.show_profile_views %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show premium badge</span>
+        <input type="checkbox" name="show_premium_badge" {% if privacy.show_premium_badge %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show verified badge</span>
+        <input type="checkbox" name="show_verified_badge" {% if privacy.show_verified_badge %}checked{% endif %}>
+      </label>
+    </section>
+
+    <section class="form-section" aria-label="Discoverability">
+      <h2 class="section-heading">{{ icon('compass') }} Discoverability</h2>
+
+      <label class="toggle-row">
+        <span>Appear in search results</span>
+        <input type="checkbox" name="searchable" {% if privacy.searchable %}checked{% endif %}>
+      </label>
+      <label class="toggle-row">
+        <span>Show in discover feed</span>
+        <input type="checkbox" name="discoverable" {% if privacy.discoverable %}checked{% endif %}>
+      </label>
+
+      <div class="form-group">
+        <label for="allow_messages">{{ icon('message-circle') }} Who can message me</label>
+        <select id="allow_messages" name="allow_messages">
+          <option value="everyone" {% if privacy.allow_messages == 'everyone' %}selected{% endif %}>Everyone</option>
+          <option value="matches" {% if privacy.allow_messages == 'matches' %}selected{% endif %}>Friends and matches</option>
+          <option value="nobody" {% if privacy.allow_messages == 'nobody' %}selected{% endif %}>Nobody</option>
+        </select>
+      </div>
+    </section>
+
+    <div class="form-actions">
+      <a href="/profile" class="btn btn-ghost">Cancel</a>
+      <button type="submit" class="btn btn-primary">Save Privacy</button>
     </div>
+  </form>
 </div>
 {% endblock %}

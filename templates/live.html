@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="page-list">
+  <header class="page-header">
+    <a href="/" class="back-link">← {{ app_name }}</a>
+    <h1>📡 Live</h1>
+    <p>Watch live streams and join the conversation.</p>
+  </header>
+  <main class="page-main">
+    <div class="container">
+      {% if streams %}
+        <div class="live-grid">
+          {% for stream in streams %}
+            {% set name = stream.get('user_name', '') if stream is mapping else stream[1] %}
+            {% set title = stream.get('title', '') if stream is mapping else stream[3] %}
+            {% set viewers = stream.get('viewer_count', 0) if stream is mapping else stream[4] %}
+            <div class="live-card">
+              <div class="live-badge">LIVE</div>
+              <div class="live-avatar">{{ name[0] }}</div>
+              <div class="live-info">
+                <span class="live-name">{{ name }}</span>
+                <span class="live-title">{{ title }}</span>
+                <span class="live-viewers">{{ viewers }} watching</span>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon">📡</div>
+          <h3 class="empty-title">No live streams</h3>
+          <p class="empty-text">Check back later or go live yourself.</p>
+        </div>
+      {% endif %}
+    </div>
+  </main>
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

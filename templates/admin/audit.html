@@ -1,24 +1,7 @@
-{% extends "base.html" %}
-
-{% block title %}Admin Audit Log | NamVibe{% endblock %}
-{% block body_class %}chain-wallpaper-admin{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/chain_portal.css">{% endblock %}
-
-{% block content %}
-<section style="max-width: 1180px; margin:0 auto; padding:20px 16px 80px;">
-    <h1 style="margin:0 0 16px;">Audit log</h1>
-    <div style="display:grid; gap:14px;">
-        {% for row in audit_rows %}
-        <article style="padding:18px; border-radius:22px; background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08);">
-            <strong>{{ row.action }}</strong>
-            <div style="color:#cbbecf;">{{ row.target_type }} · {{ row.target_id }} · {{ row.created_at }}</div>
-            {% if row.metadata %}
-            <pre style="margin:10px 0 0; color:#cbbecf; white-space:pre-wrap;">{{ row.metadata }}</pre>
-            {% endif %}
-        </article>
-        {% else %}
-        <div style="padding:20px; border-radius:22px; background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); color:#cbbecf;">No audit events yet.</div>
-        {% endfor %}
-    </div>
-</section>
-{% endblock %}
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin audit log · {{ app_name }}</title><link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}"></head>
+<body class="admin-shell"><main class="admin-main">
+  <header class="admin-header"><div><p class="admin-eyebrow">Audit</p><h1>Administrator history</h1><p>Append-oriented operational events. Secrets and raw request payloads are excluded.</p></div><a class="admin-back" href="{{ url_for('staff_admin_bp.admin_home') }}">← Control center</a></header>
+  <section class="admin-panel"><form class="admin-filter" method="get"><label for="audit-action">Action <input id="audit-action" name="action" value="{{ action }}" maxlength="120"></label><button class="admin-button" type="submit">Filter</button></form>{% if rows %}<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row[5] }}</td><td>{{ row[6] or 'Bootstrap/system' }}</td><td><code>{{ row[1] }}</code></td><td>{{ row[2] }}{% if row[3] %} #{{ row[3] }}{% endif %}</td><td>{{ row[4] or '—' }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="admin-empty">No audit events match this filter.</p>{% endif %}<nav class="admin-pagination" aria-label="Audit pages">{% if page > 1 %}<a href="{{ url_for('staff_admin_bp.audit_log', page=page-1, action=action) }}">Previous</a>{% endif %}{% if has_next %}<a href="{{ url_for('staff_admin_bp.audit_log', page=page+1, action=action) }}">Next</a>{% endif %}</nav></section>
+</main></body></html>

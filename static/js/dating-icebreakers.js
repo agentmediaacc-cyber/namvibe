@@ -1,0 +1,1 @@
+document.querySelectorAll('[data-icebreaker]').forEach(b=>b.addEventListener('click',()=>{const field=document.querySelector('.ds-chat-compose textarea');if(!field)return;field.value=b.dataset.icebreaker;field.focus()}));

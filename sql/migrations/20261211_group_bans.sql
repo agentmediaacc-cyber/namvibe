@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS chat_group_bans (
+ group_id BIGINT NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+ user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ banned_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(group_id,user_id)
+);
+ALTER TABLE chat_group_bans ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON chat_group_bans FROM PUBLIC;

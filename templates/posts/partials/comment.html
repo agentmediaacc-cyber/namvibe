@@ -1,0 +1,51 @@
+<div class="comment" data-comment-id="{{ c.id }}" data-testid="comment">
+  <div class="comment__avatar">
+    {% if c.avatar %}
+      <img src="{{ c.avatar }}" alt="" class="comment__avatar-img">
+    {% else %}
+      <div class="comment__avatar-placeholder">{{ c.first_name[0] if c.first_name else '?' }}</div>
+    {% endif %}
+  </div>
+  <div class="comment__body">
+    <div class="comment__header">
+      <a href="/profile/@{{ c.username }}" class="comment__username">{{ c.first_name or c.username }}</a>
+      <span class="comment__time">{{ c.created_at.strftime('%b %d') if c.created_at else '' }}</span>
+    </div>
+    {% if c.content_html %}
+      <div class="comment__text">{{ c.content_html | safe }}</div>
+    {% else %}
+      <div class="comment__text">{{ c.content }}</div>
+    {% endif %}
+    <div class="comment__actions">
+      <button class="comment__action {% if c.viewer_liked %}comment__action--active{% endif %}"
+              onclick="likeComment({{ c.id }})" data-testid="comment-like">
+        {{ icon('heart', 12) }} {{ c.like_count or 0 }}
+      </button>
+      <button class="comment__action" onclick="replyTo({{ c.id }})" data-testid="comment-reply">
+        Reply
+      </button>
+    </div>
+    {% if c.replies %}
+      <div class="comment__replies">
+        {% for r in c.replies %}
+          <div class="comment comment--reply" data-comment-id="{{ r.id }}" data-testid="reply">
+            <div class="comment__avatar">
+              {% if r.avatar %}
+                <img src="{{ r.avatar }}" alt="" class="comment__avatar-img">
+              {% else %}
+                <div class="comment__avatar-placeholder">{{ r.first_name[0] if r.first_name else '?' }}</div>
+              {% endif %}
+            </div>
+            <div class="comment__body">
+              <div class="comment__header">
+                <a href="/profile/@{{ r.username }}" class="comment__username">{{ r.first_name or r.username }}</a>
+                <span class="comment__time">{{ r.created_at.strftime('%b %d') if r.created_at else '' }}</span>
+              </div>
+              <div class="comment__text">{{ r.content }}</div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</div>

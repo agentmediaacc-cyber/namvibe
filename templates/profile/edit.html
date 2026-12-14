@@ -1,156 +1,532 @@
-{% extends "base.html" %}
+{% extends 'profile/base_profile.html' %}
 
-{% block title %}Edit Profile | {{ APP_NAME }} Premium{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="/static/css/profile_premium.css">
-<style>
-    .onboarding-progress {
-        margin: 8px 0 22px;
-    }
-    .onboarding-progress-bar {
-        height: 12px;
-        border-radius: 999px;
-        background: rgba(255,255,255,.08);
-        overflow: hidden;
-    }
-    .onboarding-progress-bar span {
-        display: block;
-        height: 100%;
-        background: linear-gradient(135deg, rgba(37, 99, 235,.95), rgba(0,212,255,.85));
-    }
-    .section-label {
-        grid-column: 1 / -1;
-        margin: 8px 0 0;
-        font-size: 13px;
-        letter-spacing: .16em;
-        color: #9ca3af;
-        text-transform: uppercase;
-        font-weight: 800;
-    }
-    .req {
-        color: #fb7185;
-    }
-</style>
-{% endblock %}
+{% block title %}Edit Profile – {{ app_name }}{% endblock %}
+{% block header_title %}Edit Profile{% endblock %}
+{% block body_class %}member-editor{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/profile-premium.css?v=tidy4"><link rel="stylesheet" href="/static/css/profile-editor.css?v=1">{% endblock %}
+{% block profile_shell_header %}{% with editing=true %}{% include 'profile/partials/member_toolbar.html' %}{% endwith %}{% endblock %}
 
 {% block content %}
-<section class="profile-form-shell">
-    <div class="glass-panel form-panel">
-        <div class="panel-head">
-            <div>
-                <p>{% if setup_mode %}ONBOARDING{% else %}PROFILE EDITOR{% endif %}</p>
-                <h2>{% if setup_mode %}Finish your NamVibe setup{% else %}Refine your premium profile{% endif %}</h2>
-            </div>
-            <a class="profile-empty-btn" href="/profile/settings">Settings</a>
+{% include 'profile/partials/member_drawer.html' %}
+<div class="editor-body">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {% if errors %}
+  <div class="alert alert-error" role="alert" tabindex="-1" id="profileFormErrors">
+    <strong>Check these details before saving.</strong>
+    <ul>{% for field, message in errors.items() %}<li>{% if field != '_form' %}<a href="#{{ field }}">{{ message }}</a>{% else %}{{ message }}{% endif %}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <form method="POST" action="/profile/edit" class="profile-form">
+    <input type="hidden" name="_profile_form" value="full">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+    <details class="editor-panel" open><summary>{{ icon('user',18) }}<span>Profile basics</span></summary><div class="editor-fields">
+
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" autocomplete="username" value="{{ profile.username or '' }}" placeholder="Choose a username" maxlength="30">
+      </div>
+
+
+
+      <div class="form-group">
+        <label for="first_name">First Name <span class="text-danger">*</span></label>
+        <input type="text" id="first_name" name="first_name" value="{{ profile.first_name or '' }}" placeholder="Your first name" maxlength="100" required>
+      </div>
+
+      <div class="form-group">
+        <label for="display_name">Public display name</label>
+        <input type="text" id="display_name" name="display_name" value="{{ core.display_name or '' }}" placeholder="What should people call you?" maxlength="100">
+        <p class="field-hint">This is shown on your public profile. Your legal registration name remains private.</p>
+      </div>
+
+      <div class="form-group">
+        <label for="last_name">Last Name</label>
+        <input type="text" id="last_name" name="last_name" value="{{ profile.last_name or '' }}" placeholder="Your last name" maxlength="100">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="age">Age</label>
+          <input type="number" id="age" name="age" value="{{ profile.age or '' }}" min="18" max="120" placeholder="Age">
         </div>
-
-        {% if setup_mode %}
-        <div class="onboarding-progress">
-            <div style="display:flex; justify-content:space-between; gap:12px; margin-bottom:8px;">
-                <strong>Setup progress</strong>
-                <span>{{ progress or profile.profile_completion or 0 }}%</span>
-            </div>
-            <div class="onboarding-progress-bar"><span style="width: {{ progress or profile.profile_completion or 0 }}%;"></span></div>
+        <div class="form-group">
+          <label for="gender">Gender</label>
+          <select id="gender" name="gender">
+            <option value="{{ 'prefer_not' if profile.gender == 'prefer_not' else '' }}">Prefer not to say</option>
+            <option value="Male" {% if profile.gender|lower == 'male' %}selected{% endif %}>Male</option>
+            <option value="Female" {% if profile.gender|lower == 'female' %}selected{% endif %}>Female</option>
+            <option value="Non-binary" {% if profile.gender|lower|replace('_','-') == 'non-binary' %}selected{% endif %}>Non-binary</option>
+            <option value="Other" {% if profile.gender|lower == 'other' %}selected{% endif %}>Other</option>
+          </select>
         </div>
-        {% endif %}
+      </div>
 
-        {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+      <div class="form-group">
+        <label for="location">Location</label>
+        <input type="text" id="location" name="location" value="{{ profile.location or '' }}" placeholder="City, Country" maxlength="200">
+      </div>
 
-        <form method="POST" enctype="multipart/form-data" class="profile-form-grid">
-            <div class="section-label">Identity</div>
-            <label><span>Full name <span class="req">*</span></span><input type="text" name="full_name" value="{{ (form.full_name if form else profile.full_name) or '' }}" required></label>
-            <label><span>Username <span class="req">*</span></span><input type="text" name="username" value="{{ (form.username if form else profile.username) or '' }}" required></label>
-            <label><span>Date of birth <span class="req">*</span></span><input type="date" name="date_of_birth" value="{{ (form.date_of_birth if form else profile.date_of_birth) or '' }}" required></label>
-            <label><span>Gender <span class="req">*</span></span><input type="text" name="gender" value="{{ (form.gender if form else profile.gender) or '' }}" required></label>
-            <label><span>Country of birth <span class="req">*</span></span><input type="text" name="country_of_birth" value="{{ (form.country_of_birth if form else profile.country_of_birth) or '' }}" required></label>
-            <label><span>Age</span><input type="number" name="age" min="18" value="{{ (form.age if form else profile.age) or '' }}"></label>
-            <label><span>Profile type</span><input type="text" name="profile_type" value="{{ (form.profile_type if form else profile.profile_type) or 'member' }}"></label>
+      <div class="form-group">
+        <label for="pronouns">Pronouns</label>
+        <select id="pronouns" name="pronouns">
+          <option value="">Prefer not to say</option>
+          <option value="he/him" {% if core.pronouns == 'he/him' %}selected{% endif %}>he/him</option>
+          <option value="she/her" {% if core.pronouns == 'she/her' %}selected{% endif %}>she/her</option>
+          <option value="they/them" {% if core.pronouns == 'they/them' %}selected{% endif %}>they/them</option>
+          <option value="Custom" {% if core.pronouns == 'Custom' %}selected{% endif %}>Custom</option>
+        </select>
+      </div>
 
-            <div class="section-label">Location</div>
-            <label><span>Region <span class="req">*</span></span><input type="text" name="region" value="{{ (form.region if form else profile.region) or '' }}" required></label>
-            <label><span>Town <span class="req">*</span></span><input type="text" name="town" value="{{ (form.town if form else profile.town) or '' }}" required></label>
-            <label><span>Current residential location <span class="req">*</span></span><input type="text" name="current_residential_location" value="{{ (form.current_residential_location if form else profile.current_residential_location) or '' }}" required></label>
-            <label class="full"><span>Residential address <span class="req">*</span></span><input type="text" name="residential_address" value="{{ (form.residential_address if form else profile.residential_address) or '' }}" required></label>
-            <label><span>Country</span><input type="text" name="country_origin" value="{{ (form.country_origin if form else profile.country_origin) or '' }}"></label>
-            <label><span>Current location</span><input type="text" name="current_location" value="{{ (form.current_location if form else profile.current_location) or '' }}"></label>
 
-            <div class="section-label">Contact</div>
-            <label><span>Email</span><input type="email" name="email" value="{{ (form.email if form else profile.email) or '' }}"></label>
-            <label><span>Phone <span class="req">*</span></span><input type="text" name="phone" value="{{ (form.phone if form else profile.phone) or '' }}" required></label>
+      <div class="form-group">
+        <label for="bio">Bio</label>
+        <textarea id="bio" name="bio" rows="4" maxlength="1500" placeholder="Tell people about yourself...">{{ profile.bio or '' }}</textarea>
+        <span class="char-count"><span id="bioCount">{{ (profile.bio or '') | length }}</span>/1500</span>
+      </div>
 
-            <div class="section-label">Profile media</div>
-            <div class="full" style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:20px;">
-                <div style="flex:1; min-width:200px;">
-                    <label><span>Avatar</span><input type="file" name="avatar" id="avatar_input" accept="image/*"></label>
-                    <div id="avatar_preview" class="upload-preview-circle" style="width:100px; height:100px; border-radius:50%; background:rgba(255,255,255,0.05); margin-top:10px; border:1px solid rgba(255,255,255,0.1); overflow:hidden; display:flex; align-items:center; justify-content:center;">
-                        {% if profile.avatar_url %}
-                        <img src="{{ profile.avatar_url }}" style="width:100%; height:100%; object-fit:cover;">
-                        {% else %}
-                        <i class="fas fa-user" style="color:rgba(255,255,255,0.2);"></i>
-                        {% endif %}
-                    </div>
-                </div>
-                <div style="flex:2; min-width:300px;">
-                    <label><span>Cover</span><input type="file" name="cover" id="cover_input" accept="image/*"></label>
-                    <div id="cover_preview" class="upload-preview-rect" style="width:100%; height:100px; border-radius:12px; background:rgba(255,255,255,0.05); margin-top:10px; border:1px solid rgba(255,255,255,0.1); overflow:hidden; display:flex; align-items:center; justify-content:center;">
-                        {% if profile.cover_url %}
-                        <img src="{{ profile.cover_url }}" style="width:100%; height:100%; object-fit:cover;">
-                        {% else %}
-                        <i class="fas fa-image" style="color:rgba(255,255,255,0.2);"></i>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-            <label class="full"><span>Bio</span><textarea name="bio">{{ (form.bio if form else profile.bio) or '' }}</textarea></label>
-            <label><span>Preferred language</span><input type="text" name="preferred_language" value="{{ (form.preferred_language if form else profile.preferred_language) or '' }}"></label>
-            <label class="full"><span>Languages</span><input type="text" name="languages" value="{{ ((form.languages if form else profile.languages) or [])|join(', ') if ((form.languages if form else profile.languages) or []) is iterable and ((form.languages if form else profile.languages) or []) is not string else (form.languages if form else profile.languages) or '' }}"></label>
-            <label class="full"><span>Interests</span><input type="text" name="interests" value="{{ ((form.interests if form else profile.interests) or [])|join(', ') if ((form.interests if form else profile.interests) or []) is iterable and ((form.interests if form else profile.interests) or []) is not string else (form.interests if form else profile.interests) or '' }}"></label>
-            <label class="full"><span>Activities</span><input type="text" name="activities" value="{{ ((form.activities if form else profile.activities) or [])|join(', ') if ((form.activities if form else profile.activities) or []) is iterable and ((form.activities if form else profile.activities) or []) is not string else (form.activities if form else profile.activities) or '' }}"></label>
-            <label class="full"><span>Looking for</span><input type="text" name="looking_for" value="{{ ((form.looking_for if form else profile.looking_for) or [])|join(', ') if ((form.looking_for if form else profile.looking_for) or []) is iterable and ((form.looking_for if form else profile.looking_for) or []) is not string else (form.looking_for if form else profile.looking_for) or '' }}"></label>
-            <label><span>Relationship status</span><input type="text" name="relationship_status" value="{{ (form.relationship_status if form else profile.relationship_status) or '' }}"></label>
-            <label><span>Creator category</span><input type="text" name="creator_category" value="{{ (form.creator_category if form else profile.creator_category) or '' }}"></label>
+    </div></details>
+    <details class="editor-panel"><summary>{{ icon('heart',18) }}<span>Goals and interests</span></summary><div class="editor-fields">
 
-            <div class="section-label">Privacy settings</div>
-            <label class="checkbox"><input type="checkbox" name="is_public" {% if (form.is_public if form else profile.is_public) != False %}checked{% endif %}> <span>Public profile</span></label>
-            <label class="checkbox"><input type="checkbox" name="is_premium" {% if (form.is_premium if form else profile.is_premium) %}checked{% endif %}> <span>Premium profile</span></label>
-            <label class="checkbox"><input type="checkbox" name="allow_messages" {% if (form.allow_messages if form else profile.allow_messages) != False %}checked{% endif %}> <span>Allow messages</span></label>
-            <label class="checkbox"><input type="checkbox" name="allow_gifts" {% if (form.allow_gifts if form else profile.allow_gifts) != False %}checked{% endif %}> <span>Allow gifts</span></label>
-            <label class="checkbox"><input type="checkbox" name="allow_dating" {% if (form.allow_dating if form else profile.allow_dating) %}checked{% endif %}> <span>Allow dating</span></label>
-            <label><span>Visibility</span><select name="visibility"><option value="public" {% if (form.visibility if form else profile.visibility) != 'private' %}selected{% endif %}>Public</option><option value="private" {% if (form.visibility if form else profile.visibility) == 'private' %}selected{% endif %}>Private</option></select></label>
+      <h2 id="goals" tabindex="-1">Relationship goals</h2>
+      <div class="goals-grid">
+        {% for g in all_goals %}
+        <label class="goal-card">
+          <input type="checkbox" name="goals" value="{{ g.id }}" {% if g.id in goals|map(attribute='id')|list %}checked{% endif %}>
 
-            <div class="full action-cluster">
-                <button class="profile-empty-btn" type="submit">{% if setup_mode %}Complete Setup{% else %}Save Profile{% endif %}</button>
-                <a class="profile-empty-btn" href="/profile/settings">Settings</a>
-                <a class="profile-empty-btn" href="/profile/security">Security</a>
-            </div>
-        </form>
+          <span class="goal-label">{{ g.label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+
+
+      <h2 id="interests" tabindex="-1">Interests</h2>
+      <div class="interests-selector" id="interestsSelector">
+        {% set ns = namespace(prev_cat='') %}
+        {% for i in all_interests %}
+          {% if i.category != ns.prev_cat %}
+            {% if ns.prev_cat != '' %}
+              </div>
+            {% endif %}
+            <h3 class="interest-category">{{ i.category | title }}</h3>
+            <div class="interest-options">
+          {% endif %}
+          {% set ns.prev_cat = i.category %}
+          {% set selected = i.id in interests|map(attribute='id')|list %}
+          <label class="interest-option {% if selected %}selected{% endif %}">
+            <input type="checkbox" name="interests" value="{{ i.id }}" {% if selected %}checked{% endif %}>
+            <span class="interest-chip">{{ i.name }}</span>
+          </label>
+        {% endfor %}
+        </div>
+      </div>
+
+
+      <h2>Looking For</h2>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="min_age">Min Age</label>
+          <input type="number" id="min_age" name="min_age" value="{{ looking_for.min_age or '' }}" min="18" max="120" placeholder="Min age">
+        </div>
+        <div class="form-group">
+          <label for="max_age">Max Age</label>
+          <input type="number" id="max_age" name="max_age" value="{{ looking_for.max_age or '' }}" min="18" max="120" placeholder="Max age">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="max_distance_km">Max Distance (km)</label>
+        <input type="number" id="max_distance_km" name="max_distance_km" value="{{ looking_for.max_distance_km or '' }}" min="1" max="10000" placeholder="Max distance in km">
+      </div>
+
+      <div class="form-group">
+        <label id="preferred_genders" tabindex="-1">Preferred genders</label>
+        <div class="interest-options">
+          {% set pg_list = looking_for.preferred_genders or [] %}
+          {% for g in ['Male','Female','Non-binary','Other'] %}
+          <label class="interest-option {% if g in pg_list %}selected{% endif %}">
+            <input type="checkbox" name="preferred_genders" value="{{ g }}" {% if g in pg_list %}checked{% endif %}>
+            <span class="interest-chip">{{ g }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label id="relationship_types" tabindex="-1">Relationship types</label>
+        <div class="interest-options">
+          {% set rt_list = looking_for.relationship_types or [] %}
+          {% for rt in ['Casual','Dating','Friends','Marriage','Networking'] %}
+          <label class="interest-option {% if rt in rt_list %}selected{% endif %}">
+            <input type="checkbox" name="relationship_types" value="{{ rt }}" {% if rt in rt_list %}checked{% endif %}>
+            <span class="interest-chip">{{ rt }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label id="children_preference" tabindex="-1">Children preference</label>
+        <div class="interest-options" role="group" aria-labelledby="children_preference">
+          {% for value, label in [('yes','Wants children'),('no','Does not want children'),('open','Open to children'),('have_already','Already has children'),('prefer_not','Prefer not to say')] %}
+          <label class="interest-option {% if value in (looking_for.children_preference or []) %}selected{% endif %}">
+            <input type="checkbox" name="children_preference" value="{{ value }}" {% if value in (looking_for.children_preference or []) %}checked{% endif %}>
+            <span class="interest-chip">{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <p class="field-hint">Choose any preferences, or leave all unselected.</p>
+      </div>
+
+    </div></details>
+    <details class="editor-panel"><summary>{{ icon('book-open',18) }}<span>More about you</span></summary><div class="editor-fields">
+
+      <h2>Extended About Me</h2>
+
+      <div class="form-group">
+        <label for="personal_story">Personal Story</label>
+        <textarea id="personal_story" name="personal_story" rows="4" maxlength="5000" placeholder="Share a bit more about your journey...">{{ core.personal_story or '' }}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="life_motto">Life Motto</label>
+        <input type="text" id="life_motto" name="life_motto" value="{{ core.life_motto or '' }}" placeholder="A phrase you live by..." maxlength="200">
+      </div>
+
+      <div class="form-group">
+        <label for="favourite_quote">Favourite Quote</label>
+        <textarea id="favourite_quote" name="favourite_quote" rows="2" maxlength="1500" placeholder="A quote that resonates with you...">{{ core.favourite_quote or '' }}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="unique_qualities">Unique Qualities</label>
+        <textarea id="unique_qualities" name="unique_qualities" rows="3" maxlength="1500" placeholder="What makes you, you?">{{ core.unique_qualities or '' }}</textarea>
+      </div>
+
+
+      <h2>Personal Details</h2>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="height_cm">Height (cm)</label>
+          <input type="number" id="height_cm" name="height_cm" value="{{ core.height_cm or '' }}" min="50" max="300" placeholder="Height in cm">
+        </div>
+        <div class="form-group">
+          <label for="weight_kg">Weight (kg)</label>
+          <input type="number" id="weight_kg" name="weight_kg" value="{{ core.weight_kg or '' }}" min="20" max="500" placeholder="Weight in kg">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="body_type">Body Type</label>
+        <select id="body_type" name="body_type">
+          <option value="">Prefer not to say</option>
+          <option value="Slim" {% if core.body_type == 'Slim' %}selected{% endif %}>Slim</option>
+          <option value="Athletic" {% if core.body_type == 'Athletic' %}selected{% endif %}>Athletic</option>
+          <option value="Average" {% if core.body_type == 'Average' %}selected{% endif %}>Average</option>
+          <option value="Muscular" {% if core.body_type == 'Muscular' %}selected{% endif %}>Muscular</option>
+          <option value="Curvy" {% if core.body_type == 'Curvy' %}selected{% endif %}>Curvy</option>
+          <option value="Full-figured" {% if core.body_type == 'Full-figured' %}selected{% endif %}>Full-figured</option>
+          <option value="Other" {% if core.body_type == 'Other' %}selected{% endif %}>Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="ethnicity">Ethnicity</label>
+        <input type="text" id="ethnicity" name="ethnicity" value="{{ core.ethnicity or '' }}" placeholder="Ethnicity" maxlength="100">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="nationality">Nationality</label>
+          <input type="text" id="nationality" name="nationality" value="{{ core.nationality or '' }}" placeholder="Nationality" maxlength="100">
+        </div>
+        <div class="form-group">
+          <label for="country">Country</label>
+          <input type="text" id="country" name="country" value="{{ core.country or '' }}" placeholder="Country" maxlength="100">
+        </div>
+      </div>
+
+
+      <h2>Background</h2>
+
+      <div class="form-group">
+        <label for="religion">Religion</label>
+        <input type="text" id="religion" name="religion" value="{{ core.religion or '' }}" placeholder="Religion" maxlength="100">
+      </div>
+
+      <div class="form-group">
+        <label for="cultural_background">Cultural Background</label>
+        <input type="text" id="cultural_background" name="cultural_background" value="{{ core.cultural_background or '' }}" placeholder="Cultural background" maxlength="200">
+      </div>
+
+      <div class="form-group">
+        <label for="occupation">{{ icon('briefcase') }} Occupation</label>
+        <input type="text" id="occupation" name="occupation" value="{{ core.occupation or '' }}" placeholder="What do you do?" maxlength="150">
+      </div>
+
+      <div class="form-group">
+        <label for="employer">Employer</label>
+        <input type="text" id="employer" name="employer" value="{{ core.employer or '' }}" placeholder="Where do you work?" maxlength="150">
+      </div>
+
+      <div class="form-group">
+        <label for="education_level">{{ icon('graduation-cap') }} Education Level</label>
+        <select id="education_level" name="education_level">
+          <option value="">Prefer not to say</option>
+          <option value="High School" {% if core.education_level == 'High School' %}selected{% endif %}>High School</option>
+          <option value="Some College" {% if core.education_level == 'Some College' %}selected{% endif %}>Some College</option>
+          <option value="Bachelor's" {% if core.education_level == "Bachelor's" %}selected{% endif %}>Bachelor's</option>
+          <option value="Master's" {% if core.education_level == "Master's" %}selected{% endif %}>Master's</option>
+          <option value="Doctorate" {% if core.education_level == 'Doctorate' %}selected{% endif %}>Doctorate</option>
+          <option value="Trade School" {% if core.education_level == 'Trade School' %}selected{% endif %}>Trade School</option>
+          <option value="Other" {% if core.education_level == 'Other' %}selected{% endif %}>Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="school">School</label>
+        <input type="text" id="school" name="school" value="{{ core.school or '' }}" placeholder="Where did you study?" maxlength="200">
+      </div>
+
+
+      <h2>Personality</h2>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="mbti">MBTI Type</label>
+          <select id="mbti" name="mbti">
+            <option value="">Select...</option>
+            {% for t in ['INTJ','INTP','ENTJ','ENTP','INFJ','INFP','ENFJ','ENFP','ISTJ','ISFJ','ESTJ','ESFJ','ISTP','ISFP','ESTP','ESFP'] %}
+            <option value="{{ t }}" {% if personality_data.mbti == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="love_language">Love Language</label>
+          <select id="love_language" name="love_language">
+          <option value="">Choose an option (optional)</option>
+          <option value="words_of_affirmation" {% if personality_data.love_language == 'words_of_affirmation' %}selected{% endif %}>Words of affirmation</option>
+          <option value="acts_of_service" {% if personality_data.love_language == 'acts_of_service' %}selected{% endif %}>Acts of service</option>
+          <option value="receiving_gifts" {% if personality_data.love_language == 'receiving_gifts' %}selected{% endif %}>Receiving gifts</option>
+          <option value="quality_time" {% if personality_data.love_language == 'quality_time' %}selected{% endif %}>Quality time</option>
+          <option value="physical_touch" {% if personality_data.love_language == 'physical_touch' %}selected{% endif %}>Physical touch</option>
+          <option value="prefer_not" {% if personality_data.love_language == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="attachment_style">Attachment Style</label>
+          <select id="attachment_style" name="attachment_style">
+          <option value="">Choose an option (optional)</option>
+          <option value="secure" {% if personality_data.attachment_style == 'secure' %}selected{% endif %}>Secure</option>
+          <option value="anxious" {% if personality_data.attachment_style == 'anxious' %}selected{% endif %}>Anxious</option>
+          <option value="avoidant" {% if personality_data.attachment_style == 'avoidant' %}selected{% endif %}>Avoidant</option>
+          <option value="disorganized" {% if personality_data.attachment_style == 'disorganized' %}selected{% endif %}>Disorganized</option>
+          <option value="prefer_not" {% if personality_data.attachment_style == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+        </div>
+        <div class="form-group">
+          <label for="communication_style">Communication Style</label>
+          <select id="communication_style" name="communication_style">
+          <option value="">Choose an option (optional)</option>
+          <option value="direct" {% if personality_data.communication_style == 'direct' %}selected{% endif %}>Direct</option>
+          <option value="indirect" {% if personality_data.communication_style == 'indirect' %}selected{% endif %}>Indirect</option>
+          <option value="assertive" {% if personality_data.communication_style == 'assertive' %}selected{% endif %}>Assertive</option>
+          <option value="passive" {% if personality_data.communication_style == 'passive' %}selected{% endif %}>Passive</option>
+          <option value="passive_aggressive" {% if personality_data.communication_style == 'passive_aggressive' %}selected{% endif %}>Passive-aggressive</option>
+          <option value="prefer_not" {% if personality_data.communication_style == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+        </div>
+      </div>
+
+
+      <h2>Lifestyle</h2>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="smoking">Smoking</label>
+          <select id="smoking" name="smoking">
+          <option value="">Choose an option (optional)</option>
+          <option value="no" {% if lifestyle.smoking == 'no' %}selected{% endif %}>Never</option>
+          <option value="occasionally" {% if lifestyle.smoking == 'occasionally' %}selected{% endif %}>Occasionally</option>
+          <option value="regularly" {% if lifestyle.smoking == 'regularly' %}selected{% endif %}>Regularly</option>
+          <option value="trying_to_quit" {% if lifestyle.smoking == 'trying_to_quit' %}selected{% endif %}>Trying to quit</option>
+          <option value="prefer_not" {% if lifestyle.smoking == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+        </div>
+        <div class="form-group">
+          <label for="drinking">Drinking</label>
+          <select id="drinking" name="drinking">
+          <option value="">Choose an option (optional)</option>
+          <option value="no" {% if lifestyle.drinking == 'no' %}selected{% endif %}>Never</option>
+          <option value="occasionally" {% if lifestyle.drinking == 'occasionally' %}selected{% endif %}>Occasionally</option>
+          <option value="socially" {% if lifestyle.drinking == 'socially' %}selected{% endif %}>Socially</option>
+          <option value="regularly" {% if lifestyle.drinking == 'regularly' %}selected{% endif %}>Regularly</option>
+          <option value="prefer_not" {% if lifestyle.drinking == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fitness_level">{{ icon('dumbbell') }} Fitness Level</label>
+          <select id="fitness_level" name="fitness_level">
+          <option value="">Choose an option (optional)</option>
+          <option value="sedentary" {% if lifestyle.fitness_level == 'sedentary' %}selected{% endif %}>Not active</option>
+          <option value="light" {% if lifestyle.fitness_level == 'light' %}selected{% endif %}>Somewhat active</option>
+          <option value="moderate" {% if lifestyle.fitness_level == 'moderate' %}selected{% endif %}>Moderately active</option>
+          <option value="active" {% if lifestyle.fitness_level == 'active' %}selected{% endif %}>Active</option>
+          <option value="very_active" {% if lifestyle.fitness_level == 'very_active' %}selected{% endif %}>Very active</option>
+        </select>
+        </div>
+        <div class="form-group">
+          <label for="diet">{{ icon('leaf') }} Diet</label>
+          <select id="diet" name="diet">
+          <option value="">Choose an option (optional)</option>
+          <option value="no_restrictions" {% if lifestyle.diet == 'no_restrictions' %}selected{% endif %}>No restrictions</option>
+          <option value="vegetarian" {% if lifestyle.diet == 'vegetarian' %}selected{% endif %}>Vegetarian</option>
+          <option value="vegan" {% if lifestyle.diet == 'vegan' %}selected{% endif %}>Vegan</option>
+          <option value="pescatarian" {% if lifestyle.diet == 'pescatarian' %}selected{% endif %}>Pescatarian</option>
+          <option value="keto" {% if lifestyle.diet == 'keto' %}selected{% endif %}>Keto</option>
+          <option value="paleo" {% if lifestyle.diet == 'paleo' %}selected{% endif %}>Paleo</option>
+          <option value="halal" {% if lifestyle.diet == 'halal' %}selected{% endif %}>Halal</option>
+          <option value="kosher" {% if lifestyle.diet == 'kosher' %}selected{% endif %}>Kosher</option>
+          <option value="gluten_free" {% if lifestyle.diet == 'gluten_free' %}selected{% endif %}>Gluten free</option>
+          <option value="dairy_free" {% if lifestyle.diet == 'dairy_free' %}selected{% endif %}>Dairy free</option>
+          <option value="other" {% if lifestyle.diet == 'other' %}selected{% endif %}>Other</option>
+          <option value="prefer_not" {% if lifestyle.diet == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="pets">Pets</label>
+          <select id="pets" name="pets">
+          <option value="">Choose an option (optional)</option>
+          <option value="none" {% if lifestyle.pets == 'none' %}selected{% endif %}>None</option>
+          <option value="cat" {% if lifestyle.pets == 'cat' %}selected{% endif %}>Cat</option>
+          <option value="dog" {% if lifestyle.pets == 'dog' %}selected{% endif %}>Dog</option>
+          <option value="bird" {% if lifestyle.pets == 'bird' %}selected{% endif %}>Bird</option>
+          <option value="fish" {% if lifestyle.pets == 'fish' %}selected{% endif %}>Fish</option>
+          <option value="reptile" {% if lifestyle.pets == 'reptile' %}selected{% endif %}>Reptile</option>
+          <option value="rabbit" {% if lifestyle.pets == 'rabbit' %}selected{% endif %}>Rabbit</option>
+          <option value="hamster" {% if lifestyle.pets == 'hamster' %}selected{% endif %}>Hamster</option>
+          <option value="multiple" {% if lifestyle.pets == 'multiple' %}selected{% endif %}>Multiple</option>
+          <option value="other" {% if lifestyle.pets == 'other' %}selected{% endif %}>Other</option>
+        </select>
+        </div>
+        <div class="form-group">
+          <label for="has_children">Has Children</label>
+          <select id="has_children" name="has_children">
+            <option value="">Choose an option (optional)</option>
+            <option value="no" {% if lifestyle.has_children is sameas false %}selected{% endif %}>No</option>
+            <option value="yes" {% if lifestyle.has_children is sameas true %}selected{% endif %}>Yes</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="wants_children">Wants Children</label>
+        <select id="wants_children" name="wants_children">
+          <option value="">Choose an option (optional)</option>
+          <option value="no" {% if lifestyle.wants_children == 'no' %}selected{% endif %}>No</option>
+          <option value="open" {% if lifestyle.wants_children == 'open' %}selected{% endif %}>Open to children</option>
+          <option value="yes" {% if lifestyle.wants_children == 'yes' %}selected{% endif %}>Yes</option>
+          <option value="have_already" {% if lifestyle.wants_children == 'have_already' %}selected{% endif %}>Already have children</option>
+          <option value="prefer_not" {% if lifestyle.wants_children == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="political_views">Political Views</label>
+        <select id="political_views" name="political_views">
+          <option value="">Choose an option (optional)</option>
+          <option value="very_liberal" {% if lifestyle.political_views == 'very_liberal' %}selected{% endif %}>Very liberal</option>
+          <option value="liberal" {% if lifestyle.political_views == 'liberal' %}selected{% endif %}>Liberal</option>
+          <option value="moderate" {% if lifestyle.political_views == 'moderate' %}selected{% endif %}>Moderate</option>
+          <option value="conservative" {% if lifestyle.political_views == 'conservative' %}selected{% endif %}>Conservative</option>
+          <option value="very_conservative" {% if lifestyle.political_views == 'very_conservative' %}selected{% endif %}>Very conservative</option>
+          <option value="libertarian" {% if lifestyle.political_views == 'libertarian' %}selected{% endif %}>Libertarian</option>
+          <option value="other" {% if lifestyle.political_views == 'other' %}selected{% endif %}>Other</option>
+          <option value="prefer_not" {% if lifestyle.political_views == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="weekend_activities">Weekend Activities</label>
+        <input type="text" id="weekend_activities" name="weekend_activities" value="{{ lifestyle.weekend_activities or '' }}" placeholder="What do you do on weekends?" maxlength="200">
+      </div>
+
+    </div></details>
+    <details class="editor-panel"><summary>{{ icon('link',18) }}<span>Social links</span></summary><div class="editor-fields">
+
+
+      {% set platforms = ['Instagram', 'Twitter', 'TikTok', 'LinkedIn', 'YouTube', 'Spotify', 'Snapchat', 'Facebook'] %}
+      {% set sl_map = {} %}
+      {% for sl in social_links %}
+        {% if sl_map.update({sl.platform|lower: sl.url}) %}{% endif %}
+      {% endfor %}
+
+      {% for platform in platforms %}
+      <div class="form-group">
+        <label for="social_{{ platform | lower }}">{{ platform }}</label>
+        <input type="url" id="social_{{ platform | lower }}" name="social_{{ platform | lower }}" value="{{ sl_map.get(platform|lower, '') }}" maxlength="2048" placeholder="https://{{ platform | lower }}.com/username">
+      </div>
+      {% endfor %}
+
+    </div></details>
+    {# ── Save ─────────────────────────────────────── #}
+    <div class="form-actions">
+      <a href="/profile" class="btn btn-ghost">Cancel</a>
+      <button type="submit" class="btn btn-primary">Save Changes</button>
     </div>
-</section>
+  </form>
+
+  {# ── 13. Icebreaker Prompts (managed via API, outside main form) ── #}
+  <details class="editor-panel editor-prompts">
+    <summary>{{ icon('message-circle',18) }}<span>Icebreaker prompts</span></summary><div class="editor-fields">
+    <span class="form-hint">Answer prompts to give people an easy way to start a conversation.</span>
+    <div id="promptsList" class="prompts-list">
+      {% for p in prompts %}
+      <div class="prompt-edit-card" data-prompt-id="{{ p.id }}">
+        <div class="form-group">
+          <label for="prompt_text_{{ p.id }}">Prompt question</label>
+          <input type="text" id="prompt_text_{{ p.id }}" class="form-input" data-field="prompt_text" value="{{ p.prompt_text }}" maxlength="200">
+        </div>
+        <div class="form-group">
+          <label for="prompt_answer_{{ p.id }}">Your answer</label>
+          <textarea id="prompt_answer_{{ p.id }}" class="form-textarea" data-field="answer" rows="2" maxlength="500">{{ p.answer }}</textarea>
+        </div>
+        <div class="prompt-edit-card__actions">
+          <button type="button" class="btn btn-ghost btn-sm prompt-save-btn" data-prompt-id="{{ p.id }}">Save</button>
+          <button type="button" class="btn btn-ghost btn-sm prompt-delete-btn" data-prompt-id="{{ p.id }}">Remove</button>
+          <span class="prompt-status" aria-live="polite"></span>
+        </div>
+      </div>
+      {% else %}
+      <p class="prompt-empty">No prompts yet. Add one to help people start a conversation.</p>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn btn-outline btn-sm" id="addPromptBtn">+ Add prompt</button>
+  </div></details>
+
+</div>
 {% endblock %}
 
-{% block extra_js %}
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    function setupPreview(inputId, previewId) {
-        const input = document.getElementById(inputId);
-        const preview = document.getElementById(previewId);
-        if (!input || !preview) return;
-
-        input.addEventListener('change', function() {
-            const file = this.files[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    preview.innerHTML = `<img src="${e.target.result}" style="width:100%; height:100%; object-fit:cover;">`;
-                }
-                reader.readAsDataURL(file);
-            }
-        });
-    }
-
-    setupPreview('avatar_input', 'avatar_preview');
-    setupPreview('cover_input', 'cover_preview');
-});
-</script>
+{% block scripts %}
+<script src="/static/js/profile-edit.js?v=forms-audit-20261207"></script>
 {% endblock %}

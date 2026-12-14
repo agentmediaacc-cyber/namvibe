@@ -1,0 +1,51 @@
+{% from 'profile/partials/_icons.html' import icon %}
+<div class="reel-card" data-testid="reel-card">
+  {% for m in reel.media %}
+    {% if m.media_type == 'video' %}
+      <video class="reel-card__video" src="{{ m.media_url or m.storage_path }}" poster="{{ m.thumbnail_path or '' }}"
+             muted loop playsinline preload="metadata" data-reel-media-id="{{ m.id }}"></video>
+    {% elif m.media_type == 'image' or m.media_type == 'gif' %}
+      <img class="reel-card__video" src="{{ m.media_url or m.storage_path }}" alt="">
+    {% endif %}
+  {% endfor %}
+
+  <div class="reel-card__overlay">
+    <div class="reel-card__info">
+      <a href="/profile/@{{ reel.username }}" class="reel-card__user">
+        {% if reel.avatar %}
+          <img src="{{ reel.avatar }}" alt="" class="reel-card__avatar">
+        {% else %}
+          <div class="reel-card__avatar-placeholder">{{ reel.first_name[0] if reel.first_name else '?' }}</div>
+        {% endif %}
+        <span class="reel-card__username">@{{ reel.username }}</span>
+      </a>
+      {% if reel.caption_html %}
+        <div class="reel-card__caption">{{ reel.caption_html | safe }}</div>
+      {% elif reel.caption %}
+        <div class="reel-card__caption">{{ reel.caption }}</div>
+      {% endif %}
+      {% if reel.music %}
+        <div class="reel-card__music">🎵 {{ reel.music.title }}</div>
+      {% endif %}
+    </div>
+
+    <div class="reel-card__actions">
+      <button class="reel-action {% if reel.viewer_liked %}reel-action--active{% endif %}"
+              onclick="window.likeReel({{ reel.id }})" data-testid="reel-like">
+        {{ icon('heart',22) }}<span>{{ reel.like_count }}</span>
+      </button>
+      <button class="reel-action" onclick="window.showComments({{ reel.id }})" data-testid="reel-comment">
+        {{ icon('message-circle',22) }}<span>{{ reel.comment_count }}</span>
+      </button>
+      <button class="reel-action {% if reel.viewer_saved %}reel-action--active{% endif %}"
+              onclick="window.saveReel({{ reel.id }})" data-testid="reel-save">
+        🔖<span>{{ reel.save_count }}</span>
+      </button>
+      <button class="reel-action" onclick="window.shareReel({{ reel.id }})" data-testid="reel-share">
+        ↗<span>{{ reel.share_count }}</span>
+      </button>
+    </div>
+  </div>
+
+  <button class="reel-card__mute" onclick="window.toggleMute(this)" data-testid="reel-mute">🔇</button>
+</div>

@@ -1,0 +1,524 @@
+{% set media_return_to = '/profile/onboarding' if request.args.get('next') == '/profile/onboarding' else '/profile' %}
+{% set audience_labels = {'public':'Everyone', 'members':'NamVibe members', 'friends':'Friends', 'matches':'Matches', 'nobody':'Only me'} %}
+{% macro audience_options(current='public') -%}
+{% for value, label in audience_labels.items() %}<option value="{{ value }}"{% if value == (current or 'public') %} selected{% endif %}>{{ label }}</option>{% endfor %}
+{%- endmacro %}
+{% macro audience_control(item) -%}
+<div class="media-card-audience"><label for="audience-{{ item.id }}">Who can see this?</label><select id="audience-{{ item.id }}" data-action="set-audience" data-media-id="{{ item.id }}">{{ audience_options(item.visibility_level) }}</select></div>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your media | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/profile-new.css?v=colour20261208b">
+  <style>
+    .mm-header{display:flex;align-items:center;justify-content:space-between;padding:1.5rem 0;border-bottom:1px solid var(--border,#e5e7eb)}
+    .mm-stats{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+    .mm-stat{background:var(--surface,#f9fafb);border-radius:12px;padding:.75rem 1rem;flex:1;min-width:120px;text-align:center}
+    .mm-stat-value{font-size:1.5rem;font-weight:700;color:var(--primary,#ec4899)}
+    .mm-stat-label{font-size:.75rem;color:var(--text-secondary,#6b7280);margin-top:.25rem}
+    .mm-tabs{display:flex;gap:.5rem;margin:1.5rem 0;overflow-x:auto;padding-bottom:.5rem}
+    .mm-tab{padding:.5rem 1rem;border-radius:8px;border:1px solid var(--border,#e5e7eb);background:var(--surface,#f9fafb);cursor:pointer;font-size:.85rem;font-weight:500;white-space:nowrap;transition:all .2s}
+    .mm-tab.active{background:var(--primary,#ec4899);color:#fff;border-color:var(--primary,#ec4899)}
+    .mm-tab:hover:not(.active){background:var(--border,#e5e7eb)}
+    .upload-zone{border:2px dashed var(--border,#d1d5db);border-radius:16px;padding:2.5rem 1.5rem;text-align:center;cursor:pointer;transition:all .3s;position:relative}
+    .upload-zone.dragover{border-color:var(--primary,#ec4899);background:rgba(236,72,153,.05)}
+    .upload-zone-icon{font-size:2.5rem;margin-bottom:.75rem;color:var(--text-secondary,#6b7280)}
+    .upload-zone-text{font-size:.95rem;color:var(--text-secondary,#6b7280)}
+    .upload-zone-text strong{color:var(--primary,#ec4899)}
+    .upload-zone input[type=file]{display:none}
+    .upload-progress{margin-top:1rem;display:none}
+    .upload-progress.active{display:block}
+    .progress-bar{height:6px;background:var(--border,#e5e7eb);border-radius:3px;overflow:hidden}
+    .progress-fill{height:100%;background:var(--primary,#ec4899);transition:width .3s;width:0}
+    .progress-text{font-size:.8rem;color:var(--text-secondary,#6b7280);margin-top:.5rem}
+    .media-upload-form{margin-bottom:1rem}
+    .media-upload-options{display:flex;gap:.75rem;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:.75rem}
+    .media-upload-options label{font-size:.8rem;color:var(--text-secondary,#6b7280)}
+    .media-upload-options select{padding:.45rem .6rem;border:1px solid var(--border,#d1d5db);border-radius:8px;background:#fff}
+    .media-status-pending{background:#f59e0b;color:#fff}
+    .media-status-approved{background:#16a34a;color:#fff}
+    .media-status-rejected{background:#dc2626;color:#fff}
+    .media-status-private{background:#4f46e5;color:#fff}
+    .media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:1rem;margin:1rem 0}
+    .media-card{position:relative;border-radius:12px;overflow:hidden;background:var(--surface,#f9fafb);aspect-ratio:1;cursor:pointer;border:2px solid transparent;transition:all .2s}
+    .media-card:hover{border-color:var(--primary,#ec4899);transform:scale(1.02)}
+    .media-card.is-primary{border-color:var(--primary,#ec4899)}
+    .media-card.is-hidden{opacity:.5}
+    .media-card img,.media-card video,.media-card audio{width:100%;height:100%;object-fit:cover}
+    .media-card-overlay{position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.7));display:flex;flex-direction:column;justify-content:flex-end;padding:.75rem}
+    .media-card-badges{display:flex;gap:.25rem;flex-wrap:wrap;margin-bottom:.25rem}
+    .media-badge{font-size:.65rem;padding:.15rem .5rem;border-radius:4px;font-weight:600}
+    .media-badge-primary{background:var(--primary,#ec4899);color:#fff}
+    .media-badge-hidden{background:var(--bg-dark,#374151);color:#fff}
+    .media-badge-type{background:rgba(0,0,0,.5);color:#fff}
+    .media-card-actions{position:absolute;top:.5rem;right:.5rem;display:flex;gap:.25rem;opacity:0;transition:opacity .2s}
+    .media-card:hover .media-card-actions{opacity:1}
+    .media-action-btn{width:32px;height:32px;border-radius:50%;border:none;background:rgba(255,255,255,.9);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.85rem;transition:all .15s;color:#374151}
+    .media-action-btn:hover{background:#fff;transform:scale(1.1)}
+    .media-action-btn.danger{color:#ef4444}
+    .media-action-btn.star{color:#f59e0b}
+    .media-action-btn.eye{color:#6366f1}
+    .album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1rem;margin:1rem 0}
+    .album-card{border-radius:12px;border:1px solid var(--border,#e5e7eb);padding:1rem;cursor:pointer;transition:all .2s}
+    .album-card:hover{border-color:var(--primary,#ec4899);box-shadow:0 4px 12px rgba(0,0,0,.08)}
+    .album-card-header{display:flex;justify-content:space-between;align-items:start}
+    .album-card-name{font-weight:600;font-size:.95rem}
+    .album-card-count{font-size:.75rem;color:var(--text-secondary,#6b7280);margin-top:.25rem}
+    .album-card-actions{display:flex;gap:.25rem}
+    .empty-state{text-align:center;padding:3rem 1rem;color:var(--text-secondary,#6b7280)}
+    .empty-state-icon{margin-bottom:1rem;display:flex;justify-content:center}
+    .empty-state h3{font-size:1.1rem;color:var(--text-primary,#111827);margin-bottom:.5rem}
+    .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:1000}
+    .modal-overlay.active{display:flex}
+    .modal{background:#fff;border-radius:16px;padding:1.5rem;max-width:480px;width:90%;max-height:80vh;overflow-y:auto}
+    .modal h2{font-size:1.1rem;margin-bottom:1rem}
+    .form-group{margin-bottom:1rem}
+    .form-group label{display:block;font-size:.85rem;font-weight:500;margin-bottom:.35rem}
+    .form-input{width:100%;padding:.6rem .75rem;border:1px solid var(--border,#d1d5db);border-radius:8px;font-size:.9rem}
+    .form-input:focus{outline:none;border-color:var(--primary,#ec4899);box-shadow:0 0 0 3px rgba(236,72,153,.1)}
+    .form-actions{display:flex;gap:.75rem;margin-top:1.5rem}
+    .btn{padding:.6rem 1.25rem;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;border:none;transition:all .15s}
+    .btn-primary{background:var(--primary,#ec4899);color:#fff}
+    .btn-primary:hover{background:#db2777}
+    .btn-secondary{background:var(--border,#e5e7eb);color:var(--text-primary,#111827)}
+    .btn-secondary:hover{background:#d1d5db}
+    .btn-danger{background:#ef4444;color:#fff}
+    .btn-danger:hover{background:#dc2626}
+    .select-input{width:100%;padding:.6rem .75rem;border:1px solid var(--border,#d1d5db);border-radius:8px;font-size:.9rem;background:#fff}
+    .media-preview-modal{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:1100}
+    .media-preview-modal.active{display:flex}
+    .media-preview-modal img,.media-preview-modal video{max-width:90vw;max-height:85vh;object-fit:contain}
+    .media-preview-close{position:absolute;top:1rem;right:1rem;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2);border:none;color:#fff;font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .media-preview-info{position:absolute;bottom:1rem;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:.5rem 1rem;border-radius:8px;color:#fff;font-size:.85rem;text-align:center;max-width:80vw}
+    @media(max-width:640px){
+      .media-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.5rem}
+      .album-grid{grid-template-columns:1fr}
+      .mm-stats{gap:.5rem}
+      .mm-stat{min-width:80px;padding:.5rem}
+    }
+    .media-editor-modal{position:fixed;inset:0;z-index:1300;background:rgba(15,23,42,.76);display:flex;align-items:center;justify-content:center;padding:1rem}
+    .media-editor{width:min(560px,100%);max-height:calc(100dvh - 2rem);overflow:auto;background:#fff;border-radius:16px;padding:1rem 1.25rem;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+    .media-editor h2{margin:0 0 .75rem;font-size:1.1rem}.media-editor__canvas{display:block;width:100%;max-height:52vh;object-fit:contain;background:#111;touch-action:none;border-radius:10px}.media-editor__hint{font-size:.8rem;color:#6b7280;margin:.65rem 0}.media-editor__zoom{width:100%}.media-editor__actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem}.media-editor__actions .btn:last-child{margin-left:auto}.media-status-note{margin:.6rem 0 0;color:var(--text-secondary,#6b7280);font-size:.8rem;line-height:1.45}
+  .media-capture-row{display:flex;gap:8px;justify-content:center;margin:10px 0}.media-capture-row button{font:inherit;font-size:.85rem;border:1px solid #ccc;border-radius:10px;padding:9px 12px;background:transparent;color:inherit}.media-file-selection{text-align:center;font-size:.85rem;overflow-wrap:anywhere}.upload-zone{padding:1.2rem .8rem}.upload-zone-icon svg{width:26px;height:26px}</style>
+<link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">
+<link rel="stylesheet" href="/static/css/photo-editor.css?v=studio20261208r4">
+<script defer src="/static/js/member-media-controls.js"></script></head>
+<body class="profile-page member-media">
+  <header class="site-header" id="siteHeader" role="banner">
+    <nav class="nav-bar" id="navBar" role="navigation" aria-label="Main navigation">
+      <div class="nav-inner">
+        <a href="{{ media_return_to }}" class="back-link" aria-label="{% if media_return_to == '/profile/onboarding' %}Back to setup{% else %}Back to profile{% endif %}">&#8592; {% if media_return_to == '/profile/onboarding' %}Setup{% else %}Back{% endif %}</a>
+        <span class="nav-title">Your media</span>
+        <div class="nav-right">
+          <button type="button" class="btn btn-primary" id="openUploadBtn" style="font-size:.8rem;padding:.4rem .75rem">+ Upload</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main class="profile-main">
+    <div class="container container-narrow">
+
+      <div class="mm-header">
+        <div>
+          <h1 style="font-size:1.4rem;font-weight:800">Your media</h1>
+          <p style="font-size:.85rem;color:var(--text-secondary,#6b7280)">Manage photos, videos, and audio</p>
+        </div>
+      </div>
+
+      <div class="mm-stats">
+        <div class="mm-stat">
+          <div class="mm-stat-value">{{ stats.total_count or 0 }}</div>
+          <div class="mm-stat-label">Total Items</div>
+        </div>
+        <div class="mm-stat">
+          <div class="mm-stat-value">{{ (stats.total_size // 1048576) if stats.total_size else 0 }}MB</div>
+          <div class="mm-stat-label">Storage Used</div>
+        </div>
+        <div class="mm-stat">
+          <div class="mm-stat-value">{{ photos|length if photos else 0 }}</div>
+          <div class="mm-stat-label">Profile Photos</div>
+        </div>
+        <div class="mm-stat">
+          <div class="mm-stat-value">{{ albums|length if albums else 0 }}</div>
+          <div class="mm-stat-label">Albums</div>
+        </div>
+      </div>
+      {% with flashes = get_flashed_messages(with_categories=true) %}
+        {% if flashes %}<div class="media-flashes" role="status">{% for category, message in flashes %}<p class="media-flash media-flash--{{ category|e }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+      {% endwith %}
+
+      <div class="mm-tabs" role="tablist">
+        <button class="mm-tab active" data-tab="profile" role="tab">Profile Photos</button>
+        <button class="mm-tab" data-tab="cover" role="tab">Cover</button>
+        <button class="mm-tab" data-tab="intro" role="tab">Intros</button>
+        <button class="mm-tab" data-tab="gallery" role="tab">Gallery</button>
+        <button class="mm-tab" data-tab="albums" role="tab">Albums</button>
+      </div>
+
+      <!-- Profile Photos Tab -->
+      <div class="tab-panel active" data-panel="profile">
+        <form class="media-upload-form" method="post" action="{{ url_for('media_bp.upload_media_multipart') }}" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          {% if media_return_to == '/profile/onboarding' %}<input type="hidden" name="next" value="/profile/onboarding">{% endif %}
+          <input type="hidden" name="media_type" value="profile_photo">
+        <div class="upload-zone" id="dropZoneProfile" data-media-type="profile_photo">
+          <div class="upload-zone-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></div>
+          <div class="upload-zone-text">
+            <strong>Click to upload</strong> or drag and drop<br>
+            <small>JPG, PNG, WebP &middot; Max 10MB</small>
+          </div>
+          <input type="file" name="media_file" accept="image/jpeg,image/png,image/webp" id="fileInputProfile" data-media-type="profile_photo">
+        </div>
+<div class="media-capture-row"><button type="button" id="cameraBtnProfile" class="mm-camera-btn">Take photo</button></div><p class="media-file-selection" aria-live="polite"></p>
+        <div class="media-upload-options"><label for="visibilityProfile">Who can see this?</label><select id="visibilityProfile" name="visibility">{{ audience_options() }}</select><button type="submit" class="btn btn-primary">Upload profile photo</button></div>
+        <p class="media-status-note">Only you can see new uploads while they are reviewed. After approval, your chosen audience can see them. Use an approved photo shared with everyone as your profile photo.</p>
+        <div class="upload-progress" id="progressProfile">
+          <div class="progress-bar"><div class="progress-fill" id="progressFillProfile"></div></div>
+          <div class="progress-text" id="progressTextProfile">Uploading...</div>
+        </div>
+        </form>
+        {% if photos %}
+        <div class="media-grid" id="gridProfile">
+          {% for photo in photos %}
+          <div class="media-card {% if photo.is_primary %}is-primary{% endif %} {% if not photo.is_visible %}is-hidden{% endif %}"
+               data-id="{{ photo.id }}" data-url="{{ photo.file_url }}" data-type="{{ photo.media_type }}">
+            {{ audience_control(photo) }}
+            {% if 'video' in (photo.mime_type or '') %}
+            <video src="{{ photo.file_url }}" preload="metadata" muted playsinline></video>
+            {% elif 'audio' in (photo.mime_type or '') %}
+            <div style="display:flex;align-items:center;justify-content:center;height:100%;background:#1a1a2e;color:#fff;font-size:2rem"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+            {% else %}
+            <img src="{{ photo.file_url }}" alt="{{ photo.caption or 'Photo' }}" loading="lazy">
+            {% endif %}
+            <div class="media-card-overlay">
+              <div class="media-card-badges">
+                {% if photo.is_primary %}<span class="media-badge media-badge-primary">Current profile photo</span>{% if photo.moderation_status == 'pending' %}<span class="media-status-note">Profile photo · Pending review · Only you can see this until approved</span>{% endif %}{% endif %}
+                {% if not photo.is_visible %}<span class="media-badge media-badge-hidden">Hidden</span>{% endif %}
+                {% if photo.moderation_status %}<span class="media-badge media-status-{{ photo.moderation_status|e }}">{{ photo.moderation_status|replace('_', ' ')|title }}</span>{% endif %}
+                {% if photo.visibility_level != 'public' %}<span class="media-badge media-status-private">{{ audience_labels.get(photo.visibility_level, 'Only me') }}</span>{% endif %}
+                <span class="media-badge media-badge-type">{{ photo.media_type }}</span>
+              </div>
+            </div>
+            <div class="media-card-actions">
+              {% if photo.is_primary %}<span class="media-role-state">Profile photo</span>{% elif photo.moderation_status == 'approved' and photo.is_visible and photo.visibility_level == 'public' and photo.mime_type and photo.mime_type.startswith('image/') %}<button type="button" class="media-action-btn media-role-action" data-action="set-primary" title="Use as profile photo" aria-label="Use as profile photo">Use as profile photo</button>{% endif %}
+              <button type="button" class="media-action-btn eye" data-action="toggle-vis" title="Toggle visibility"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+              <button type="button" class="media-action-btn danger" data-action="delete" title="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <div class="empty-state-icon"><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></div>
+          <h3>No profile photos yet</h3>
+          <p>Upload photos to make your profile stand out.</p>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Cover Tab -->
+      <div class="tab-panel" data-panel="cover" style="display:none">
+        <form class="media-upload-form" method="post" action="{{ url_for('media_bp.upload_media_multipart') }}" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          {% if media_return_to == '/profile/onboarding' %}<input type="hidden" name="next" value="/profile/onboarding">{% endif %}
+          <input type="hidden" name="media_type" value="cover">
+        <div class="upload-zone" id="dropZoneCover" data-media-type="cover_photo">
+          <div class="upload-zone-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
+          <div class="upload-zone-text">
+            <strong>Upload cover photo or video</strong><br>
+            <small>JPG, PNG, WebP, MP4, WebM &middot; Max 50MB</small>
+          </div>
+          <input type="file" name="media_file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" id="fileInputCover" data-media-type="cover">
+        </div>
+<div class="media-capture-row"><button type="button" data-native-capture="fileInputCover" data-capture-type="image/*">Take photo</button><button type="button" data-native-capture="fileInputCover" data-capture-type="video/*">Record video</button></div><p class="media-file-selection" aria-live="polite"></p>
+        <div class="media-upload-options"><label for="visibilityCover">Who can see this?</label><select id="visibilityCover" name="visibility">{{ audience_options() }}</select><button type="submit" class="btn btn-primary">Upload cover</button></div>
+        <p class="media-status-note">Choose “Use as cover” on an approved item shared with everyone to show it at the top of your profile. Other uploads follow the audience you choose after approval.</p>
+        <div class="upload-progress" id="progressCover">
+          <div class="progress-bar"><div class="progress-fill" id="progressFillCover"></div></div>
+          <div class="progress-text" id="progressTextCover">Uploading...</div>
+        </div>
+        </form>
+        {% if cover_photos or cover_videos %}
+        <div class="media-grid">
+          {% for item in cover_photos + cover_videos %}
+          <div class="media-card {% if item.is_primary %}is-primary{% endif %} {% if not item.is_visible %}is-hidden{% endif %}"
+               data-id="{{ item.id }}" data-url="{{ item.file_url }}" data-type="{{ item.media_type }}">
+            {{ audience_control(item) }}
+            {% if 'video' in (item.mime_type or '') %}
+            <video src="{{ item.file_url }}" preload="metadata" muted playsinline></video>
+            {% else %}
+            <img src="{{ item.file_url }}" alt="{{ item.caption or 'Cover' }}" loading="lazy">
+            {% endif %}
+            <div class="media-card-overlay">
+              <div class="media-card-badges">
+                {% if item.is_primary %}<span class="media-badge media-badge-primary">Current cover</span>{% if item.moderation_status == 'pending' %}<span class="media-status-note">Cover photo · Pending review · Only you can see this until approved</span>{% endif %}{% endif %}
+                {% if not item.is_visible %}<span class="media-badge media-badge-hidden">Hidden</span>{% endif %}
+                {% if item.moderation_status %}<span class="media-badge media-status-{{ item.moderation_status|e }}">{{ item.moderation_status|replace('_', ' ')|title }}</span>{% endif %}
+                {% if item.visibility_level != 'public' %}<span class="media-badge media-status-private">{{ audience_labels.get(item.visibility_level, 'Only me') }}</span>{% endif %}
+                <span class="media-badge media-badge-type">{{ item.media_type }}</span>
+              </div>
+            </div>
+            <div class="media-card-actions">
+              {% if item.is_primary %}<span class="media-role-state">Cover photo</span>{% elif item.moderation_status == 'approved' and item.is_visible and item.visibility_level == 'public' and item.mime_type and (item.mime_type.startswith('image/') or item.mime_type.startswith('video/')) %}<button type="button" class="media-action-btn media-role-action" data-action="set-primary" title="Use as cover" aria-label="Use as cover">Use as cover</button>{% endif %}
+              <button type="button" class="media-action-btn danger" data-action="delete" title="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <div class="empty-state-icon"><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
+          <h3>No cover set</h3>
+          <p>Add a cover photo or video to your profile.</p>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Intros Tab -->
+      <div class="tab-panel" data-panel="intro" style="display:none">
+        <h3 style="margin:1rem 0 .5rem">Voice Introduction</h3>
+        <form class="media-upload-form" method="post" action="{{ url_for('media_bp.upload_media_multipart') }}" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          {% if media_return_to == '/profile/onboarding' %}<input type="hidden" name="next" value="/profile/onboarding">{% endif %}
+          <input type="hidden" name="media_type" value="voice_intro">
+        <div class="upload-zone" id="dropZoneVoice" data-media-type="voice_intro">
+          <div class="upload-zone-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></div>
+          <div class="upload-zone-text">
+            <strong>Upload voice intro</strong><br>
+            <small>MP3, M4A, WAV, OGG &middot; Max 15MB</small>
+          </div>
+          <input type="file" name="media_file" accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg" id="fileInputVoice" data-media-type="voice_intro">
+        </div>
+        <div class="media-upload-options"><label for="visibilityVoice">Who can see this?</label><select id="visibilityVoice" name="visibility">{{ audience_options() }}</select><button type="submit" class="btn btn-primary">Upload voice</button></div>
+        <div class="upload-progress" id="progressVoice">
+          <div class="progress-bar"><div class="progress-fill" id="progressFillVoice"></div></div>
+          <div class="progress-text" id="progressTextVoice">Uploading...</div>
+        </div>
+        </form>
+        {% if voice_intros %}
+        <div class="media-grid">
+          {% for item in voice_intros %}
+          <div class="media-card" data-id="{{ item.id }}" data-url="{{ item.file_url }}" data-type="voice_intro">
+            {{ audience_control(item) }}
+            <div style="display:flex;align-items:center;justify-content:center;height:100%;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font-size:2.5rem"><audio src="{{ item.file_url }}" controls preload="metadata" aria-label="Voice introduction" style="max-width:90%;height:42px"></audio></div>
+            <div class="media-card-overlay">
+              <div class="media-card-badges">
+                {% if not item.is_visible %}<span class="media-badge media-badge-hidden">Hidden</span>{% endif %}
+                {% if item.moderation_status %}<span class="media-badge media-status-{{ item.moderation_status|e }}">{{ item.moderation_status|replace('_', ' ')|title }}</span>{% endif %}
+                {% if item.visibility_level != 'public' %}<span class="media-badge media-status-private">{{ audience_labels.get(item.visibility_level, 'Only me') }}</span>{% endif %}
+                <span class="media-badge media-badge-type">Voice</span>
+              </div>
+            </div>
+            <div class="media-card-actions">
+              <button type="button" class="media-action-btn danger" data-action="delete" title="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <h3 style="margin:2rem 0 .5rem">Video Introduction</h3>
+        <form class="media-upload-form" method="post" action="{{ url_for('media_bp.upload_media_multipart') }}" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          {% if media_return_to == '/profile/onboarding' %}<input type="hidden" name="next" value="/profile/onboarding">{% endif %}
+          <input type="hidden" name="media_type" value="video_intro">
+        <div class="upload-zone" id="dropZoneVideoIntro" data-media-type="video_intro">
+          <div class="upload-zone-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></div>
+          <div class="upload-zone-text">
+            <strong>Upload video intro</strong><br>
+            <small>MP4, WebM, MOV &middot; Max 50MB</small>
+          </div>
+          <input type="file" name="media_file" accept="video/mp4,video/webm,video/quicktime" id="fileInputVideoIntro" data-media-type="video_intro">
+        </div>
+<div class="media-capture-row"><button type="button" data-native-capture="fileInputVideoIntro" data-capture-type="video/*">Record video</button></div><p class="media-file-selection" aria-live="polite"></p>
+        <div class="media-upload-options"><label for="visibilityVideoIntro">Who can see this?</label><select id="visibilityVideoIntro" name="visibility">{{ audience_options() }}</select><button type="submit" class="btn btn-primary">Upload video</button></div>
+        <div class="upload-progress" id="progressVideoIntro">
+          <div class="progress-bar"><div class="progress-fill" id="progressFillVideoIntro"></div></div>
+          <div class="progress-text" id="progressTextVideoIntro">Uploading...</div>
+        </div>
+        </form>
+        {% if video_intros %}
+        <div class="media-grid">
+          {% for item in video_intros %}
+          <div class="media-card" data-id="{{ item.id }}" data-url="{{ item.file_url }}" data-type="video_intro">
+            {{ audience_control(item) }}
+            <video src="{{ item.file_url }}" preload="metadata" muted playsinline></video>
+            <div class="media-card-overlay">
+              <div class="media-card-badges">
+                {% if not item.is_visible %}<span class="media-badge media-badge-hidden">Hidden</span>{% endif %}
+                {% if item.moderation_status %}<span class="media-badge media-status-{{ item.moderation_status|e }}">{{ item.moderation_status|replace('_', ' ')|title }}</span>{% endif %}
+                {% if item.visibility_level != 'public' %}<span class="media-badge media-status-private">{{ audience_labels.get(item.visibility_level, 'Only me') }}</span>{% endif %}
+                <span class="media-badge media-badge-type">Video</span>
+              </div>
+            </div>
+            <div class="media-card-actions">
+              <button type="button" class="media-action-btn danger" data-action="delete" title="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Gallery Tab -->
+      <div class="tab-panel" data-panel="gallery" style="display:none">
+        <form class="media-upload-form" method="post" action="{{ url_for('media_bp.upload_media_multipart') }}" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          {% if media_return_to == '/profile/onboarding' %}<input type="hidden" name="next" value="/profile/onboarding">{% endif %}
+          <input type="hidden" name="media_type" value="photo">
+        <div class="upload-zone" id="dropZoneGallery" data-media-type="photo">
+          <div class="upload-zone-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
+          <div class="upload-zone-text">
+            <strong>Upload to gallery</strong><br>
+            <small>JPG, PNG, WebP, MP4, WebM &middot; Max 50MB</small>
+          </div>
+          <input type="file" name="media_file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" id="fileInputGallery" data-media-type="photo">
+        </div>
+<div class="media-capture-row"><button type="button" data-native-capture="fileInputGallery" data-capture-type="image/*">Take photo</button><button type="button" data-native-capture="fileInputGallery" data-capture-type="video/*">Record video</button></div><p class="media-file-selection" aria-live="polite"></p>
+        <div class="media-upload-options"><label for="visibilityGallery">Who can see this?</label><select id="visibilityGallery" name="visibility">{{ audience_options() }}</select><button type="submit" class="btn btn-primary">Upload to gallery</button></div>
+        <div class="upload-progress" id="progressGallery">
+          <div class="progress-bar"><div class="progress-fill" id="progressFillGallery"></div></div>
+          <div class="progress-text" id="progressTextGallery">Uploading...</div>
+        </div>
+        </form>
+        {% if gallery_photos or gallery_videos or gallery_voice %}
+        <div class="media-grid">
+          {% for item in gallery_photos + gallery_videos + gallery_voice %}
+          <div class="media-card {% if not item.is_visible %}is-hidden{% endif %}"
+               data-id="{{ item.id }}" data-url="{{ item.file_url }}" data-type="{{ item.media_type }}">
+            {{ audience_control(item) }}
+            {% if 'video' in (item.mime_type or '') %}
+            <video src="{{ item.file_url }}" preload="metadata" muted playsinline></video>
+            {% elif 'audio' in (item.mime_type or '') %}
+            <div style="display:flex;align-items:center;justify-content:center;height:100%;background:#1a1a2e;color:#fff;font-size:2rem"><audio src="{{ item.file_url }}" controls preload="metadata" aria-label="Audio media" style="max-width:90%;height:42px"></audio></div>
+            {% else %}
+            <img src="{{ item.file_url }}" alt="{{ item.caption or 'Gallery' }}" loading="lazy">
+            {% endif %}
+            <div class="media-card-overlay">
+              <div class="media-card-badges">
+                {% if not item.is_visible %}<span class="media-badge media-badge-hidden">Hidden</span>{% endif %}
+                {% if item.moderation_status %}<span class="media-badge media-status-{{ item.moderation_status|e }}">{{ item.moderation_status|replace('_', ' ')|title }}</span>{% endif %}
+                {% if item.visibility_level != 'public' %}<span class="media-badge media-status-private">{{ audience_labels.get(item.visibility_level, 'Only me') }}</span>{% endif %}
+                <span class="media-badge media-badge-type">{{ item.media_type }}</span>
+              </div>
+            </div>
+            <div class="media-card-actions">
+              <select class="media-album-select" data-action="move-album" data-media-id="{{ item.id }}" aria-label="Album for media"><option value="">No album</option>{% for album in albums %}<option value="{{ album.id }}" {% if item.album_id|string == album.id|string %}selected{% endif %}>{{ album.name }}</option>{% endfor %}</select>
+              <button type="button" class="media-action-btn eye" data-action="toggle-vis" title="Toggle visibility"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+              <button type="button" class="media-action-btn danger" data-action="delete" title="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <div class="empty-state-icon"><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
+          <h3>Gallery is empty</h3>
+          <p>Add photos and videos to your gallery.</p>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Albums Tab -->
+      <div class="tab-panel" data-panel="albums" style="display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:1rem 0">
+          <h3>Your Albums</h3>
+          <button type="button" class="btn btn-primary" id="createAlbumBtn" style="font-size:.8rem;padding:.4rem .75rem">+ New Album</button>
+        </div>
+        {% if albums %}
+        <div class="album-grid">
+          {% for album in albums %}
+          <div class="album-card" data-album-id="{{ album.id }}">
+            <div class="album-card-header">
+              <div>
+                <div class="album-card-name">{{ album.name }}</div>
+                <div class="album-card-count">{{ album.media_count or 0 }} items &middot; {{ album.visibility_level }}</div>
+              </div>
+              <div class="album-card-actions">
+                <button type="button" class="media-action-btn" data-action="edit-album" data-album-id="{{ album.id }}" data-album-name="{{ album.name|e }}" data-album-description="{{ album.description|e }}" data-album-visibility="{{ album.visibility_level }}" data-album-cover="{{ album.cover_media_id or '' }}" title="Edit album" aria-label="Edit {{ album.name }}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+                <button type="button" class="media-action-btn danger" data-action="delete-album" data-album-id="{{ album.id }}" title="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <div class="empty-state-icon"><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></div>
+          <h3>No albums yet</h3>
+          <p>Create albums to organize your media.</p>
+        </div>
+        {% endif %}
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Create Album Modal -->
+  <div class="modal-overlay" id="albumModal" role="dialog" aria-modal="true" aria-labelledby="albumModalTitle" aria-hidden="true">
+    <div class="modal">
+      <h2 id="albumModalTitle">Create Album</h2>
+      <div class="form-group">
+        <label for="albumName">Album Name</label>
+        <input type="text" id="albumName" class="form-input" placeholder="Album name" maxlength="100">
+      </div>
+      <div class="form-group">
+        <label for="albumDesc">Description (optional)</label>
+        <input type="text" id="albumDesc" class="form-input" placeholder="Album description" maxlength="500">
+      </div>
+      <div class="form-group">
+        <label for="albumVis">Who can see this?</label>
+        <select id="albumVis" class="select-input">{{ audience_options() }}</select>
+      </div>
+      <div class="form-group">
+        <label for="albumCover">Cover media (optional)</label>
+        <select id="albumCover" class="select-input">
+          <option value="">No cover</option>
+          {% for item in gallery_photos + gallery_videos %}{% if item.album_id %}<option value="{{ item.id }}" data-cover-album="{{ item.album_id }}">Media {{ loop.index }}</option>{% endif %}{% endfor %}
+        </select>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" id="cancelAlbumBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="saveAlbumBtn">Create Album</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Media Preview Modal -->
+  <div class="media-preview-modal" id="previewModal" role="dialog" aria-modal="true" aria-label="Media preview" aria-hidden="true">
+    <button type="button" class="media-preview-close" id="closePreview" aria-label="Close media preview">&times;</button>
+    <div id="previewContent"></div>
+    <div class="media-preview-info" id="previewInfo"></div>
+  </div>
+
+  <!-- Camera Capture Modal (feature-detected; only reachable when supported) -->
+  <div class="media-preview-modal mm-camera-modal" id="cameraModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cameraModalTitle">
+    <div class="mm-camera-modal__body">
+      <h3 id="cameraModalTitle">Take a profile photo</h3>
+      <video id="cameraVideo" autoplay playsinline muted></video>
+      <img id="cameraCapturePreview" alt="Captured photo preview" style="display:none">
+      <p id="cameraError" class="mm-camera-error"></p>
+      <div class="mm-camera-actions">
+        <button type="button" class="btn btn-primary" id="cameraCaptureBtn">Capture</button>
+        <button type="button" class="btn btn-secondary" id="cameraCloseBtn" data-camera-close>Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="hidden" id="csrf-token-field" name="_csrf_token" value="{{ csrf_token() }}">
+  <script>
+    window.__CSRF_TOKEN__ = '{{ csrf_token() }}';
+  </script>
+  <script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/photo-editor.js?v=studio20261208r4"></script>
+  <script src="/static/js/profile-media.js?v=studio20261208r4"></script>
+{% include 'profile/partials/member_bottom_nav.html' %}
+</body>
+</html>

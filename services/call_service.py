@@ -1,213 +1,646 @@
-from datetime import datetime, timezone, timedelta
-import uuid
-from services.neon_service import fast_query, write_query
-from services.socketio_service import emit_to_profile
+"""Real audio & video calling service.
 
-def _utcnow_iso():
-    return datetime.now(timezone.utc).isoformat()
+Owns call lifecycle (ringing -> ongoing -> ended / missed / rejected /
+cancelled), member/media state, call history, missed calls, recordings,
+device preferences and LiveKit room cleanup.
+"""
+import logging
+import secrets
+from datetime import datetime, timedelta, timezone
 
-def start_call(conversation_id, caller_profile_id, receiver_profile_id, call_type='video'):
-    call_id = str(uuid.uuid4())
-    room_id = f"call-{uuid.uuid4()}"
-    started_at = _utcnow_iso()
-    
-    sql = """
-        INSERT INTO chain_call_sessions (id, conversation_id, caller_profile_id, receiver_profile_id, call_type, call_status, room_id, started_at)
-        VALUES (%s, %s, %s, %s, %s, 'ringing', %s, %s)
-    """
+logger = logging.getLogger(__name__)
+
+RING_TIMEOUT_SECONDS = 60
+MAX_PARTICIPANTS = 8
+VALID_TYPES = {"voice", "video", "group"}
+
+
+def _utcnow():
+    return datetime.now(timezone.utc)
+
+
+def _rows_to_dicts(cur):
+    cols = [c[0] for c in cur.description]
+    return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
+def _room_name(call_id):
+    return f"call_{call_id}_{secrets.token_hex(4)}"
+
+
+def _emit(room, event, payload):
     try:
-        write_query(sql, (call_id, conversation_id, caller_profile_id, receiver_profile_id, call_type, room_id, started_at))
-        
-        call = {
-            "id": call_id,
-            "conversation_id": conversation_id,
-            "caller_profile_id": caller_profile_id,
-            "receiver_profile_id": receiver_profile_id,
-            "call_type": call_type,
-            "call_status": 'ringing',
-            "room_id": room_id,
-            "started_at": started_at
-        }
-        
-        # Add participants
-        add_participant(call_id, caller_profile_id, status='accepted', joined_at=started_at)
-        if receiver_profile_id:
-            add_participant(call_id, receiver_profile_id, status='ringing')
-            
-            # Notify receiver via socket
-            emit_to_profile(receiver_profile_id, "call:incoming", {
-                "call_id": call_id,
-                "caller_id": caller_profile_id,
-                "call_type": call_type,
-                "room_id": room_id
-            })
-            
-            # Create persistent notification
-            from services.notification_engine import create_notification
-            create_notification(
-                recipient_profile_id=receiver_profile_id,
-                actor_profile_id=caller_profile_id,
-                event_type="incoming_call",
-                title=f"Incoming {call_type} call",
-                body="Tap to answer",
-                action_url=f"/calls/{call_id}/answer"
+        from extensions import socketio
+        socketio.emit(event, payload, room=room)
+    except Exception as e:
+        logger.debug("Call socket emit %s failed: %s", event, e)
+
+
+def _notify(conn, user_id, ntype, title, message=None, actor_id=None, link_url=None, call_id=None):
+    try:
+        from services.notification_service import create_notification
+        create_notification(conn, user_id, ntype, title, message=message,
+                            actor_id=actor_id, reference_type="call",
+                            reference_id=str(call_id) if call_id else None,
+                            reference_kind="bigint" if call_id else None,
+                            link_url=link_url)
+    except Exception as e:
+        logger.debug("Call notification failed: %s", e)
+
+
+def _log_event(conn, call_id, user_id, event_type, payload=None):
+    import json
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO call_events (call_id, user_id, event_type, payload) VALUES (%s, %s, %s, %s::jsonb)",
+            (call_id, user_id, event_type, json.dumps(payload or {})),
+        )
+
+
+def _user_can_call(conn, caller_id, callee_id):
+    """Call permissions: no self-call, no blocked relationships."""
+    if caller_id == callee_id:
+        return False, "self_call"
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM profile_blocked "
+            "WHERE (blocker_id = %s AND blocked_id = %s) OR (blocker_id = %s AND blocked_id = %s)",
+            (caller_id, callee_id, callee_id, caller_id),
+        )
+        if cur.fetchone():
+            return False, "blocked"
+    return True, ""
+
+
+def _member_exists(conn, call_id, user_id):
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM call_members WHERE call_id = %s AND user_id = %s", (call_id, user_id))
+        return cur.fetchone() is not None
+
+
+def _get_call_row(conn, call_id):
+    with conn.cursor() as cur:
+        cur.execute("SELECT * FROM calls WHERE id = %s", (call_id,))
+        row = cur.fetchone()
+        if not row:
+            return None
+        cols = [d[0] for d in cur.description]
+        return dict(zip(cols, row))
+
+
+def _call_participant_ids(conn, call_id):
+    with conn.cursor() as cur:
+        cur.execute("SELECT user_id FROM call_members WHERE call_id = %s", (call_id,))
+        return [r[0] for r in cur.fetchall()]
+
+
+def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
+    """Create a call from ``caller_id`` to one or more callees."""
+    if call_type not in VALID_TYPES:
+        return {"ok": False, "error": "invalid_call_type"}
+    if not callee_ids:
+        return {"ok": False, "error": "no_callee"}
+    callees = list({int(c) for c in callee_ids})
+    if len(callees) > MAX_PARTICIPANTS:
+        return {"ok": False, "error": "too_many_participants"}
+    if call_type == "group" and len(callees) < 2:
+        return {"ok": False, "error": "group_requires_2"}
+
+    for callee_id in callees:
+        allowed, reason = _user_can_call(conn, caller_id, callee_id)
+        if not allowed:
+            return {"ok": False, "error": reason}
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM calls WHERE caller_id = %s AND status = 'ringing'",
+            (caller_id,),
+        )
+        if cur.fetchone():
+            return {"ok": False, "error": "already_ringing"}
+
+        room = None
+        cur.execute(
+            "INSERT INTO calls (caller_id, room_name, call_type, status, started_at, created_at, updated_at) "
+            "VALUES (%s, '', %s, 'ringing', NOW(), NOW(), NOW()) RETURNING id",
+            (caller_id, call_type),
+        )
+        call_id = cur.fetchone()[0]
+        room = _room_name(call_id)
+        cur.execute("UPDATE calls SET room_name = %s WHERE id = %s", (room, call_id))
+
+        cur.execute(
+            "INSERT INTO call_members (call_id, user_id, role, join_status) VALUES (%s, %s, 'caller', 'joined')",
+            (call_id, caller_id),
+        )
+        for callee_id in callees:
+            cur.execute(
+                "INSERT INTO call_members (call_id, user_id, role, join_status) VALUES (%s, %s, 'callee', 'pending')",
+                (call_id, callee_id),
             )
 
-        return call
+    _log_event(conn, call_id, caller_id, "call_started", {"call_type": call_type, "callees": callees})
+    for callee_id in callees:
+        _log_event(conn, call_id, callee_id, "incoming_call", {"call_type": call_type})
+        _notify(conn, callee_id, "incoming_call",
+                "Incoming call", message="You have an incoming call",
+                actor_id=caller_id, link_url=f"/calls/incoming/{call_id}", call_id=call_id)
+        _emit(f"user:{callee_id}", "call:incoming",
+              {"call_id": call_id, "call_type": call_type, "caller_id": caller_id})
+
+    try:
+        send_call_invite_to_chat(conn, caller_id, callees, call_id, call_type)
     except Exception as e:
-        print(f"[call_service] Error starting call: {e}")
-        return None
+        logger.debug("Call chat invite failed: %s", e)
 
-def add_participant(call_id, profile_id, status='invited', joined_at=None):
-    sql = "INSERT INTO chain_call_participants (call_session_id, profile_id, status, joined_at) VALUES (%s, %s, %s, %s)"
-    return write_query(sql, (call_id, profile_id, status, joined_at))
+    return {"ok": True, "call_id": call_id}
 
-def update_participant_status(call_id, profile_id, status):
-    joined_at = None
-    left_at = None
-    if status == 'accepted':
-        joined_at = _utcnow_iso()
-        sql = "UPDATE chain_call_participants SET status = %s, joined_at = %s WHERE call_session_id = %s AND profile_id = %s"
-        return write_query(sql, (status, joined_at, call_id, profile_id))
-    elif status in ('left', 'declined', 'missed'):
-        left_at = _utcnow_iso()
-        sql = "UPDATE chain_call_participants SET status = %s, left_at = %s WHERE call_session_id = %s AND profile_id = %s"
-        return write_query(sql, (status, left_at, call_id, profile_id))
-    else:
-        sql = "UPDATE chain_call_participants SET status = %s WHERE call_session_id = %s AND profile_id = %s"
-        return write_query(sql, (status, call_id, profile_id))
 
-def record_call_event(call_id, profile_id, event_type, payload=None):
-    import json
-    sql = "INSERT INTO chain_call_events (call_session_id, profile_id, event_type, payload) VALUES (%s, %s, %s, %s)"
-    return write_query(sql, (call_id, profile_id, event_type, json.dumps(payload or {})))
-
-def answer_call(call_id, profile_id):
-    # Verify receiver
-    rows = fast_query("SELECT * FROM chain_call_sessions WHERE id = %s", (call_id,))
-    if not rows:
-        return None, "Call not found."
-    
-    call = rows[0]
-    if call['receiver_profile_id'] and str(call['receiver_profile_id']) != str(profile_id):
-        return None, "Unauthorized."
-    
-    answered_at = _utcnow_iso()
-    write_query("UPDATE chain_call_sessions SET call_status = 'answered', answered_at = %s WHERE id = %s", (answered_at, call_id))
-    update_participant_status(call_id, profile_id, 'accepted')
-    
-    # Notify caller
-    emit_to_profile(call['caller_profile_id'], "call:answered", {"call_id": call_id, "profile_id": profile_id})
-    
-    call['call_status'] = 'answered'
-    call['answered_at'] = answered_at
-    return call, None
-
-def end_call(call_id, profile_id):
-    rows = fast_query("SELECT * FROM chain_call_sessions WHERE id = %s", (call_id,))
-    if not rows:
-        return None, "Call not found."
-    
-    call = rows[0]
-    ended_at = datetime.now(timezone.utc)
-    
-    # Check if it was missed
-    if call['call_status'] == 'ringing' and str(profile_id) == str(call['caller_profile_id']):
-        write_query("UPDATE chain_call_sessions SET call_status = 'missed' WHERE id = %s", (call_id,))
-        update_participant_status(call_id, call['receiver_profile_id'], 'missed')
-        
-        # Notify missed call
-        from services.notification_engine import create_notification
-        create_notification(
-            recipient_profile_id=call['receiver_profile_id'],
-            actor_profile_id=call['caller_profile_id'],
-            event_type="missed_call",
-            title="Missed call",
-            body=f"You missed a {call['call_type']} call",
-            action_url="/calls/recent"
-        )
-        return None, None
-
-    started_at = call.get('answered_at') or call.get('started_at')
-    
-    duration = 0
-    if started_at:
+def send_call_invite_to_chat(conn, caller_id, callee_ids, call_id, call_type):
+    """Drop a 'call' type message in each 1:1 conversation for the invite."""
+    from services.messaging_service import send_message
+    payload = f"📞 {call_type} call · /calls/active/{call_id}"
+    for callee_id in callee_ids:
         try:
-            if isinstance(started_at, str):
-                start_dt = datetime.fromisoformat(started_at.replace('Z', '+00:00'))
-            else:
-                start_dt = started_at
-            duration = int((ended_at - start_dt).total_seconds())
+            send_message(conn, caller_id, callee_id, payload,
+                         message_type="call",
+                         idempotency_key=f"call-invite-{call_id}-{callee_id}")
         except Exception as e:
-            print(f"Duration calc error: {e}")
-            
-    sql = "UPDATE chain_call_sessions SET call_status = 'ended', ended_at = %s, duration_seconds = %s WHERE id = %s"
-    write_query(sql, (ended_at.isoformat(), max(duration, 0), call_id))
-    update_participant_status(call_id, profile_id, 'left')
-    
-    # Notify other participants
-    p_rows = fast_query("SELECT profile_id FROM chain_call_participants WHERE call_session_id = %s", (call_id,))
-    for p in p_rows:
-        if str(p['profile_id']) != str(profile_id):
-            emit_to_profile(p['profile_id'], "call:ended", {"call_id": call_id, "by": profile_id})
+            logger.debug("Call invite message failed for %s: %s", callee_id, e)
 
-    rows_updated = fast_query("SELECT * FROM chain_call_sessions WHERE id = %s", (call_id,))
-    return rows_updated[0] if rows_updated else None, None
 
-def reject_call(call_id, profile_id):
-    rows = fast_query("SELECT * FROM chain_call_sessions WHERE id = %s", (call_id,))
-    if not rows:
-        return None, "Call not found."
-    
-    call = rows[0]
-    write_query("UPDATE chain_call_sessions SET call_status = 'rejected' WHERE id = %s", (call_id,))
-    update_participant_status(call_id, profile_id, 'declined')
-    
-    # Notify caller
-    emit_to_profile(call['caller_profile_id'], "call:rejected", {"call_id": call_id, "by": profile_id})
-    return True, None
+def get_call(conn, call_id, user_id=None):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return None
+    if user_id is not None and not _member_exists(conn, call_id, user_id):
+        return None
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT cm.*, u.username, u.avatar, u.first_name
+            FROM call_members cm
+            JOIN users u ON u.id = cm.user_id
+            WHERE cm.call_id = %s
+            ORDER BY cm.id
+        """, (call_id,))
+        call["members"] = _rows_to_dicts(cur)
+    return call
 
-def check_call_timeouts():
-    """Identifies 'ringing' calls older than 30s and marks them as missed."""
-    timeout_limit = datetime.now(timezone.utc) - timedelta(seconds=30)
-    sql = """
-        SELECT id, caller_profile_id, receiver_profile_id, call_type 
-        FROM chain_call_sessions 
-        WHERE call_status = 'ringing' AND started_at < %s
-    """
-    stale_calls = fast_query(sql, (timeout_limit.isoformat(),))
-    
-    for call in stale_calls:
-        call_id = call['id']
-        write_query("UPDATE chain_call_sessions SET call_status = 'missed' WHERE id = %s", (call_id,))
-        update_participant_status(call_id, call['receiver_profile_id'], 'missed')
-        
-        # Notify missed call
-        from services.notification_engine import create_notification
-        create_notification(
-            recipient_profile_id=call['receiver_profile_id'],
-            actor_profile_id=call['caller_profile_id'],
-            event_type="missed_call",
-            title="Missed call",
-            body=f"You missed a {call['call_type']} call",
-            action_url="/calls/recent"
+
+def accept_call(conn, user_id, call_id):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if call["status"] not in ("ringing", "ongoing"):
+        return {"ok": False, "error": "call_not_active"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE call_members SET join_status = 'joined', joined_at = NOW(), updated_at = NOW() "
+            "WHERE call_id = %s AND user_id = %s",
+            (call_id, user_id),
         )
-        # Notify via socket
-        emit_to_profile(call['receiver_profile_id'], "call:missed", {"call_id": call_id})
-        emit_to_profile(call['caller_profile_id'], "call:no-answer", {"call_id": call_id})
-        
-    return len(stale_calls)
+        cur.execute(
+            "UPDATE calls SET status = 'ongoing', started_at = COALESCE(started_at, NOW()), updated_at = NOW() "
+            "WHERE id = %s",
+            (call_id,),
+        )
+        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+        uname = row[0] if row else "someone"
 
-def list_recent_calls(profile_id):
-    sql = """
-        SELECT c.*, 
-               caller.username as caller_username, caller.avatar_url as caller_avatar,
-               receiver.username as receiver_username, receiver.avatar_url as receiver_avatar
-        FROM chain_call_sessions c
-        LEFT JOIN chain_profiles caller ON c.caller_profile_id = caller.id
-        LEFT JOIN chain_profiles receiver ON c.receiver_profile_id = receiver.id
-        WHERE c.caller_profile_id = %s OR c.receiver_profile_id = %s
-        ORDER BY c.started_at DESC
-        LIMIT 50
-    """
-    return fast_query(sql, (profile_id, profile_id))
+    _log_event(conn, call_id, user_id, "call_accepted", {})
+    _notify(conn, call["caller_id"], "call_accepted",
+            f"{uname} accepted your call", actor_id=user_id,
+            link_url=f"/calls/active/{call_id}")
+    _emit(f"user:{call['caller_id']}", "call:state", {"call_id": call_id, "status": "accepted", "by": user_id})
+    for uid in _call_participant_ids(conn, call_id):
+        _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": "ongoing"})
+    return {"ok": True, "call_id": call_id}
+
+
+def reject_call(conn, user_id, call_id):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+    if call["status"] not in ("ringing", "ongoing"):
+        return {"ok": False, "error": "call_not_active"}
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE call_members SET join_status = 'declined', updated_at = NOW() "
+            "WHERE call_id = %s AND user_id = %s",
+            (call_id, user_id),
+        )
+        cur.execute(
+            "UPDATE calls SET status = 'rejected', ended_at = NOW(), updated_at = NOW() WHERE id = %s",
+            (call_id,),
+        )
+        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+        uname = row[0] if row else "someone"
+
+    _log_event(conn, call_id, user_id, "call_rejected", {})
+    _notify(conn, call["caller_id"], "call_rejected",
+            f"{uname} rejected your call", actor_id=user_id,
+            link_url=f"/calls/history")
+    _emit(f"user:{call['caller_id']}", "call:state", {"call_id": call_id, "status": "rejected", "by": user_id})
+    _finalize_history(conn, call_id, "rejected")
+    _cleanup_livekit_room(call["room_name"])
+    return {"ok": True, "call_id": call_id}
+
+
+def cancel_call(conn, user_id, call_id):
+    """Caller cancels a ringing call."""
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if call["caller_id"] != user_id:
+        return {"ok": False, "error": "not_owner"}
+    if call["status"] != "ringing":
+        return {"ok": False, "error": "call_not_ringing"}
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE calls SET status = 'cancelled', ended_at = NOW(), updated_at = NOW() WHERE id = %s",
+            (call_id,),
+        )
+    _log_event(conn, call_id, user_id, "call_cancelled", {})
+    for uid in _call_participant_ids(conn, call_id):
+        if uid != user_id:
+            _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": "cancelled"})
+    _finalize_history(conn, call_id, "cancelled")
+    _cleanup_livekit_room(call["room_name"])
+    return {"ok": True, "call_id": call_id}
+
+
+def end_call(conn, user_id, call_id):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if call["status"] in ("ended", "missed", "rejected", "cancelled", "declined"):
+        return {"ok": True, "call_id": call_id}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+
+    duration_ms = 0
+    started = call["started_at"]
+    if started:
+        duration_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE calls SET status = 'ended', ended_at = NOW(), duration_ms = %s, updated_at = NOW() "
+            "WHERE id = %s",
+            (duration_ms, call_id),
+        )
+        cur.execute(
+            "UPDATE call_members SET join_status = CASE WHEN join_status = 'joined' THEN 'left' ELSE join_status END, "
+            "left_at = NOW(), updated_at = NOW() WHERE call_id = %s AND user_id = %s",
+            (call_id, user_id),
+        )
+
+    _log_event(conn, call_id, user_id, "call_ended", {"duration_ms": duration_ms})
+    _finalize_history(conn, call_id, "ended", duration_ms)
+    for uid in _call_participant_ids(conn, call_id):
+        if uid != user_id:
+            _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": "ended"})
+    _cleanup_livekit_room(call["room_name"])
+    return {"ok": True, "call_id": call_id, "duration_ms": duration_ms}
+
+
+def join_call(conn, user_id, call_id):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if call["status"] not in ("ringing", "ongoing"):
+        return {"ok": False, "error": "call_not_active"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE call_members SET join_status = 'joined', joined_at = COALESCE(joined_at, NOW()), "
+            "updated_at = NOW() WHERE call_id = %s AND user_id = %s",
+            (call_id, user_id),
+        )
+        cur.execute(
+            "UPDATE calls SET status = 'ongoing', started_at = COALESCE(started_at, NOW()), updated_at = NOW() "
+            "WHERE id = %s",
+            (call_id,),
+        )
+    _log_event(conn, call_id, user_id, "participant_joined", {})
+    return {"ok": True, "call_id": call_id}
+
+
+def leave_call(conn, user_id, call_id):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE call_members SET join_status = 'left', left_at = NOW(), updated_at = NOW() "
+            "WHERE call_id = %s AND user_id = %s",
+            (call_id, user_id),
+        )
+    _log_event(conn, call_id, user_id, "participant_left", {})
+    return {"ok": True, "call_id": call_id}
+
+
+def _update_member_flag(conn, call_id, user_id, flag, value):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+    if call["status"] not in ("ringing", "ongoing"):
+        return {"ok": False, "error": "call_not_active"}
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE call_members SET {flag} = %s, updated_at = NOW() WHERE call_id = %s AND user_id = %s",
+            (value, call_id, user_id),
+        )
+    return {"ok": True}
+
+
+def mute_audio(conn, user_id, call_id, muted=True):
+    result = _update_member_flag(conn, call_id, user_id, "audio_muted", bool(muted))
+    if result["ok"]:
+        _log_event(conn, call_id, user_id, "mute_audio", {"muted": bool(muted)})
+    return result
+
+
+def mute_video(conn, user_id, call_id, muted=True):
+    result = _update_member_flag(conn, call_id, user_id, "video_muted", bool(muted))
+    if result["ok"]:
+        _log_event(conn, call_id, user_id, "mute_video", {"muted": bool(muted)})
+    return result
+
+
+def toggle_camera(conn, user_id, call_id, on=True):
+    result = _update_member_flag(conn, call_id, user_id, "video_muted", not bool(on))
+    if result["ok"]:
+        _log_event(conn, call_id, user_id, "camera_toggle", {"on": bool(on)})
+    return result
+
+
+def toggle_screen_share(conn, user_id, call_id, sharing=True):
+    result = _update_member_flag(conn, call_id, user_id, "screen_share", bool(sharing))
+    if result["ok"]:
+        _log_event(conn, call_id, user_id, "screen_share", {"on": bool(sharing)})
+    return result
+
+
+def record_call(conn, user_id, call_id):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO call_recordings (call_id, user_id, status, started_at) "
+            "VALUES (%s, %s, 'recording', NOW()) RETURNING id",
+            (call_id, user_id),
+        )
+        rec_id = cur.fetchone()[0]
+    _log_event(conn, call_id, user_id, "recording_started", {})
+    return {"ok": True, "recording_id": rec_id}
+
+
+def stop_recording(conn, user_id, call_id, recording_id=None, recording_url=""):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+    duration_ms = 0
+    with conn.cursor() as cur:
+        if recording_id:
+            cur.execute("SELECT started_at FROM call_recordings WHERE id = %s AND call_id = %s",
+                        (recording_id, call_id))
+            row = cur.fetchone()
+            if row and row[0]:
+                duration_ms = int((datetime.now(timezone.utc) - row[0]).total_seconds() * 1000)
+            cur.execute(
+                "UPDATE call_recordings SET status = 'completed', stopped_at = NOW(), "
+                "duration_ms = %s, recording_url = COALESCE(NULLIF(%s, ''), recording_url) "
+                "WHERE id = %s",
+                (duration_ms, recording_url, recording_id),
+            )
+        else:
+            cur.execute(
+                "UPDATE call_recordings SET status = 'completed', stopped_at = NOW(), duration_ms = %s, "
+                "recording_url = COALESCE(NULLIF(%s, ''), recording_url) "
+                "WHERE call_id = %s AND status = 'recording'",
+                (duration_ms, recording_url, call_id),
+            )
+    _log_event(conn, call_id, user_id, "recording_stopped", {"duration_ms": duration_ms})
+    return {"ok": True}
+
+
+def call_history(conn, user_id, limit=50, offset=0):
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT ch.*, u.username AS other_username, u.avatar AS other_avatar, u.first_name AS other_first_name
+            FROM call_history ch
+            LEFT JOIN users u ON u.id = ch.other_user_id
+            WHERE ch.user_id = %s
+            ORDER BY ch.created_at DESC
+            LIMIT %s OFFSET %s
+        """, (user_id, limit, offset))
+        return _rows_to_dicts(cur)
+
+
+def missed_calls(conn, user_id, limit=50):
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT mc.*, u.username AS caller_username, u.avatar AS caller_avatar, u.first_name AS caller_first_name
+            FROM missed_calls mc
+            LEFT JOIN users u ON u.id = mc.caller_id
+            WHERE mc.user_id = %s
+            ORDER BY mc.attempted_at DESC
+            LIMIT %s
+        """, (user_id, limit))
+        return _rows_to_dicts(cur)
+
+
+def mark_missed_read(conn, user_id, missed_id=None):
+    with conn.cursor() as cur:
+        if missed_id:
+            cur.execute("UPDATE missed_calls SET is_read = TRUE WHERE id = %s AND user_id = %s",
+                        (missed_id, user_id))
+        else:
+            cur.execute("UPDATE missed_calls SET is_read = TRUE WHERE user_id = %s", (user_id,))
+    return {"ok": True}
+
+
+def active_calls(conn, user_id):
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT c.*, (SELECT COUNT(*) FROM call_members cm2 WHERE cm2.call_id = c.id AND cm2.join_status = 'joined') AS member_count
+            FROM calls c
+            JOIN call_members cm ON cm.call_id = c.id AND cm.user_id = %s
+            WHERE c.status IN ('ringing', 'ongoing')
+            ORDER BY c.created_at DESC
+        """, (user_id,))
+        calls = _rows_to_dicts(cur)
+        for call in calls:
+            cur.execute("""
+                SELECT cm.*, u.username, u.avatar, u.first_name
+                FROM call_members cm
+                JOIN users u ON u.id = cm.user_id
+                WHERE cm.call_id = %s
+            """, (call["id"],))
+            call["members"] = _rows_to_dicts(cur)
+        return calls
+
+
+def get_call_token(conn, user_id, call_id):
+    """Issue a LiveKit token for a verified member of an active call."""
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return {"ok": False, "error": "not_found"}
+    if call["status"] not in ("ringing", "ongoing"):
+        return {"ok": False, "error": "call_not_active"}
+    if not _member_exists(conn, call_id, user_id):
+        return {"ok": False, "error": "not_a_member"}
+    from services.livekit_service import create_access_token, is_configured, get_ws_url
+    if not is_configured():
+        return {"ok": False, "error": "livekit_not_configured"}
+    with conn.cursor() as cur:
+        cur.execute("SELECT username, first_name FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+        identity = row[0] if row else f"user_{user_id}"
+        display_name = row[1] or identity if row else identity
+    token = create_access_token(
+        identity=f"{identity}", name=display_name,
+        room_name=call["room_name"],
+        room_admin=(user_id == call["caller_id"]),
+    )
+    if not token:
+        return {"ok": False, "error": "token_generation_failed"}
+    return {"ok": True, "token": token, "room": call["room_name"],
+            "ws_url": get_ws_url(), "call_id": call_id}
+
+
+def get_call_devices(conn, user_id):
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT id, device_type, device_label, device_id, is_default, created_at
+            FROM call_devices WHERE user_id = %s
+            ORDER BY device_type, is_default DESC, created_at DESC
+        """, (user_id,))
+        return _rows_to_dicts(cur)
+
+
+def upsert_call_device(conn, user_id, device_type, device_id, device_label=""):
+    if not device_id:
+        return {"ok": False, "error": "device_id required"}
+    with conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO call_devices (user_id, device_type, device_label, device_id, is_default)
+            VALUES (%s, %s, %s, %s, TRUE)
+            ON CONFLICT (user_id, device_type, device_id)
+            DO UPDATE SET device_label = EXCLUDED.device_label, updated_at = NOW()
+            RETURNING id
+        """, (user_id, device_type, device_label, device_id))
+        row = cur.fetchone()
+        return {"ok": True, "device_id": row[0] if row else None}
+
+
+def _finalize_history(conn, call_id, status, duration_ms=0):
+    call = _get_call_row(conn, call_id)
+    if not call:
+        return
+    members = _call_participant_ids(conn, call_id)
+    ended = call["ended_at"] or _utcnow()
+    for uid in members:
+        others = [m for m in members if m != uid]
+        other_id = others[0] if others else call["caller_id"]
+        direction = "outgoing" if uid == call["caller_id"] else "incoming"
+        with conn.cursor() as cur:
+            cur.execute("""
+                DELETE FROM call_history WHERE user_id = %s AND call_id = %s
+            """, (uid, call_id))
+            cur.execute("""
+                INSERT INTO call_history (user_id, call_id, other_user_id, call_type, status,
+                                          direction, started_at, ended_at, duration_ms, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+            """, (uid, call_id, other_id, call["call_type"], status, direction,
+                  call["started_at"], ended, duration_ms or call["duration_ms"]))
+
+
+def _cleanup_livekit_room(room_name):
+    try:
+        from services.livekit_service import delete_room
+        if room_name:
+            delete_room(room_name)
+    except Exception as e:
+        logger.debug("LiveKit room cleanup failed: %s", e)
+
+
+def _delete_orphan_call_room(conn, room_name):
+    """Recheck call ownership immediately before external room deletion."""
+    if not room_name or not room_name.startswith("call_"):
+        return False
+    with conn.cursor() as cur:
+        cur.execute("SELECT status FROM calls WHERE room_name = %s LIMIT 1", (room_name,))
+        row = cur.fetchone()
+        if not row or row[0] in ("ringing", "ongoing"):
+            return False
+    try:
+        from services.livekit_service import delete_room
+        delete_room(room_name)
+        return True
+    except Exception as e:
+        logger.debug("LiveKit call-room cleanup failed: %s", e)
+        return False
+
+
+def cleanup_expired_rooms(conn):
+    """Mark ringing calls that timed out as missed and destroy their rooms,
+    plus destroy LiveKit rooms that are no longer attached to active calls."""
+    expired_at = _utcnow() - timedelta(seconds=RING_TIMEOUT_SECONDS)
+    cleaned = 0
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT id, room_name, caller_id, call_type FROM calls
+            WHERE status = 'ringing' AND created_at < %s
+        """, (expired_at,))
+        expired = cur.fetchall()
+        for call_id, room_name, caller_id, call_type in expired:
+            cur.execute("""
+                UPDATE calls SET status = 'missed', ended_at = NOW(), updated_at = NOW() WHERE id = %s
+            """, (call_id,))
+            cur.execute("""
+                SELECT user_id FROM call_members WHERE call_id = %s AND join_status = 'pending'
+            """, (call_id,))
+            for (uid,) in cur.fetchall():
+                cur.execute("""
+                    INSERT INTO missed_calls (call_id, user_id, caller_id, call_type)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT DO NOTHING
+                """, (call_id, uid, caller_id, call_type))
+                _notify(conn, uid, "missed_call",
+                        "Missed call", message="You missed a call",
+                        actor_id=caller_id, link_url="/calls/history", call_id=call_id)
+            _log_event(conn, call_id, caller_id, "call_missed", {})
+            _delete_orphan_call_room(conn, room_name)
+            cleaned += 1
+
+    try:
+        from services.livekit_service import list_rooms, delete_room
+        open_rooms = set(list_rooms())
+        with conn.cursor() as cur:
+            cur.execute("SELECT room_name FROM calls WHERE status IN ('ringing', 'ongoing')")
+            active_rooms = {r[0] for r in cur.fetchall()}
+        for room in open_rooms:
+            if room not in active_rooms and _delete_orphan_call_room(conn, room):
+                cleaned += 1
+    except Exception as e:
+        logger.debug("LiveKit orphan room cleanup failed: %s", e)
+    return cleaned

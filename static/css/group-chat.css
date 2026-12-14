@@ -1,0 +1,3 @@
+.nv-group input,.nv-group textarea,.nv-group select,.nv-group audio,.nv-group video{max-width:100%;box-sizing:border-box}.nv-group form{margin:8px 0}.nv-group details{padding:10px 0}.nv-group button{min-height:36px;white-space:normal}.group-tools{display:flex;flex-wrap:wrap;gap:8px}#group-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;overflow-wrap:anywhere}#group-gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}#group-upload-progress{width:100%}
+
+.group-avatar-fallback{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#d9eee3;color:#145c3b;font-weight:700;font-size:22px}

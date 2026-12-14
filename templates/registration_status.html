@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registration status | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth">
+  <div class="auth-wrap auth-wrap--wizard">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card auth-card--status">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% if pipeline.account_status == 'pending_admin_review' %}
+        <div class="status-icon status-icon--pending">⏳</div>
+        <h1 class="auth-title">Your registration has been submitted</h1>
+        <p class="auth-subtitle">
+          Our team is reviewing your registration for <strong>{{ username }}</strong>.
+          You'll be able to use the app once it's approved. This usually takes a short time —
+          we may reach out if we need anything else.
+        </p>
+      {% elif pipeline.account_status == 'verified' %}
+        <div class="status-icon status-icon--ok">✓</div>
+        <h1 class="auth-title">Your account is verified</h1>
+        <p class="auth-subtitle">Welcome to {{ app_name }}, {{ username }}! You're all set.</p>
+        <div class="auth-form__actions">
+          <a href="/" class="btn btn-primary btn-full">Start exploring</a>
+        </div>
+      {% elif pipeline.account_status in ('rejected', 'suspended', 'blocked') %}
+        <div class="status-icon status-icon--error">!</div>
+        <h1 class="auth-title">This account is not active</h1>
+        <p class="auth-subtitle">
+          Your registration could not be completed. If you believe this is a mistake,
+          contact our support team for help.
+        </p>
+        <div class="auth-form__actions">
+          <a href="/" class="btn btn-primary btn-full">Go home</a>
+        </div>
+      {% else %}
+        <div class="status-icon status-icon--pending">…</div>
+        <h1 class="auth-title">Registration in progress</h1>
+        <p class="auth-subtitle">
+          Complete the required verification steps to move forward.
+        </p>
+        <div class="auth-form__actions">
+          <a href="{{ url_for('registration_bp.registration_verify') }}" class="btn btn-primary btn-full">Continue verification</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

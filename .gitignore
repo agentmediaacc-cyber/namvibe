@@ -1,24 +1,21 @@
-
-# secrets
 .env
 .env.*
 !.env.example
-
-# python
 venv/
+.venv/
 __pycache__/
-*.pyc
-.instance/
-instance/
-
-# mac/node
+*.py[cod]
+.pytest_cache/
+logs/*.log
 .DS_Store
-node_modules/
+screenshots/
 
-# Local/generated files
-secrets/
-backups/
-static/uploads/
-secrets/
-*.env
-.env.*
+# Generated Jinja bytecode only
+/instance/jinja-bytecode-v1/
+
+# Local member data and manual source snapshots
+/instance/private/
+/app-home-backup-*.py
+/dating-settings-backup-*.py
+
+/logs/*.pid

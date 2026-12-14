@@ -1,0 +1,124 @@
+{% extends 'profile/base_profile.html' %}
+
+{% block title %}Matches – {{ app_name }}{% endblock %}
+{% block header_title %}Smart Matches{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/matching.css">
+{% endblock %}
+{% block header_actions %}
+  <a href="/matches/preferences" class="btn btn-ghost btn-sm" data-testid="match-prefs-link">Preferences</a> <a class="btn btn-primary btn-sm" href="/matches/dating">Dating profiles</a>
+{% endblock %}
+
+{% block content %}
+<div class="match-shell">
+  <section class="match-hero">
+    <div>
+      <p class="match-kicker">Deterministic compatibility</p>
+      <h2 class="match-title">People who fit your preferences and goals</h2>
+      <p class="match-copy">Recommendations respect blocks, privacy, age and gender preferences, activity, and mutual compatibility.</p>
+    </div>
+    <div class="match-hero__stats">
+      <div class="match-stat">
+        <span class="match-stat__value">{{ recommendations|length }}</span>
+        <span class="match-stat__label">Recommendations</span>
+      </div>
+      <div class="match-stat">
+        <span class="match-stat__value">{{ matches|length }}</span>
+        <span class="match-stat__label">Matches</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="match-grid">
+    <section class="match-column" aria-label="Recommended profiles">
+      <div class="match-column__header">
+        <h3>Recommended</h3>
+        <span class="match-pill">Score 0-100</span>
+      </div>
+
+      {% if recommendations %}
+        <div class="match-cards">
+          {% for rec in recommendations %}
+            <article class="match-card" data-testid="match-card">
+              <div class="match-card__top">
+                <div class="match-avatar">{{ rec.first_name[:1] | upper if rec.first_name else rec.username[:1] | upper }}</div>
+                <div class="match-card__identity">
+                  <h4>{{ rec.first_name or rec.username }}{% if rec.age %}, {{ rec.age }}{% endif %}</h4>
+                  <p>{{ rec.location or 'Nearby' }}</p>
+                </div>
+                <div class="match-score" aria-label="Compatibility {{ rec.compatibility }} percent">{{ rec.compatibility }}%</div>
+              </div>
+              <p class="match-bio">{{ rec.bio or 'No bio yet' }}</p>
+              <div class="match-reasons" aria-label="Match reasons">
+                {% for reason in rec.reasons %}
+                  <span class="match-reason">{{ reason }}</span>
+                {% endfor %}
+              </div>
+              <div class="match-tags">
+                {% if rec.verified %}<span class="match-tag">Verified</span>{% endif %}
+                {% if rec.premium %}<span class="match-tag">Premium</span>{% endif %}
+                {% if rec.is_online %}<span class="match-tag">Active now</span>{% endif %}
+              </div>
+              <div class="match-actions">
+                <form method="post" action="/matches/action/pass">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="target_id" value="{{ rec.user_id }}">
+                  <button type="submit" class="btn btn-ghost" data-testid="match-pass">Pass</button>
+                </form>
+                <form method="post" action="/matches/action/like">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="target_id" value="{{ rec.user_id }}">
+                  <button type="submit" class="btn btn-primary" data-testid="match-like">Like</button>
+                </form>
+                <a class="btn btn-outline" href="{{ rec.profile_url }}" data-testid="match-profile-link">View profile</a>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="match-empty" data-testid="match-empty">
+          <h4>No recommendations yet</h4>
+          <p>Complete your preferences and profile sections to unlock stronger matches.</p>
+          <a href="/matches/preferences" class="btn btn-primary">Update preferences</a>
+        </div>
+      {% endif %}
+    </section>
+
+    <aside class="match-column" aria-label="Active matches">
+      <div class="match-column__header">
+        <h3>Your matches</h3>
+        <span class="match-pill">Mutual</span>
+      </div>
+
+      {% if matches %}
+        <div class="match-list">
+          {% for match in matches %}
+            <article class="match-list-item">
+              <div class="match-list-item__meta">
+                <div class="match-avatar match-avatar--small">{{ match.first_name[:1] | upper if match.first_name else match.username[:1] | upper }}</div>
+                <div>
+                  <h4>{{ match.first_name or match.username }}</h4>
+                  <p>{{ match.compatibility }}% compatible</p>
+                </div>
+              </div>
+              <div class="match-list-item__actions">
+                <a href="{{ match.profile_url }}" class="btn btn-ghost btn-sm">Profile</a>
+                <form method="post" action="/matches/action/unmatch">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="target_id" value="{{ match.user_id }}">
+                  <button type="submit" class="btn btn-outline btn-sm">Unmatch</button>
+                </form>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="match-empty match-empty--soft">
+          <h4>No matches yet</h4>
+          <p>Likes become matches when both people are interested.</p>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

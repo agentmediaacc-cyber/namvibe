@@ -1,0 +1,23 @@
+<section id="friend-contacts" class="section-card" aria-labelledby="friend-contacts-title">
+  <h2 id="friend-contacts-title">{{ {'message':'Message a friend','voice':'Audio call a friend','video':'Video call a friend'}[contact_mode] }}</h2>
+  {% if contact_mode != 'message' %}
+  <nav class="connection-tabs" aria-label="Call type">
+    {% for mode, label in [('voice','Audio call'),('video','Video call')] %}
+      <a href="{{ url_for('call_history_page', mode=mode) }}#friend-contacts" {% if mode == contact_mode %}aria-current="page" class="is-active"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% for id, username, first, last in contacts %}
+    {% set label = ((first or '') ~ ' ' ~ (last or ''))|trim %}
+    {% if contact_mode == 'message' %}
+      <a class="connection-row" href="{{ url_for('messages_bp.thread', username=username) }}"><strong>{{ label or username }}</strong> @{{ username }}</a>
+    {% else %}
+      <button class="connection-row btn btn--outline" type="button" data-friend-call="{{ id }}" data-call-type="{{ contact_mode }}"><strong>{{ label or username }}</strong> @{{ username }}</button>
+    {% endif %}
+  {% else %}
+    <p>No available friends on this page. <a href="/profile/connections">View connections</a></p>
+  {% endfor %}
+  {% for show, number, title in [(contacts_page > 1,contacts_page-1,'Previous friends'),(more_contacts,contacts_page+1,'More friends')] %}
+    {% if show %}<a class="btn btn--outline" href="{{ url_for(request.endpoint, contacts_page=number, mode=contact_mode, q=request.args.get('q','')) }}#friend-contacts">{{ title }}</a>{% endif %}
+  {% endfor %}
+</section>

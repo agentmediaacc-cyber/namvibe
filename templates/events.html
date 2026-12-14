@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+{% from 'profile/partials/_icons.html' import icon %}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Events | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="page-list">
+  <header class="page-header">
+    <a href="/" class="back-link">← {{ app_name }}</a>
+    <h1>{{ icon('calendar',28) }} Events</h1>
+    <p>Discover local events and meet people IRL.</p>
+  </header>
+  <main class="page-main">
+    <div class="container">
+      {% if events %}
+        <div class="events-grid">
+          {% for event in events %}
+            {% set title = event.get('title', '') if event is mapping else event[1] %}
+            {% set desc = event.get('description', '') if event is mapping else event[2] %}
+            {% set dt = event.get('date_time', '') if event is mapping else event[3] %}
+            {% set loc = event.get('location', '') if event is mapping else event[4] %}
+            {% set count = event.get('attendee_count', 0) if event is mapping else event[5] %}
+            <div class="event-card">
+              <div class="event-date">{{ dt.strftime('%d %b %Y') if dt else '' }}</div>
+              <div class="event-body">
+                <h3 class="event-title">{{ title }}</h3>
+                <p class="event-desc">{{ desc }}</p>
+                <div class="event-meta">
+                  <span class="event-location">📍 {{ loc }}</span>
+                  <span class="event-attendees">{{ count }} going</span>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon">🎉</div>
+          <h3 class="empty-title">No upcoming events</h3>
+          <p class="empty-text">Check back soon or create your own event.</p>
+        </div>
+      {% endif %}
+    </div>
+  </main>
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

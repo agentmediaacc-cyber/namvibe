@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Verify your account | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth">
+  <div class="auth-wrap auth-wrap--wizard">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card">
+      <h1 class="auth-title">Verify your account</h1>
+      <p class="auth-subtitle">Human verification is required. Email and WhatsApp verification are optional and can be completed later from your Profile.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <div class="verify-steps">
+
+        <!-- Step 1 · Professional live-camera human verification -->
+        <section class="verify-card {% if pipeline.human_passed %}verify-card--done{% endif %}"
+                 id="human-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge {% if pipeline.human_passed %}verify-card__badge--ok{% endif %}">
+              {% if pipeline.human_passed %}✓{% else %}1{% endif %}
+            </span>
+            <div>
+              <h2 class="verify-card__title">Live-camera human verification</h2>
+              <p class="verify-card__meta">
+                {% if pipeline.human_passed %}
+                  Human Verified ✓
+                {% elif pipeline.human_verification_state in ('required', 'pending') %}
+                  Required — complete the live NamVibe challenge.
+                {% else %}
+                  A short private live-human challenge (about 30 seconds).
+                {% endif %}
+              </p>
+            </div>
+          </div>
+
+          {% if pipeline.human_passed %}
+            <a href="{{ url_for('registration_bp.registration_verify_human') }}" class="btn btn-full">View status</a>
+          {% elif pipeline.human_verification_state in ('required', 'pending') %}
+            <a href="{{ url_for('registration_bp.registration_verify_human') }}" class="btn btn-primary btn-full">Continue human verification</a>
+          {% else %}
+            {% if not providers.human.configured %}
+              <div class="alert alert-warning">
+                Live-camera human verification is unavailable on this deployment right
+                now. Please check back soon. No verification is ever claimed until a
+                real review completes.
+              </div>
+            {% endif %}
+            <form method="post" action="{{ url_for('registration_bp.registration_human_start') }}">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary btn-full">Start live-camera verification</button>
+            </form>
+          {% endif %}
+        </section>
+
+        <!-- Step 2 · WhatsApp one-time verification (optional) -->
+        <section class="verify-card {% if pipeline.whatsapp_passed %}verify-card--done{% endif %}"
+                 id="whatsapp-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge {% if pipeline.whatsapp_passed %}verify-card__badge--ok{% endif %}">
+              {% if pipeline.whatsapp_passed %}✓{% else %}2{% endif %}
+            </span>
+            <div>
+              <h2 class="verify-card__title">WhatsApp verification</h2>
+              <p class="verify-card__meta">
+                {% if pipeline.whatsapp_passed %}
+                  Verified from <strong>{{ phone_masked }}</strong>.
+                {% elif pipeline.whatsapp_verification_state in ('pending', 'expired', 'failed') %}
+                  A one-time code is active for <strong>{{ phone_masked }}</strong>.
+                {% else %}
+                  Optional — confirm <strong>{{ phone_masked }}</strong> with one WhatsApp message, now or later.
+                {% endif %}
+              </p>
+            </div>
+          </div>
+
+          {% if pipeline.whatsapp_passed %}
+            <a href="{{ url_for('registration_bp.registration_review') }}" class="btn btn-primary btn-full">Continue</a>
+          {% elif pipeline.whatsapp_verification_state in ('pending', 'expired', 'failed') %}
+            {% if not wa.active %}
+              <div class="alert alert-warning">
+                WhatsApp verification is not active on this deployment yet, so no
+                code can currently be issued.
+              </div>
+            {% else %}
+              <a href="{{ url_for('registration_bp.registration_whatsapp_page') }}" class="btn btn-primary btn-full">
+                Continue WhatsApp verification
+              </a>
+            {% endif %}
+          {% else %}
+            {% if not wa.active %}
+              <div class="alert alert-warning">
+                WhatsApp verification is not active on this deployment yet. You will
+                be able to verify your number here once it is enabled.
+              </div>
+            {% endif %}
+            <form method="post" action="{{ url_for('registration_bp.registration_whatsapp_start') }}">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary btn-full"
+                      {% if not wa.active %}disabled{% endif %}>
+                Verify WhatsApp (optional)
+              </button>
+            </form>
+            {% if pipeline.human_passed %}<a class="btn btn-ghost btn-full" href="{{ url_for('registration_bp.registration_review') }}">Skip for now</a>{% endif %}
+          {% endif %}
+
+          <p class="field-hint">Codes expire after {{ (wa_ttl // 60) }} minutes and are single-use.</p>
+        </section>
+
+        <!-- Step 3 · Email (optional/deferred) -->
+        <section class="verify-card" id="email-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge">3</span>
+            <div>
+              <h2 class="verify-card__title">Email address</h2>
+              <p class="verify-card__meta">
+                {{ email_masked or 'No email on file' }} · optional — verify later from Profile.
+              </p>
+            </div>
+          </div>
+          <div class="reg-note">
+            Email confirmation is not required to register right now. Nothing has been
+            sent to {{ email_masked or 'your email address' }}.
+          </div>
+        </section>
+
+        <!-- Review -->
+        <section class="verify-card {% if pipeline.verification_ready and not pipeline.review_submitted %}verify-card--done{% endif %}">
+          <div class="verify-card__head">
+            <span class="verify-card__badge {% if pipeline.verification_ready and not pipeline.review_submitted %}verify-card__badge--ok{% endif %}">
+              {% if pipeline.verification_ready %}✓{% else %}4{% endif %}
+            </span>
+            <div>
+              <h2 class="verify-card__title">Review and submit</h2>
+              <p class="verify-card__meta">
+                {% if pipeline.verification_ready %}
+                  Human verification is complete. Review the policies to finish registration.
+                {% else %}
+                  Unlocks after mandatory human verification.
+                {% endif %}
+              </p>
+            </div>
+          </div>
+          {% if pipeline.verification_ready %}
+            <a href="{{ url_for('registration_bp.registration_review') }}" class="btn btn-primary btn-full">Review and submit</a>
+          {% else %}
+            <button class="btn btn-full" disabled>Complete human verification first</button>
+          {% endif %}
+        </section>
+
+      </div>
+
+      <form class="auth-footer" method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        Signed in as <strong>{{ session.get('username', '') }}</strong> · <button type="submit" class="link-button">Log out</button>
+      </form>
+    </div>
+  </div>
+  <script src="/static/js/register.js" defer></script>
+</body>
+</html>

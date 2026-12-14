@@ -1,0 +1,8 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Dating identity verification{% endblock %}
+{% block header_title %}Identity & trust{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/dating-setup.css?v=20261211nav2"><link rel="stylesheet" href="/static/css/dating-social.css?v=14"><script defer src="/static/js/dating-social.js?v=14"></script>{% endblock %}
+{% block content %}<div class="ds-shell"><header class="ds-hero"><h2>Identity verification</h2><p>Not verified</p></header><section class="ds-card"><h3>Protecting your identity</h3><p>Verification requires a national ID and live camera selfie, followed by identity and liveness checks. Secure verification is not yet available. Do not send your ID or selfie through messages.</p><a href="/matches/dating/settings">Back to my dating profile</a></section></div>{% endblock %}
+{% block profile_shell_header %}{% include "matches/_dating_nav.html" %}{% endblock %}
+{% block member_navigation %}{% include "matches/_dating_bottom.html" %}{% endblock %}
+{% block body_class %}nv-dating-page{% endblock %}

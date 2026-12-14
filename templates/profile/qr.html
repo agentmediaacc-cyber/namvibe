@@ -1,0 +1,191 @@
+{% extends 'profile/base_profile.html' %}
+
+{% block title %}QR Code – {{ app_name }}{% endblock %}
+{% block header_title %}My QR Code{% endblock %}
+{% block header_actions %}
+  <a href="/profile" class="btn btn-ghost btn-sm">Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="container container-narrow">
+
+  {# ---- Hero ---- #}
+  <section class="profile-hero" aria-label="QR Code">
+    <h1 class="profile-name">{{ icon('qr-code') }} My QR Code</h1>
+    <p class="profile-username">Share this code to let others find your profile</p>
+  </section>
+
+  {# ---- QR Display ---- #}
+  {% if qr_eligible %}
+  <section class="qr-display" aria-label="Your QR Code">
+    <div class="qr-card">
+      <div class="qr-image-wrap" id="qrImageWrap" data-testid="qr-image">
+        {{ qr_svg | safe }}
+      </div>
+
+      <p class="qr-url-label" id="qrUrlLabel">Your profile link</p>
+      <div class="qr-url-row">
+        <code class="qr-url-display" id="qrUrl" data-testid="qr-url">{{ canonical_url }}</code>
+        <button type="button"
+                class="qr-copy-btn"
+                id="qrCopyBtn"
+                data-url="{{ canonical_url }}"
+                aria-label="Copy profile URL to clipboard"
+                data-testid="qr-copy-btn">
+          {{ icon('copy') }} <span class="qr-copy-text">Copy</span>
+        </button>
+      </div>
+
+      <div class="qr-actions">
+        <button type="button"
+                class="btn btn-primary"
+                id="qrDownloadBtn"
+                data-testid="qr-download-btn"
+                aria-label="Download QR code as PNG image">
+          {{ icon('download') }} Download PNG
+        </button>
+
+        <button type="button"
+                class="btn btn-outline"
+                id="qrDownloadSvgBtn"
+                data-testid="qr-download-svg-btn"
+                aria-label="Download QR code as SVG image">
+          {{ icon('download') }} Download SVG
+        </button>
+
+        {% if is_share_api_supported %}
+        <button type="button"
+                class="btn btn-outline"
+                id="qrShareBtn"
+                data-testid="qr-share-btn"
+                data-url="{{ canonical_url }}"
+                data-title="Find me on {{ app_name }}"
+                data-text="Scan this QR code or visit my profile:"
+                aria-label="Share profile link">
+          {{ icon('share-2') }} Share
+        </button>
+        {% endif %}
+      </div>
+
+      <p class="qr-hint">
+        Anyone who scans this code will be taken to your public profile at
+        <strong>{{ canonical_url }}</strong>
+      </p>
+    </div>
+  </section>
+
+  {# ---- Profile not public warning ---- #}
+  {% else %}
+  <section class="qr-section" aria-label="QR unavailable">
+    <div class="card qr-unavailable-card">
+      <h2 class="section-heading">{{ icon('lock') }} QR Code Unavailable</h2>
+      {% if qr_reason == 'private' %}
+        <p>Your profile is not set to <strong>public</strong>. Change your profile
+           visibility to <em>Public</em> in
+           <a href="/profile/privacy">Privacy Settings</a> to generate a QR code.</p>
+      {% elif qr_reason == 'suspended' %}
+        <p>Your account is currently suspended. QR sharing is unavailable.</p>
+      {% else %}
+        <p>QR code sharing is unavailable for your profile at this time.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {# ---- Token scan (in-person discovery) ---- #}
+  <section class="qr-scan-section" aria-label="Scan a QR Code">
+    <div class="card qr-scan-card">
+      <h2 class="section-heading">{{ icon('scan') }} Scan a QR Code</h2>
+      <p class="qr-scan-desc">Enter a token from another member to visit their profile.</p>
+      <form method="POST" action="{{ url_for('profile_bp.profile_qr') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <input type="text"
+                 name="token"
+                 placeholder="Enter QR token"
+                 class="form-control"
+                 data-testid="qr-token-input"
+                 required>
+        </div>
+        <button type="submit" class="btn btn-primary" data-testid="qr-scan-btn">
+          Scan &amp; Visit Profile
+        </button>
+      </form>
+    </div>
+  </section>
+
+  {# ---- Back link ---- #}
+  <div class="qr-back-wrap">
+    <a href="/profile" class="btn btn-ghost" data-testid="qr-back-btn">Back to Profile</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+
+  /* ---- Copy URL ---- */
+  var copyBtn = document.getElementById('qrCopyBtn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var url = this.getAttribute('data-url');
+      var textEl = this.querySelector('.qr-copy-text');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+          if (textEl) textEl.textContent = 'Copied!';
+          copyBtn.setAttribute('aria-label', 'URL copied');
+          setTimeout(function () {
+            if (textEl) textEl.textContent = 'Copy';
+            copyBtn.setAttribute('aria-label', 'Copy profile URL to clipboard');
+          }, 2000);
+        });
+      } else {
+        /* Fallback for older browsers */
+        var ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        if (textEl) textEl.textContent = 'Copied!';
+        setTimeout(function () { if (textEl) textEl.textContent = 'Copy'; }, 2000);
+      }
+    });
+  }
+
+  /* ---- Download QR as PNG ---- */
+  var dlBtn = document.getElementById('qrDownloadBtn');
+  if (dlBtn) {
+    dlBtn.addEventListener('click', function () {
+      window.location.href = '{{ url_for("profile_bp.profile_qr_download") }}';
+    });
+  }
+
+  /* ---- Download QR as SVG ---- */
+  var dlSvgBtn = document.getElementById('qrDownloadSvgBtn');
+  if (dlSvgBtn) {
+    dlSvgBtn.addEventListener('click', function () {
+      window.location.href = '{{ url_for("profile_bp.profile_qr_download_svg") }}';
+    });
+  }
+
+  /* ---- Native Share ---- */
+  var shareBtn = document.getElementById('qrShareBtn');
+  if (shareBtn && navigator.share) {
+    shareBtn.addEventListener('click', function () {
+      navigator.share({
+        title: this.getAttribute('data-title'),
+        text: this.getAttribute('data-text'),
+        url: this.getAttribute('data-url')
+      }).catch(function () {});
+    });
+  } else if (shareBtn) {
+    shareBtn.style.display = 'none';
+  }
+})();
+</script>
+{% endblock %}

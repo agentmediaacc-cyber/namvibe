@@ -1,0 +1,6 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Groups – NamVibe{% endblock %}
+{% block content %}
+<section style="max-width:650px;margin:auto;padding:16px"><a href="/messages">← Chats</a><h2>Group chats</h2>{% if invites %}<h3>Invitations</h3>{% for i in invites %}<form method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="group_id" value="{{ i[0] }}"><p>@{{ i[2] }} invited you to {{ i[1] }}</p><button name="action" value="accept">Accept</button><button name="action" value="decline">Decline</button></form>{% endfor %}{% endif %}<details><summary>Create group</summary><form method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Group name <input name="name" maxlength="80" required></label><label>Description <textarea name="description" maxlength="300"></textarea></label><button class="btn btn-primary">Create group</button></form></details>
+{% for g in groups %}<p><a href="/messages/groups/{{ g[0] }}"><strong>{{ g[1] }}</strong></a> {{ g[2] }}</p>{% else %}<p>No groups yet.</p>{% endfor %}</section>
+{% endblock %}

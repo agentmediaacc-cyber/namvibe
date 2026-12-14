@@ -1,0 +1,107 @@
+{% from 'profile/partials/_icons.html' import icon %}
+
+{% macro section_card(section_id, icon_name, title, edit_url=None, edit_label='Edit') -%}
+<div class="section-card" data-section="{{ section_id }}" data-testid="section-{{ section_id }}">
+  <div class="section-card__header">
+    <div class="section-card__title">
+      <span class="section-card__icon">{{ icon(icon_name, class_name='section-card__icon-svg') }}</span>
+      <h2 class="section-card__heading">{{ title }}</h2>
+    </div>
+    {% if edit_url %}
+    <a href="{{ edit_url }}" class="section-card__edit" data-testid="section-{{ section_id }}-edit">
+      {{ icon('edit', class_name='section-card__edit-icon') }}
+      <span>{{ edit_label }}</span>
+    </a>
+    {% endif %}
+  </div>
+  <div class="section-card__body">
+    {{ caller() }}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro empty_state(icon_name, message, action_url=None, action_label=None) -%}
+<div class="empty-state" data-testid="empty-state">
+  <div class="empty-state__icon">{{ icon(icon_name, class_name='empty-state__icon-svg') }}</div>
+  <p class="empty-state__message">{{ message }}</p>
+  {% if action_url and action_label %}
+  <a href="{{ action_url }}" class="empty-state__action" data-testid="empty-state-action">{{ action_label }}</a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro stat_metric(icon_name, value, label, url=None) -%}
+{% if url %}
+<a href="{{ url }}" class="stat-metric stat-metric--link" data-testid="stat-metric">
+  <div class="stat-metric__icon">{{ icon(icon_name, class_name='stat-metric__icon-svg') }}</div>
+  <div class="stat-metric__content">
+    <span class="stat-metric__value">{{ value }}</span>
+    <span class="stat-metric__label">{{ label }}</span>
+  </div>
+</a>
+{% else %}
+<div class="stat-metric" data-testid="stat-metric">
+  <div class="stat-metric__icon">{{ icon(icon_name, class_name='stat-metric__icon-svg') }}</div>
+  <div class="stat-metric__content">
+    <span class="stat-metric__value">{{ value }}</span>
+    <span class="stat-metric__label">{{ label }}</span>
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro goal_chip(icon_name, label) -%}
+<span class="goal-chip" data-testid="goal-chip">
+  {{ icon(icon_name, class_name='goal-chip__icon') }}
+  <span class="goal-chip__label">{{ label }}</span>
+</span>
+{%- endmacro %}
+
+{% macro info_row(icon_name, label, value) -%}
+<div class="info-row" data-testid="info-row">
+  <span class="info-row__icon">{{ icon(icon_name, class_name='info-row__icon-svg') }}</span>
+  <span class="info-row__label">{{ label }}</span>
+  <span class="info-row__value">{{ value }}</span>
+</div>
+{%- endmacro %}
+
+{% macro privacy_toggle(label, is_visible) -%}
+<span class="privacy-toggle" data-testid="privacy-toggle" data-visible="{{ is_visible|lower }}">
+  {% if is_visible %}
+  {{ icon('eye', class_name='privacy-toggle__icon') }}
+  {% else %}
+  {{ icon('eye-off', class_name='privacy-toggle__icon') }}
+  {% endif %}
+  <span class="privacy-toggle__label">{{ label }}</span>
+</span>
+{%- endmacro %}
+
+{% macro trust_item(icon_name, label, status) -%}
+<div class="trust-item trust-item--{{ status }}" data-testid="trust-item" data-status="{{ status }}">
+  <span class="trust-item__icon">{{ icon(icon_name, class_name='trust-item__icon-svg') }}</span>
+  <span class="trust-item__label">{{ label }}</span>
+  {% if status == 'done' %}
+  <span class="trust-item__badge" data-testid="trust-badge-done">{{ icon('check-circle', class_name='trust-item__badge-icon') }}</span>
+  {% elif status == 'pending' %}
+  <span class="trust-item__badge" data-testid="trust-badge-pending">{{ icon('clock', class_name='trust-item__badge-icon') }}</span>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro management_card(icon_name, title, description, url) -%}
+<a href="{{ url }}" class="management-card" data-testid="management-card">
+  <div class="management-card__icon">{{ icon(icon_name, class_name='management-card__icon-svg') }}</div>
+  <div class="management-card__content">
+    <h3 class="management-card__title">{{ title }}</h3>
+    <p class="management-card__description">{{ description }}</p>
+  </div>
+  <span class="management-card__arrow">{{ icon('chevron-right', class_name='management-card__arrow-icon') }}</span>
+</a>
+{%- endmacro %}
+
+{% macro persona_card(label, value) -%}
+<div class="persona-card" data-testid="persona-card">
+  <span class="persona-card__label">{{ label }}</span>
+  <span class="persona-card__value">{{ value }}</span>
+</div>
+{%- endmacro %}

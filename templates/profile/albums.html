@@ -1,0 +1,11 @@
+{% extends 'profile/base_profile.html' %}
+{% from 'profile/partials/_icons.html' import icon %}
+
+{% block title %}Albums – {{ app_name }}{% endblock %}
+{% block header_title %}Albums{% endblock %}
+
+{% block content %}
+<div class="profile-page-section profile-albums-page"><div class="profile-page-section__intro"><div><span class="profile-command__eyebrow">Your media</span><h2>Albums</h2><p>Organize media already stored in your profile.</p></div><a class="btn btn--outline btn--sm" href="/profile/media">{{ icon('image', 16) }} Manage media</a></div>
+  {% if albums %}<div class="profile-album-grid">{% for album in albums %}<a class="profile-album-card" href="/profile/albums/{{ album.id }}"><div class="profile-album-card__cover">{{ icon('image', 26) }}</div><strong>{{ album.name }}</strong><span>{{ album.media_count }} items · {{ album.visibility_level|replace('_', ' ')|title }}</span>{% if album.description %}<p>{{ album.description }}</p>{% endif %}</a>{% endfor %}</div>{% else %}<div class="connection-empty">{{ icon('image', 32) }}<h3>No albums yet</h3><p>Create one from Manage media.</p><a class="btn btn--primary btn--sm" href="/profile/media">Create an album</a></div>{% endif %}
+</div>
+{% endblock %}

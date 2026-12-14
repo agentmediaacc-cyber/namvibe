@@ -1,0 +1,130 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Post - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/posts.css?v=composer-dec08">
+{% endblock %}
+{% block header_title %}Post{% endblock %}
+{% block content %}
+<div class="post-detail" data-testid="post-detail-page">
+  {% if post %}
+    <div class="post-detail__card">
+      <div class="post-detail__header">
+        <a href="/profile/@{{ post.username }}" class="post-detail__user">
+          {% if post.avatar %}
+            <img src="{{ post.avatar }}" alt="" class="post-detail__avatar">
+          {% else %}
+            <div class="post-detail__avatar-placeholder">{{ post.first_name[0] if post.first_name else '?' }}</div>
+          {% endif %}
+          <div class="post-detail__user-info">
+            <span class="post-detail__name">{{ post.first_name }}</span>
+            <span class="post-detail__username">@{{ post.username }}</span>
+          </div>
+        </a>
+        <span class="post-detail__time">{{ post.created_at.strftime('%b %d, %Y') if post.created_at else '' }}</span>
+      </div>
+
+      {% set viewer = current_user() %}
+      {% if viewer and viewer.id == post.user_id %}
+      <div class="post-detail__owner-actions">
+        <button type="button" class="btn btn--outline btn--sm" data-delete-post="{{ post.id }}" data-testid="post-delete">Delete post</button>
+        <span class="form-hint" id="postDeleteStatus" role="status" aria-live="polite" hidden></span>
+      </div>
+      {% endif %}
+
+      <div class="post-detail__body">
+        {% if post.content_html %}
+          <div class="post-detail__content">{{ post.content_html | safe }}</div>
+        {% elif post.content %}
+          <div class="post-detail__content">{{ post.content }}</div>
+        {% endif %}
+
+        {% if post.media %}
+          <div class="post-detail__media">
+            {% for m in post.media %}
+              {% if m.media_type == 'image' or m.media_type == 'gif' %}
+                <img src="{{ m.media_url or m.storage_path }}" alt="" class="post-detail__media-img" loading="lazy">
+              {% elif m.media_type == 'video' %}
+                <video src="{{ m.media_url or m.storage_path }}" class="post-detail__media-video" controls preload="metadata"></video>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if post.poll_options %}
+          <div class="post-detail__poll" data-post-id="{{ post.id }}" data-testid="post-poll">
+            {% include 'posts/partials/poll.html' %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="post-detail__stats">
+        <span>{{ post.like_count }} likes</span>
+        <span>{{ post.comment_count }} comments</span>
+        <span>{{ post.share_count }} shares</span>
+      </div>
+
+      <div class="post-detail__actions" data-testid="post-actions">
+        <button class="post-action {% if post.viewer_liked %}post-action--active{% endif %}"
+                onclick="toggleLike({{ post.id }})" data-testid="action-like">
+          {{ icon('heart', 16) }} Like
+        </button>
+        <button class="post-action" onclick="focusComment({{ post.id }})" data-testid="action-comment">
+          {{ icon('message-circle', 16) }} Comment
+        </button>
+        <div class="post-reactions" data-testid="post-reactions">
+          <button class="post-action {% if post.viewer_reaction == 'love' %}post-action--active{% endif %}"
+                  onclick="react({{ post.id }}, 'love')">❤️</button>
+          <button class="post-action {% if post.viewer_reaction == 'laugh' %}post-action--active{% endif %}"
+                  onclick="react({{ post.id }}, 'laugh')">😂</button>
+          <button class="post-action {% if post.viewer_reaction == 'wow' %}post-action--active{% endif %}"
+                  onclick="react({{ post.id }}, 'wow')">😮</button>
+          <button class="post-action {% if post.viewer_reaction == 'sad' %}post-action--active{% endif %}"
+                  onclick="react({{ post.id }}, 'sad')">😢</button>
+          <button class="post-action {% if post.viewer_reaction == 'angry' %}post-action--active{% endif %}"
+                  onclick="react({{ post.id }}, 'angry')">😡</button>
+        </div>
+        <button class="post-action {% if post.viewer_saved %}post-action--active{% endif %}"
+                onclick="toggleSave({{ post.id }})" data-testid="action-save">
+          {{ icon('bookmark', 16) }} Save
+        </button>
+        <button class="post-action" onclick="sharePost({{ post.id }})" data-testid="action-share">
+          {{ icon('share-2', 16) }} Share
+        </button>
+      </div>
+
+      <div class="post-detail__comments" id="comments-section" data-post-id="{{ post.id }}" data-testid="comments-section">
+        <h3 class="post-detail__comments-title">Comments</h3>
+
+        <div class="post-detail__comment-form">
+          <textarea class="post-detail__comment-input" id="comment-input" placeholder="Write a comment..." rows="2" data-testid="comment-input"></textarea>
+          <button class="btn btn--action btn--small" onclick="addComment({{ post.id }})" data-testid="comment-submit">Post</button>
+        </div>
+
+        <div id="comments-list" data-testid="comments-list">
+          {% if comments %}
+            {% for c in comments %}
+              {% include 'posts/partials/comment.html' %}
+            {% endfor %}
+          {% else %}
+            <p class="post-detail__no-comments">No comments yet.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state__icon">📝</div>
+      <div class="empty-state__message">Post not found.</div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
+<script src="/static/js/posts.js?v=composer-dec08"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

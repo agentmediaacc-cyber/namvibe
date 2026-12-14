@@ -1,0 +1,51 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Reel Analytics - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/reels.css">
+{% endblock %}
+{% block header_title %}Reel Analytics{% endblock %}
+{% block content %}
+<div class="reel-analytics" data-testid="reel-analytics-page">
+  {% if analytics %}
+    <div class="reel-analytics__grid" data-testid="reel-analytics-grid">
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.reel_count }}</div>
+        <div class="reel-analytics__label">Reels</div>
+      </div>
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.views }}</div>
+        <div class="reel-analytics__label">Views</div>
+      </div>
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.unique_viewers }}</div>
+        <div class="reel-analytics__label">Unique Viewers</div>
+      </div>
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.likes }}</div>
+        <div class="reel-analytics__label">Likes</div>
+      </div>
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.comments }}</div>
+        <div class="reel-analytics__label">Comments</div>
+      </div>
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.shares }}</div>
+        <div class="reel-analytics__label">Shares</div>
+      </div>
+      <div class="reel-analytics__card">
+        <div class="reel-analytics__value">{{ analytics.saves }}</div>
+        <div class="reel-analytics__label">Saves</div>
+      </div>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state__icon">📊</div>
+      <div class="empty-state__message">No analytics available yet.</div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/reels.js?v=c8fa031"></script>
+{% endblock %}

@@ -1,406 +1,174 @@
-from datetime import datetime, timezone
-from html import escape
+"""Server-authoritative engagement, quiz, challenge and streak services."""
 
-from services.supabase_safe import safe_count, safe_delete, safe_insert, safe_select, safe_update, table_exists
+from __future__ import annotations
 
-
-def _utcnow_iso():
-    return datetime.now(timezone.utc).isoformat()
-
-
-def _clean_body(value, max_len=1000):
-    text = " ".join((value or "").strip().split())
-    if not text:
-        return ""
-    return escape(text[:max_len], quote=False)
+import os
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 
-def _first(table, filters, columns="*", order_by=None):
-    rows = safe_select(table, columns=columns, filters=filters, limit=1, order_by=order_by)
-    return rows[0] if rows else None
+ENGAGEMENT_TZ = ZoneInfo(os.getenv("APP_TIMEZONE", "Africa/Windhoek"))
+SUPPORTED_RULES = {
+    "profile_photo_added", "profile_completed", "daily_question_answered",
+    "quiz_completed", "first_post_created",
+}
 
 
-def _owner_for(entity_type, entity_id):
-    table_map = {
-        "post": ("chain_posts", ["profile_id"]),
-        "reel": ("chain_reels", ["profile_id"]),
-        "story": ("chain_status_posts", ["profile_id"]),
-        "live_room": ("chain_live_rooms", ["profile_id", "host_profile_id"]),
-    }
-    table_info = table_map.get(entity_type)
-    if not table_info:
-        return None
-    table, owner_columns = table_info
-    row = _first(table, {"id": entity_id}, columns="*", order_by=None) or {}
-    for column in owner_columns:
-        if row.get(column):
-            return row.get(column)
-    return None
+def local_today(now=None):
+    value = now or datetime.now(timezone.utc)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(ENGAGEMENT_TZ).date()
 
 
-def _notify(recipient_id, actor_id, event_type, title, body, target_url, entity_type=None, entity_id=None):
-    if not recipient_id or recipient_id == actor_id:
-        return False
-    created = False
-    try:
-        from services.notification_engine import create_notification as create_engine_notification
-
-        created = bool(
-            create_engine_notification(
-                recipient_profile_id=recipient_id,
-                actor_profile_id=actor_id,
-                event_type=event_type,
-                title=title,
-                body=body,
-                entity_type=entity_type,
-                entity_id=entity_id,
-                action_url=target_url,
-            )
-        )
-    except Exception:
-        created = False
-    if created:
-        return True
-    try:
-        from services.notification_service import create_notification
-
-        return create_notification(
-            profile_id=recipient_id,
-            actor_profile_id=actor_id,
-            title=title,
-            body=body,
-            n_type=event_type,
-            link_url=target_url,
-        )
-    except Exception:
-        return False
-
-
-def _set_count(table, entity_id, column, count):
-    safe_update(table, {column: count}, eq={"id": entity_id})
-
-
-def _reaction_config(entity_type):
-    return {
-        "post": {
-            "table": "chain_post_reactions",
-            "entity_column": "post_id",
-            "target_table": "chain_posts",
-            "count_column": "likes_count",
-            "target_url": f"/#post-{{id}}",
-            "event_type": "post_liked",
-            "title": "Post liked",
-            "body": "liked your post.",
-        },
-        "reel": {
-            "table": "chain_reel_reactions",
-            "entity_column": "reel_id",
-            "target_table": "chain_reels",
-            "count_column": "likes_count",
-            "target_url": "/reels/",
-            "event_type": "reel_liked",
-            "title": "Reel liked",
-            "body": "liked your reel.",
-        },
-        "story": {
-            "table": "chain_story_reactions",
-            "entity_column": "story_id",
-            "target_table": "chain_status_posts",
-            "count_column": "likes_count",
-            "target_url": f"/status/{{id}}",
-            "event_type": "story_liked",
-            "title": "Story liked",
-            "body": "liked your story.",
-        },
-        "live_room": {
-            "table": "chain_live_reactions",
-            "entity_column": "room_id",
-            "target_table": "chain_live_rooms",
-            "count_column": "likes_count",
-            "target_url": f"/live/room/{{id}}",
-            "event_type": "live_liked",
-            "title": "Live room liked",
-            "body": "liked your live room.",
-        },
-    }.get(entity_type)
-
-
-def toggle_like(profile_id, entity_type, entity_id):
-    config = _reaction_config(entity_type)
-    if not profile_id or not entity_id or not config:
-        return {"success": False, "error": "Invalid like target."}
-    if not table_exists(config["table"]):
-        return {"success": False, "error": f"{config['table']} is not available."}
-
-    filters = {
-        "profile_id": profile_id,
-        config["entity_column"]: entity_id,
-        "reaction_type": "like",
-    }
-    existing = _first(config["table"], filters, columns="id", order_by=None)
-    liked = not bool(existing)
-    if existing:
-        safe_delete(config["table"], eq={"id": existing["id"]})
-    else:
-        inserted = safe_insert(
-            config["table"],
-            {
-                **filters,
-                "created_at": _utcnow_iso(),
-            },
-        )
-        if inserted is None:
-            return {"success": False, "error": "Could not save like."}
-
-    count = safe_count(config["table"], filters={config["entity_column"]: entity_id, "reaction_type": "like"})
-    _set_count(config["target_table"], entity_id, config["count_column"], count)
-
-    if liked:
-        target_url = config["target_url"].format(id=entity_id)
-        _notify(
-            _owner_for(entity_type, entity_id),
-            profile_id,
-            config["event_type"],
-            config["title"],
-            config["body"],
-            target_url,
-            entity_type=entity_type,
-            entity_id=entity_id,
-        )
-    return {"success": True, "liked": liked, "count": count}
-
-
-def is_liked(profile_id, entity_type, entity_id):
-    config = _reaction_config(entity_type)
-    if not profile_id or not entity_id or not config:
-        return False
-    return bool(
-        _first(
-            config["table"],
-            {"profile_id": profile_id, config["entity_column"]: entity_id, "reaction_type": "like"},
-            columns="id",
-            order_by=None,
-        )
+def record_daily_engagement(conn, user_id, occurred_at=None):
+    """Idempotently record one qualifying activity for the user's local day."""
+    today = local_today(occurred_at)
+    inserted = conn.execute(
+        "INSERT INTO engagement_user_streaks "
+        "(user_id,current_streak,longest_streak,last_qualified_date) VALUES (%s,1,1,%s) "
+        "ON CONFLICT (user_id) DO NOTHING RETURNING user_id", (user_id, today)
+    ).fetchone()
+    row = conn.execute(
+        "SELECT current_streak, longest_streak, last_qualified_date "
+        "FROM engagement_user_streaks WHERE user_id=%s FOR UPDATE", (user_id,)
+    ).fetchone()
+    if inserted:
+        return {"current_streak": 1, "longest_streak": 1, "changed": True}
+    if not row:
+        raise RuntimeError("streak row disappeared during locked qualification")
+    current, longest, last_day = row
+    if last_day == today:
+        return {"current_streak": current, "longest_streak": longest, "changed": False}
+    next_current = current + 1 if last_day == today - timedelta(days=1) else 1
+    next_longest = max(longest, next_current)
+    conn.execute(
+        "UPDATE engagement_user_streaks SET current_streak=%s,longest_streak=%s,"
+        "last_qualified_date=%s,updated_at=NOW() WHERE user_id=%s",
+        (next_current, next_longest, today, user_id),
     )
+    return {"current_streak": next_current, "longest_streak": next_longest, "changed": True}
 
 
-def _comment_config(entity_type):
-    return {
-        "post": {
-            "table": "chain_post_comments",
-            "entity_column": "post_id",
-            "target_table": "chain_posts",
-            "count_column": "comments_count",
-            "target_url": f"/#post-{{id}}",
-            "event_type": "post_commented",
-            "title": "New comment",
-            "body": "commented on your post.",
-        },
-        "reel": {
-            "table": "chain_reel_comments",
-            "entity_column": "reel_id",
-            "target_table": "chain_reels",
-            "count_column": "comments_count",
-            "target_url": "/reels/",
-            "event_type": "reel_commented",
-            "title": "New reel comment",
-            "body": "commented on your reel.",
-        },
-        "live_room": {
-            "table": "chain_live_comments",
-            "entity_column": "room_id",
-            "target_table": "chain_live_rooms",
-            "count_column": "comments_count",
-            "target_url": f"/live/room/{{id}}",
-            "event_type": "live_commented",
-            "title": "New live comment",
-            "body": "commented in your live room.",
-        },
-    }.get(entity_type)
+def award_achievement(conn, user_id, code):
+    row = conn.execute(
+        "INSERT INTO engagement_user_achievements(achievement_id,user_id) "
+        "SELECT id,%s FROM engagement_achievements WHERE code=%s AND status='active' "
+        "ON CONFLICT DO NOTHING RETURNING achievement_id", (user_id, code)
+    ).fetchone()
+    return bool(row)
 
 
-def add_comment(profile_id, entity_type, entity_id, body):
-    config = _comment_config(entity_type)
-    clean = _clean_body(body)
-    if not profile_id or not entity_id or not config:
-        return {"success": False, "error": "Invalid comment target."}
-    if not clean:
-        return {"success": False, "error": "Comment cannot be empty."}
-    if not table_exists(config["table"]):
-        return {"success": False, "error": f"{config['table']} is not available."}
-
-    inserted = safe_insert(
-        config["table"],
-        {
-            "profile_id": profile_id,
-            config["entity_column"]: entity_id,
-            "body": clean,
-            "created_at": _utcnow_iso(),
-        },
-    )
-    if not inserted:
-        return {"success": False, "error": "Could not save comment."}
-
-    count = safe_count(config["table"], filters={config["entity_column"]: entity_id})
-    _set_count(config["target_table"], entity_id, config["count_column"], count)
-    _notify(
-        _owner_for(entity_type, entity_id),
-        profile_id,
-        config["event_type"],
-        config["title"],
-        config["body"],
-        config["target_url"].format(id=entity_id),
-        entity_type=entity_type,
-        entity_id=entity_id,
-    )
-    return {"success": True, "comment": inserted[0], "count": count}
+def award_for_activity(conn, user_id, activity, streak=None):
+    awarded = []
+    if activity in ("daily_question_answered", "quiz_completed"):
+        code = "daily_voice" if activity == "daily_question_answered" else "curious_mind"
+        if award_achievement(conn, user_id, code):
+            awarded.append(code)
+    if streak and streak.get("current_streak") >= 1 and award_achievement(conn, user_id, "first_vibe"):
+        awarded.append("first_vibe")
+    if streak and streak.get("current_streak") >= 7 and award_achievement(conn, user_id, "seven_day_vibe"):
+        awarded.append("seven_day_vibe")
+    return awarded
 
 
-def list_comments(entity_type, entity_id, limit=5):
-    config = _comment_config(entity_type)
-    if not config or not entity_id:
-        return []
-    comments = safe_select(
-        config["table"],
-        filters={config["entity_column"]: entity_id},
-        limit=limit,
-        order_by="created_at",
-        desc=True,
-    )
-    return list(reversed(comments))
+def user_has_completed_rule(conn, user_id, rule_type, starts_on, ends_on):
+    if rule_type == "profile_photo_added":
+        return bool(conn.execute("SELECT 1 FROM profile_media WHERE user_id=%s LIMIT 1", (user_id,)).fetchone())
+    if rule_type == "profile_completed":
+        row = conn.execute("SELECT bio FROM profile_core WHERE user_id=%s", (user_id,)).fetchone()
+        return bool(row and row[0] and str(row[0]).strip())
+    if rule_type == "daily_question_answered":
+        return bool(conn.execute(
+            "SELECT 1 FROM engagement_question_answers a JOIN engagement_questions q ON q.id=a.question_id "
+            "WHERE a.user_id=%s AND q.question_date BETWEEN %s AND COALESCE(%s,q.question_date) LIMIT 1",
+            (user_id, starts_on, ends_on),
+        ).fetchone())
+    if rule_type == "quiz_completed":
+        return bool(conn.execute(
+            "SELECT 1 FROM engagement_quiz_attempts WHERE user_id=%s AND completed_at::date BETWEEN %s AND COALESCE(%s,completed_at::date) LIMIT 1",
+            (user_id, starts_on, ends_on),
+        ).fetchone())
+    if rule_type == "first_post_created":
+        return bool(conn.execute(
+            "SELECT 1 FROM posts WHERE user_id=%s AND is_draft=FALSE AND deleted_at IS NULL "
+            "AND created_at::date BETWEEN %s AND COALESCE(%s,created_at::date) LIMIT 1",
+            (user_id, starts_on, ends_on),
+        ).fetchone())
+    raise ValueError("Unsupported challenge rule")
 
 
-def delete_comment(profile_id, entity_type, comment_id):
-    config = _comment_config(entity_type)
-    if not profile_id or not comment_id or not config:
-        return {"success": False, "error": "Invalid comment."}
-    existing = _first(config["table"], {"id": comment_id}, columns="id,profile_id," + config["entity_column"], order_by=None)
-    if not existing:
-        return {"success": False, "error": "Comment not found."}
-    if existing.get("profile_id") != profile_id:
-        return {"success": False, "error": "You can only delete your own comment."}
-    safe_delete(config["table"], eq={"id": comment_id, "profile_id": profile_id})
-    entity_id = existing.get(config["entity_column"])
-    count = safe_count(config["table"], filters={config["entity_column"]: entity_id})
-    _set_count(config["target_table"], entity_id, config["count_column"], count)
-    return {"success": True, "count": count}
+def get_dashboard(conn, user_id):
+    today = local_today()
+    question = conn.execute(
+        "SELECT id,prompt,privacy,question_date FROM engagement_questions "
+        "WHERE status='published' AND question_date=%s", (today,)
+    ).fetchone()
+    answer = None
+    public_answers = []
+    if question:
+        answer = conn.execute(
+            "SELECT answer,visibility FROM engagement_question_answers WHERE question_id=%s AND user_id=%s",
+            (question[0], user_id),
+        ).fetchone()
+        try:
+            public_answers = conn.execute(
+                """SELECT a.answer,a.created_at,u.username,u.first_name,u.avatar
+                   FROM engagement_question_answers a JOIN users u ON u.id=a.user_id
+                   WHERE a.question_id=%s AND a.visibility='public'
+                     AND u.account_status NOT IN ('suspended','blocked','rejected','deactivated','inactive','deleted')
+                     AND NOT EXISTS (SELECT 1 FROM profile_blocked pb
+                       WHERE (pb.blocker_id=%s AND pb.blocked_id=u.id)
+                          OR (pb.blocker_id=u.id AND pb.blocked_id=%s))
+                   ORDER BY a.created_at DESC LIMIT 20""", (question[0], user_id, user_id)
+            ).fetchall()
+        except Exception:
+            # If the optional blocking schema is unavailable, fail closed by
+            # showing no other responses rather than risking a privacy leak.
+            conn.rollback()
+            public_answers = []
+    quiz = conn.execute(
+        "SELECT id,title,description,publish_date FROM engagement_quizzes "
+        "WHERE status='published' AND publish_date=%s", (today,)
+    ).fetchone()
+    quiz_done = bool(quiz and conn.execute(
+        "SELECT 1 FROM engagement_quiz_attempts WHERE quiz_id=%s AND user_id=%s", (quiz[0], user_id)
+    ).fetchone())
+    streak = conn.execute(
+        "SELECT current_streak,longest_streak,last_qualified_date FROM engagement_user_streaks WHERE user_id=%s",
+        (user_id,),
+    ).fetchone()
+    challenges = conn.execute(
+        "SELECT c.id,c.title,c.description,c.rule_type,c.ends_on,uc.completed_at "
+        "FROM engagement_challenges c LEFT JOIN engagement_user_challenges uc "
+        "ON uc.challenge_id=c.id AND uc.user_id=%s WHERE c.status='published' "
+        "AND c.starts_on<=%s AND (c.ends_on IS NULL OR c.ends_on>=%s) ORDER BY c.ends_on NULLS LAST,c.id LIMIT 10",
+        (user_id, today, today),
+    ).fetchall()
+    achievements = conn.execute(
+        "SELECT a.code,a.name,a.description,a.icon,ua.earned_at FROM engagement_user_achievements ua "
+        "JOIN engagement_achievements a ON a.id=ua.achievement_id WHERE ua.user_id=%s "
+        "ORDER BY ua.earned_at DESC LIMIT 12", (user_id,)
+    ).fetchall()
+    leaderboard = conn.execute(
+        """SELECT u.username,u.first_name,MAX(a.score) AS score,MIN(a.completed_at) AS first_completed
+           FROM engagement_quiz_attempts a JOIN users u ON u.id=a.user_id
+           WHERE u.account_status NOT IN ('suspended','blocked','rejected','deactivated','inactive','deleted')
+           GROUP BY u.id,u.username,u.first_name ORDER BY score DESC,first_completed ASC LIMIT 10"""
+    ).fetchall()
+    return {"question": question, "answer": answer, "public_answers": public_answers, "quiz": quiz, "quiz_done": quiz_done,
+            "streak": streak, "challenges": challenges, "achievements": achievements, "leaderboard": leaderboard}
 
 
-def follow_profile(follower_id, following_id):
-    if not follower_id or not following_id:
-        return {"success": False, "error": "Invalid profile."}
-    if follower_id == following_id:
-        return {"success": False, "error": "You cannot follow yourself."}
-    if not table_exists("chain_follows"):
-        return {"success": False, "error": "Follow table is not available."}
-
-    existing = _first(
-        "chain_follows",
-        {"follower_profile_id": follower_id, "following_profile_id": following_id},
-        columns="id",
-        order_by=None,
-    )
-    if existing:
-        safe_delete("chain_follows", eq={"id": existing["id"]})
-        following = False
-    else:
-        inserted = safe_insert(
-            "chain_follows",
-            {
-                "follower_profile_id": follower_id,
-                "following_profile_id": following_id,
-                "created_at": _utcnow_iso(),
-            },
-        )
-        if inserted is None:
-            return {"success": False, "error": "Could not update follow state."}
-        following = True
-        _notify(
-            following_id,
-            follower_id,
-            "new_follower",
-            "New follower",
-            "started following you.",
-            f"/profile/{follower_id}",
-            entity_type="profile",
-            entity_id=following_id,
-        )
-
-    followers = safe_count("chain_follows", filters={"following_profile_id": following_id})
-    following_count = safe_count("chain_follows", filters={"follower_profile_id": follower_id})
-    safe_update("chain_profiles", {"followers_count": followers}, eq={"id": following_id})
-    safe_update("chain_profiles", {"following_count": following_count}, eq={"id": follower_id})
-    return {"success": True, "following": following, "followers_count": followers, "following_count": following_count}
-
-
-def unfollow_profile(follower_id, following_id):
-    if not follower_id or not following_id:
-        return {"success": False, "error": "Invalid profile."}
-    safe_delete("chain_follows", eq={"follower_profile_id": follower_id, "following_profile_id": following_id})
-    followers = safe_count("chain_follows", filters={"following_profile_id": following_id})
-    following_count = safe_count("chain_follows", filters={"follower_profile_id": follower_id})
-    safe_update("chain_profiles", {"followers_count": followers}, eq={"id": following_id})
-    safe_update("chain_profiles", {"following_count": following_count}, eq={"id": follower_id})
-    return {"success": True, "following": False, "followers_count": followers, "following_count": following_count}
-
-
-def is_following(follower_id, following_id):
-    return bool(
-        follower_id
-        and following_id
-        and _first(
-            "chain_follows",
-            {"follower_profile_id": follower_id, "following_profile_id": following_id},
-            columns="id",
-            order_by=None,
-        )
-    )
-
-
-def toggle_save(profile_id, item_type, item_id):
-    if item_type not in {"post", "reel"} or not profile_id or not item_id:
-        return {"success": False, "error": "Invalid saved item."}
-    if not table_exists("chain_saved_items"):
-        return {"success": False, "error": "Saved items table is not available."}
-    filters = {"profile_id": profile_id, "item_type": item_type, "item_id": item_id}
-    existing = _first("chain_saved_items", filters, columns="id", order_by=None)
-    saved = not bool(existing)
-    if existing:
-        safe_delete("chain_saved_items", eq={"id": existing["id"]})
-    else:
-        inserted = safe_insert("chain_saved_items", {**filters, "created_at": _utcnow_iso()})
-        if inserted is None:
-            return {"success": False, "error": "Could not save item."}
-    count = safe_count("chain_saved_items", filters={"item_type": item_type, "item_id": item_id})
-    return {"success": True, "saved": saved, "count": count}
-
-
-def get_saved_items(profile_id, limit=20):
-    if not profile_id:
-        return []
-    return safe_select("chain_saved_items", filters={"profile_id": profile_id}, limit=limit)
-
-
-def save_item(profile_id, item_type, item_id):
-    return toggle_save(profile_id, item_type, item_id)
-
-
-def react_to_post(profile_id, post_id, reaction_type="like"):
-    if reaction_type != "like":
-        reaction_type = "like"
-    return toggle_like(profile_id, "post", post_id)
-
-
-def react_to_live(room_id, profile_id, reaction_type="like"):
-    if reaction_type != "like":
-        reaction_type = "like"
-    return toggle_like(profile_id, "live_room", room_id)
-
-
-def comment_on_post(profile_id, post_id, body):
-    result = add_comment(profile_id, "post", post_id, body)
-    return result.get("comment") if result.get("success") else None
-
-
-def comment_on_live(room_id, profile_id, body):
-    return add_comment(profile_id, "live_room", room_id, body)
+def get_homepage_teaser(conn, user_id):
+    """One bounded, user-scoped query for the authenticated homepage card."""
+    today = local_today()
+    row = conn.execute(
+        """SELECT
+             (SELECT id FROM engagement_questions WHERE status='published' AND question_date=%s LIMIT 1),
+             (SELECT id FROM engagement_quizzes WHERE status='published' AND publish_date=%s LIMIT 1),
+             COALESCE((SELECT current_streak FROM engagement_user_streaks WHERE user_id=%s), 0),
+             COALESCE((SELECT longest_streak FROM engagement_user_streaks WHERE user_id=%s), 0)
+        """, (today, today, user_id, user_id)
+    ).fetchone()
+    return {"question_id": row[0], "quiz_id": row[1], "current_streak": row[2], "longest_streak": row[3]} if row else {}

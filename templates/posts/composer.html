@@ -1,0 +1,109 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Create Post - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/posts.css?v=creative3">
+  <link rel="stylesheet" href="/static/css/photo-editor.css?v=studio20261208r4">
+{% endblock %}
+{% block header_title %}Create Post{% endblock %}
+{% block content %}
+{% from 'profile/partials/_icons.html' import icon %}
+<div class="composer" data-testid="composer-page">
+  <form id="composer-form" class="composer__form" data-testid="composer-form">
+    <div class="composer__user">
+      <div class="composer__avatar">
+        {% set cu = current_user() %}
+        {% if cu and cu.avatar %}
+          <img src="{{ cu.avatar }}" alt="" class="composer__avatar-img">
+        {% else %}
+          <div class="composer__avatar-placeholder">{{ cu.first_name[0] if cu else '?' }}</div>
+        {% endif %}
+      </div>
+      <span class="composer__name">{{ cu.first_name if cu else '' }}</span>
+    </div>
+
+    <textarea class="composer__textarea" id="composer-content" aria-label="Post caption" placeholder="What’s on your mind?" rows="2" data-testid="composer-textarea"></textarea>
+
+    <div class="nv-compose-creative">
+      <button type="button" data-creative="emoji">☺ Emoji</button>
+      <button type="button" data-creative="feeling">♡ Feeling</button>
+      <button type="button" data-creative="activity">✦ Activity</button>
+      <button type="button" data-creative="style">Aa Text style</button>
+      <button type="button" data-creative="caption">✎ Caption ideas</button>
+      <span id="nv-compose-count" aria-live="off"></span>
+    </div>
+    <div id="nv-creative-panel" hidden></div>
+    <details class="nv-text-card">
+      <summary>Create a colourful text card</summary>
+      <label>Background <select id="nv-card-theme"><option value="berry">Berry</option><option value="ocean">Ocean</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="night">Midnight</option></select></label>
+      <label>Sticker <select id="nv-card-sticker"><option value="">None</option><option>❤️</option><option>✨</option><option>🎉</option><option>🔥</option><option>🌸</option><option>🇳🇦</option><option>😎</option></select></label>
+      <canvas id="nv-card-preview" width="1080" height="1080" aria-label="Text card preview"></canvas>
+      <button type="button" id="nv-card-add">Add text card to post</button>
+    </details>
+    <div id="media-preview" class="post-stage" data-testid="media-preview" hidden></div>
+    <div id="post-strip" class="post-strip" aria-label="Selected media"></div>
+    <div id="post-tools" class="post-tools" hidden>
+      <button type="button" data-move="-1" aria-label="Move earlier">{{ icon('arrow-left',18) }}</button>
+      <span id="post-position"></span>
+      <button type="button" data-move="1" aria-label="Move later">{{ icon('arrow-right',18) }}</button>
+      <button type="button" id="post-photo-edit">{{ icon('sliders',16) }} Edit photo</button>
+      <button type="button" id="post-collage" hidden>Make collage</button><button type="button" id="post-remove">Remove</button>
+    </div>
+    <div class="composer__toolbar">
+      <div class="composer__actions">
+        <button type="button" class="composer__btn" onclick="document.getElementById('media-input').click()" data-testid="composer-add-media">
+          {{ icon('image', 20) }} Photos / videos
+        </button>
+        <button type="button" class="composer__btn" id="nv-add-gif">GIF</button>
+        <input type="file" id="nv-gif-input" accept="image/gif,.gif" hidden>
+        <input type="file" id="media-input" accept="image/*,video/*" multiple style="display:none">
+        <button type="button" class="composer__btn" onclick="togglePoll()" data-testid="composer-add-poll">
+          {{ icon('bar-chart', 18) }} Poll
+        </button>
+        <label class="composer__toggle">
+          <input type="checkbox" id="composer-nsfw" data-testid="composer-nsfw">
+          <span>Sensitive content</span>
+        </label>
+      </div>
+      <div class="composer__vis-select">
+        <select aria-label="Post audience" id="composer-visibility" data-testid="composer-visibility">
+          <option value="public">Public</option>
+          <option value="followers">Followers</option>
+          <option value="friends">Friends</option>
+          <option value="private">Private</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="poll-section" class="composer__poll" style="display:none" data-testid="composer-poll">
+      <input type="text" id="poll-question" class="composer__input" placeholder="Poll question..." data-testid="poll-question">
+      <div id="poll-options">
+        <input type="text" class="composer__input composer__poll-option" placeholder="Option 1" data-testid="poll-option-0">
+        <input type="text" class="composer__input composer__poll-option" placeholder="Option 2" data-testid="poll-option-1">
+      </div>
+      <button type="button" class="composer__btn composer__btn--small" onclick="addPollOption()" data-testid="poll-add-option">+ Add Option</button>
+      <label class="composer__toggle">
+        <input type="checkbox" id="poll-multiple" data-testid="poll-multiple">
+        <span>Allow multiple choices</span>
+      </label>
+    </div>
+
+
+
+    <details class="nv-text-card"><summary>Schedule a text post</summary><label>Publish at <input type="datetime-local" id="nv-schedule-date"></label><p>Uses your device's local time. Text-only posts for now.</p><button type="button" id="nv-schedule-submit">Schedule post</button></details>
+    <p id="post-status" role="status" aria-live="polite"></p><div class="composer__actions-bar">
+      <button type="button" class="btn btn--action" onclick="submitPost()" data-testid="composer-submit">Share post</button>
+      <button type="button" class="btn btn--outline" onclick="saveDraft()" data-testid="composer-draft">Save Draft</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/posts.js?v=composer-dec08"></script>
+<script src="/static/js/photo-editor.js?v=studio20261208r4"></script>
+<script src="/static/js/post-composer.js?v=creative6"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Dating conversation{% endblock %}
+{% block header_title %}Dating conversation{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/dating-setup.css?v=20261211nav2"><link rel="stylesheet" href="/static/css/dating-social.css?v=14"><script defer src="/static/js/dating-social.js?v=14"></script>{% endblock %}
+{% block content %}
+<section class="ds-shell ds-chat"><a href="{{ url_for('dating_bp.discover',tab='matches') }}">← Matches</a><h2>{{ name }}</h2>
+<div class="nd-thread" aria-live="polite">{% for sender,body,created in messages %}<article class="ds-chat-bubble {{ 'mine' if sender==uid else 'theirs' }}"><strong>{{ 'You' if sender==uid else name }}</strong><p style="overflow-wrap:anywhere;white-space:pre-wrap">{{ body }}</p><small>{{ created.strftime("%d %b · %H:%M") if created else "" }}</small></article>{% else %}<p>Start a conversation with your match.</p>{% endfor %}</div><button type="button" id="nd-sync">Check for new messages</button><small id="nd-sync-status" role="status"></small>
+<details class="ds-card ds-icebreakers"><summary>✦ Break the ice</summary><p>Choose a conversation starter, then edit it before sending.</p>{% for prompt in ['What is your ideal weekend?','What song always makes you smile?','What is one place you would love to visit?','What is something you are passionate about?','What does a perfect first date look like to you?'] %}<button type="button" data-icebreaker="{{ prompt }}">{{ prompt }}</button>{% endfor %}</details><script defer src="/static/js/dating-icebreakers.js?v=1"></script><form method="post" class="ds-form ds-chat-compose"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Message<textarea name="body" required maxlength="2000" rows="3"></textarea></label><button type="submit">Send</button></form></section>
+{% endblock %}
+
+{% block profile_shell_header %}{% include "matches/_dating_nav.html" %}{% endblock %}
+{% block member_navigation %}{% include "matches/_dating_bottom.html" %}{% endblock %}
+{% block body_class %}nv-dating-page{% endblock %}

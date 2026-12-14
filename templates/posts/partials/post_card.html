@@ -1,0 +1,66 @@
+<div class="post-card" data-post-id="{{ post.id }}" data-testid="post-card">
+  <div class="post-card__header">
+    <a href="/profile/@{{ post.username }}" class="post-card__user">
+      {% if post.avatar %}
+        <img src="{{ post.avatar }}" alt="" class="post-card__avatar">
+      {% else %}
+        <div class="post-card__avatar-placeholder">{{ post.first_name[0] if post.first_name else '?' }}</div>
+      {% endif %}
+      <div class="post-card__user-info">
+        <span class="post-card__name">{{ post.first_name }}</span>
+        <span class="post-card__username">@{{ post.username }}</span>
+      </div>
+    </a>
+    <span class="post-card__time">{{ post.created_at.strftime('%b %d, %Y') if post.created_at else '' }}</span>
+  </div>
+
+  <div class="post-card__body">
+    <a href="/posts/{{ post.id }}" class="post-card__link">
+      {% if post.content_html %}
+        <div class="post-card__content">{{ post.content_html | safe }}</div>
+      {% elif post.content %}
+        <div class="post-card__content">{{ post.content }}</div>
+      {% endif %}
+    </a>
+
+    {% if post.media %}
+      <div class="post-card__media">
+        {% for m in post.media %}
+          {% if m.media_type == 'image' or m.media_type == 'gif' %}
+            <img src="{{ m.storage_path }}" alt="" class="post-card__img" loading="lazy">
+          {% elif m.media_type == 'video' %}
+            <video src="{{ m.storage_path }}" class="post-card__video" controls preload="metadata"></video>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if post.poll_options %}
+      <div class="post-card__poll" data-post-id="{{ post.id }}">
+        {% include 'posts/partials/poll.html' %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="post-card__stats">
+    <span>{{ post.like_count }} likes</span>
+    <span>{{ post.comment_count }} comments</span>
+  </div>
+
+  <div class="post-card__actions">
+    <button class="post-action {% if post.viewer_liked %}post-action--active{% endif %}"
+            onclick="toggleLike({{ post.id }})" data-testid="card-like">
+      {{ icon('heart', 14) }}
+    </button>
+    <a href="/posts/{{ post.id }}" class="post-action" data-testid="card-comment">
+      {{ icon('message-circle', 14) }}
+    </a>
+    <button class="post-action {% if post.viewer_saved %}post-action--active{% endif %}"
+            onclick="toggleSave({{ post.id }})" data-testid="card-save">
+      {{ icon('bookmark', 14) }}
+    </button>
+    <button class="post-action" onclick="sharePost({{ post.id }})" data-testid="card-share">
+      {{ icon('share-2', 14) }}
+    </button>
+  </div>
+</div>

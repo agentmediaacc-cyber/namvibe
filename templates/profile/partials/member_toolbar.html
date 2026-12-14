@@ -1,0 +1,4 @@
+<header class="member-toolbar"><div>
+<button type="button" class="member-menu-toggle" data-command-center-open aria-label="Open profile menu" aria-haspopup="dialog" aria-controls="profileCommandCenter" aria-expanded="false">{{ icon('menu',20) }}</button>
+{% if editing|default(false) %}<h1>Edit profile</h1><a href="/profile">View profile</a>{% else %}<span>My profile</span><a href="/profile/settings" aria-label="Settings">{{ icon('settings',20) }}</a>{% endif %}
+</div></header>

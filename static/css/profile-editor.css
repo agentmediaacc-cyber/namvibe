@@ -1,0 +1,22 @@
+.member-editor {background:var(--bg,#f5f5f7);}
+.member-editor .editor-body {width:min(100% - 24px,680px);margin:20px auto 48px;}
+.member-editor .profile-form {display:grid;gap:10px;margin:0;padding:0;}
+.member-editor .editor-panel {border:1px solid var(--border,#dddde2);border-radius:14px;background:var(--surface,#fff);overflow:hidden;}
+.member-editor summary {display:flex;align-items:center;gap:10px;min-height:50px;padding:10px 16px;cursor:pointer;list-style:none;color:var(--text);font-size:1rem;font-weight:650;}
+.member-editor summary::-webkit-details-marker {display:none;}
+.member-editor summary::after {content:'';width:7px;height:7px;margin-left:auto;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);}
+.member-editor details[open]>summary::after {transform:rotate(225deg);}
+.member-editor summary .nv-icon {width:18px;height:18px;color:var(--primary);flex:none;}
+.member-editor .editor-fields {display:grid;gap:14px;padding:6px 16px 18px;}
+.member-editor .editor-fields h2,.member-editor .editor-fields h3 {font-size:.96rem;margin:8px 0 0;}
+.member-editor .form-group,.member-editor .form-row {min-width:0;margin:0;}
+.member-editor .form-group label {font-size:.9rem;}
+.member-editor :is(input:not([type=checkbox]):not([type=hidden]),select,textarea) {width:100%;box-sizing:border-box;min-height:42px;font-size:1rem;}
+.member-editor .goals-grid,.member-editor .interest-options {display:flex;flex-wrap:wrap;gap:6px;}
+.member-editor :is(.goal-card,.interest-option) {position:relative;display:inline-flex;align-items:center;gap:6px;width:auto;min-height:36px;margin:0;padding:6px 10px;border-radius:8px;border:1px solid var(--border,#dedde2);color:var(--text);background:var(--surface);font-size:.88rem;cursor:pointer;}
+.member-editor :is(.goal-card,.interest-option) input[type=checkbox] {position:static;display:inline-block;width:15px;height:15px;opacity:1;accent-color:var(--primary);}
+.member-editor :is(.goal-card,.interest-option):has(:checked) {border-color:var(--primary);}
+.member-editor .interest-chip {padding:0;border:0;background:none;color:inherit;}
+.member-editor .form-actions {display:flex;justify-content:flex-end;gap:8px;padding:4px 0;margin:0;}
+.member-editor .editor-prompts {margin-top:14px;}
+@media(max-width:540px){.member-editor .form-row {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}}

@@ -1,0 +1,103 @@
+{% extends 'profile/base_profile.html' %}
+{% from 'profile/partials/_icons.html' import icon %}
+{% block title %}Reel - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/reels.css">
+{% endblock %}
+{% block header_title %}Reel{% endblock %}
+{% block content %}
+<div class="reel-player" data-testid="reel-player-page">
+  {% if reel %}
+    <div class="reel-player__main">
+      {% for m in reel.media %}
+        {% if m.media_type == 'video' %}
+          <video class="reel-player__video" src="{{ m.media_url or m.storage_path }}" poster="{{ m.thumbnail_path or '' }}"
+                 controls autoplay playsinline loop preload="metadata" data-reel-id="{{ reel.id }}" data-reel-duration="{{ reel.duration_ms or m.duration_ms or 0 }}"></video>
+        {% elif m.media_type == 'image' or m.media_type == 'gif' %}
+          <img class="reel-player__video" src="{{ m.media_url or m.storage_path }}" alt="">
+        {% endif %}
+      {% endfor %}
+
+      <div class="reel-player__info">
+        <a href="/profile/@{{ reel.username }}" class="reel-player__user">
+          {% if reel.avatar %}
+            <img src="{{ reel.avatar }}" alt="" class="reel-player__avatar">
+          {% else %}
+            <div class="reel-player__avatar-placeholder">{{ reel.first_name[0] if reel.first_name else '?' }}</div>
+          {% endif %}
+          <span class="reel-player__username">@{{ reel.username }}</span>
+        </a>
+        {% if reel.caption_html %}
+          <div class="reel-player__caption">{{ reel.caption_html | safe }}</div>
+        {% elif reel.caption %}
+          <div class="reel-player__caption">{{ reel.caption }}</div>
+        {% endif %}
+        {% if reel.music %}
+          <div class="reel-player__music">🎵 {{ reel.music.title }}{% if reel.music.artist %} — {{ reel.music.artist }}{% endif %}</div>
+        {% endif %}
+      </div>
+
+      <div class="reel-player__actions" data-testid="reel-actions">
+        <button class="reel-action {% if reel.viewer_liked %}reel-action--active{% endif %}"
+                onclick="window.likeReel({{ reel.id }})" data-testid="reel-like">
+          {{ icon('heart',22) }}<span>{{ reel.like_count }}</span>
+        </button>
+        <button class="reel-action" onclick="window.focusComment({{ reel.id }})" data-testid="reel-comment">
+          {{ icon('message-circle',22) }}<span>{{ reel.comment_count }}</span>
+        </button>
+        <button class="reel-action {% if reel.viewer_saved %}reel-action--active{% endif %}"
+                onclick="window.saveReel({{ reel.id }})" data-testid="reel-save">
+          🔖<span>{{ reel.save_count }}</span>
+        </button>
+        <button class="reel-action" onclick="window.shareReel({{ reel.id }})" data-testid="reel-share">
+          ↗<span>{{ reel.share_count }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="reel-player__comments" data-testid="reel-comments">
+      <h3 class="reel-player__comments-title">Comments</h3>
+      <div class="reel-player__comment-form">
+        <textarea class="reel-player__comment-input" id="reel-comment-input" placeholder="Write a comment..." rows="2" data-testid="reel-comment-input"></textarea>
+        <button class="btn btn--action btn--small" onclick="window.addComment({{ reel.id }})" data-testid="reel-comment-submit">Post</button>
+      </div>
+      <div id="reel-comments-list" data-testid="reel-comments-list">
+        {% if comments %}
+          {% for c in comments %}
+            {% include 'reels/partials/comment.html' %}
+          {% endfor %}
+        {% else %}
+          <p class="reel-player__no-comments">No comments yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state__icon">🎬</div>
+      <div class="empty-state__message">Reel not found.</div>
+    </div>
+  {% endif %}
+</div>
+
+<div id="reel-share-modal" class="modal" style="display:none" data-testid="reel-share-modal">
+  <div class="modal__backdrop" onclick="closeReelShare()"></div>
+  <div class="modal__content">
+    <div class="modal__header">
+      <h3>Share Reel</h3>
+      <button class="modal__close" onclick="closeReelShare()">&times;</button>
+    </div>
+    <div class="modal__body">
+      <button class="share-btn" onclick="shareReelToFeed()" data-testid="share-reel-feed">Share to Feed</button>
+      <button class="share-btn" onclick="copyReelLink()" data-testid="share-reel-copy">Copy Link</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/reels.js?v=c8fa031"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

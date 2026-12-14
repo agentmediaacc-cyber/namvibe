@@ -1,0 +1,70 @@
+{% extends 'profile/base_profile.html' %}
+{% from 'profile/partials/_icons.html' import icon %}
+{% block title %}Call History - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/calls.css">
+{% endblock %}
+{% block body_class %}calls-page{% endblock %}
+{% block header_title %}Call History{% endblock %}
+{% block content %}
+<div class="call-history" data-testid="call-history-page">
+  <script defer src="/static/js/friend-communication.js?v=20261208b"></script>
+  {% include 'profile/partials/friend_contacts.html' %}
+  {% if missed %}
+  <section class="call-history__section" data-testid="call-missed-section">
+    <h2 class="call-history__heading">Missed calls</h2>
+    {% for m in missed %}
+      <div class="call-row call-row--missed" data-testid="call-missed">
+        <div class="call-row__avatar">
+          {% if m.caller_avatar %}
+            <img src="{{ m.caller_avatar }}" alt="" class="call-row__avatar-img">
+          {% else %}
+            <div class="call-row__avatar-ph">{{ (m.caller_first_name or m.caller_username or '?')[0] }}</div>
+          {% endif %}
+        </div>
+        <div class="call-row__body">
+          <span class="call-row__name">{{ m.caller_first_name or m.caller_username }}</span>
+          <span class="call-row__meta">{{ icon('phone-off',16) }} Missed {{ 'video' if m.call_type == 'video' else 'voice' }} call · {{ m.attempted_at.strftime('%b %d, %H:%M') if m.attempted_at else '' }}</span>
+        </div>
+        <a href="/profile/@{{ m.caller_username }}" class="btn btn--outline btn--small">Profile</a>
+      </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="call-history__section" data-testid="call-history-section">
+    <h2 class="call-history__heading">Recent calls</h2>
+    {% if history %}
+      {% for h in history %}
+        <div class="call-row" data-testid="call-history-row">
+          <div class="call-row__avatar">
+            {% if h.other_avatar %}
+              <img src="{{ h.other_avatar }}" alt="" class="call-row__avatar-img">
+            {% else %}
+              <div class="call-row__avatar-ph">{{ (h.other_first_name or h.other_username or '?')[0] }}</div>
+            {% endif %}
+          </div>
+          <div class="call-row__body">
+            <span class="call-row__name">{{ h.other_first_name or h.other_username }}</span>
+            <span class="call-row__meta">
+              {{ '→' if h.direction == 'outgoing' else '←' }}
+              {% if h.status == 'ended' %}{{ icon('check-circle',16) }}{% elif h.status == 'missed' %}{{ icon('phone-off',16) }}{% elif h.status == 'rejected' %}{{ icon('x-circle',16) }}{% elif h.status == 'cancelled' %}{{ icon('x',16) }}{% endif %}
+              {{ h.status }} · {{ 'video' if h.call_type == 'video' else 'voice' }}
+              {% if h.duration_ms %}
+                · {{ (h.duration_ms / 1000) | round(0, 'floor') | int // 60 }}m {{ (h.duration_ms / 1000) | round(0, 'floor') | int % 60 }}s
+              {% endif %}
+              · {{ h.created_at.strftime('%b %d, %H:%M') if h.created_at else '' }}
+            </span>
+          </div>
+          {% if h.other_user_id and h.other_username %}<button type="button" class="btn btn--action btn--small" data-friend-call="{{ h.other_user_id }}" data-call-type="{{ 'video' if h.call_type == 'video' else 'voice' }}" data-testid="call-back">Call back</button>{% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state__icon">{{ icon('phone',28) }}</div>
+        <div class="empty-state__message">No calls yet. Start one from a chat or profile.</div>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

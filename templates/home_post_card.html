@@ -1,0 +1,64 @@
+{% from 'profile/partials/_icons.html' import icon %}
+<article class="post-card homepage-post-card" data-post-id="{{ post.id }}" data-testid="homepage-post-card">
+  <div class="post-card__header">
+    <a href="/profile/@{{ post.username }}" class="post-card__user">
+      {% if post.avatar and (session.get('user_id') or not post.avatar.startswith('/profile/photo/')) %}
+        <img src="{{ post.avatar }}" alt="" class="post-card__avatar" loading="lazy" decoding="async">
+      {% else %}
+        <div class="post-card__avatar-placeholder">{{ post.first_name[0] if post.first_name else '?' }}</div>
+      {% endif %}
+      <span class="post-card__user-info">
+        <span class="post-card__name">{{ post.first_name or post.username }}</span>
+        <span class="post-card__username">@{{ post.username }}</span>
+      </span>
+    </a>
+    <time class="post-card__time" datetime="{{ post.created_at.isoformat() if post.created_at else '' }}">
+      {{ post.created_at.strftime('%b %d, %Y') if post.created_at else '' }}
+    </time>
+    {% if show_actions and session.get('user_id') == post.user_id %}
+    <details class="nv-owner-menu"><summary aria-label="Manage your post">{{ icon("more-horizontal",22) }}</summary><div class="nv-owner-options">
+      <div class="nv-owner-heading">Manage post</div><a href="/posts/{{ post.id }}/edit">{{ icon("edit",18) }} Edit post</a><button type="button" data-owner-delete><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg> Delete post</button>
+      <label>Who can see this?<select data-owner-setting="visibility">{% for value,label in [('public','Public'),('followers','Followers'),('friends','Friends'),('private','Only me')] %}<option value="{{ value }}" {% if post.visibility == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label><input type="checkbox" data-owner-setting="allow_sharing" {% if post.allow_sharing %}checked{% endif %}> Allow sharing</label>
+      <label><input type="checkbox" data-owner-setting="allow_comments" {% if post.allow_comments %}checked{% endif %}> Allow comments</label>
+      <small role="status" data-owner-status></small>
+    </div></details>
+    {% elif show_actions and session.get('user_id') %}
+    <details class="nv-owner-menu"><summary aria-label="Post preferences">{{ icon("more-horizontal",22) }}</summary><div class="nv-owner-options"><div class="nv-owner-heading">Your feed</div><button type="button" data-feed-pref="hide">Hide post</button><button type="button" data-feed-pref="not_interested">Not interested <small>See fewer posts from this account for 7 days</small></button><small role="status" data-pref-status></small></div></details>
+    {% endif %}
+  </div>
+
+  <div class="post-card__body">
+    <a href="/posts/{{ post.id }}" class="post-card__link">
+      {% if post.content %}<div class="post-card__content">{{ post.content }}</div>{% endif %}
+    </a>
+    {% if post.media %}
+      <div class="post-card__media">
+        {% for media in post.media %}
+          {% if media.media_type in ('image', 'gif') %}
+            <img src="{{ media.media_url or media.storage_path }}" alt="" class="post-card__img" loading="lazy" decoding="async">
+          {% elif media.media_type == 'video' %}
+            <video muted loop controlslist="nodownload" src="{{ media.media_url or media.storage_path }}" class="post-card__video" controls playsinline preload="none" data-feed-video></video>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="post-card__stats">
+    <span>{{ post.like_count or 0 }} likes</span>
+    <span>{{ post.comment_count or 0 }} comments</span>
+  </div>
+
+  {% if show_actions %}
+    <div class="post-card__actions" aria-label="Post actions">
+      <button type="button" class="post-action{% if post.viewer_liked %} post-action--active{% endif %}" onclick="window.toggleLike({{ post.id }})" data-testid="homepage-post-like" aria-label="Like post; hold for reactions" aria-expanded="false" aria-haspopup="true" aria-pressed="{{ 'true' if post.viewer_liked else 'false' }}">{{ icon('heart',20) }}<span class="nv-action-label">Like</span></button>
+      <a href="/posts/{{ post.id }}" class="post-action" data-testid="homepage-post-comment" aria-label="Comment on post" aria-expanded="false">{{ icon('message-circle',20) }}<span class="nv-action-label">Comment</span></a>
+      <button type="button" class="post-action{% if post.viewer_saved %} post-action--active{% endif %}" onclick="window.toggleSave({{ post.id }})" data-testid="homepage-post-save" aria-label="Save post" aria-pressed="{{ 'true' if post.viewer_saved else 'false' }}">{{ icon('bookmark',20) }}<span class="nv-action-label">Save</span></button>
+      <button {% if not post.allow_sharing or post.visibility != "public" %}hidden disabled{% endif %} type="button" class="post-action" onclick="window.sharePost({{ post.id }})" data-testid="homepage-post-share" aria-label="Share post">{{ icon('share-2',20) }}<span class="nv-action-label">Share</span></button>
+    </div>
+    <div class="nv-reactions" hidden><div>{% for key,emoji,label in [('like','👍','Like'),('love','❤️','Love'),('laugh','😂','Laugh'),('wow','😮','Wow'),('sad','😢','Sad'),('angry','😠','Angry')] %}<button type="button" data-nv-reaction="{{ key }}" aria-label="{{ label }}">{{ emoji }}</button>{% endfor %}</div><small data-nv-reaction-status role="status"></small></div>
+    <div class="nv-inline-comments" hidden><div data-nv-comments-list></div><div class="nv-reply-banner" hidden><span></span><button type="button" data-cancel-reply aria-label="Cancel reply">×</button></div><form data-nv-comment-form><div class="nv-comment-label"><textarea aria-label="Write a comment" name="content" maxlength="1000" rows="2" placeholder="Say something…"></textarea><button type="button" class="nv-comment-camera" aria-label="Attach photo or video">{{ icon('camera',22) }}</button><input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden><button type="button" class="nv-comment-emoji" aria-label="Insert emoji" aria-expanded="false">{{ icon('smile',22) }}</button></div><button type="submit" aria-label="Send comment">{{ icon('send',20) }}</button></form><div class="nv-comment-preview" hidden><span></span><button type="button" data-remove-comment-media aria-label="Remove attachment">×</button></div><div class="nv-comment-emoji-picker" hidden aria-label="Choose an emoji">{% for emoji in ['😀','😃','😄','😁','😂','🤣','😊','😍','🥰','😘','😎','🤩','😉','🙃','😅','😇','🤔','😮','😢','😭','😡','❤️','💕','💖','💯','🔥','✨','🎉','🙏','👏','👍','🙌','🤝','💪','🌹','🥳','🫶','💜','💙','🇳🇦'] %}<button type="button" data-comment-emoji="{{ emoji }}" aria-label="Insert {{ emoji }}">{{ emoji }}</button>{% endfor %}</div><small data-nv-comment-status role="status"></small></div>
+  {% endif %}
+
+</article>

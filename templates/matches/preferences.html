@@ -1,0 +1,93 @@
+{% extends 'profile/base_profile.html' %}
+
+{% block title %}Matching Preferences – {{ app_name }}{% endblock %}
+{% block header_title %}Matching Preferences{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/matching.css">
+{% endblock %}
+{% block header_actions %}
+  <a href="/matches" class="btn btn-ghost btn-sm">Back to matches</a>
+  <a href="/matches/dating/settings" class="btn btn-ghost btn-sm">Independent dating settings</a>
+{% endblock %}
+
+{% block content %}
+<div class="match-shell">
+  <section class="match-hero">
+    <div>
+      <p class="match-kicker">Your priorities</p>
+      <h2 class="match-title">Tell us what matters most</h2>
+      <p class="match-copy">Your preferences are validated server-side and used to filter and rank real users safely.</p>
+    </div>
+    <div class="match-hero__stats">
+      {% for item in preference_labels %}
+        <div class="match-stat">
+          <span class="match-stat__value">✓</span>
+          <span class="match-stat__label">{{ item }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <form method="post" class="match-form" data-testid="match-preferences-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="match-form__grid">
+      <label class="match-field">
+        <span>Minimum age</span>
+        <input type="number" name="min_age" min="18" max="99" value="{{ preferences.min_age }}" inputmode="numeric">
+      </label>
+      <label class="match-field">
+        <span>Maximum age</span>
+        <input type="number" name="max_age" min="18" max="99" value="{{ preferences.max_age }}" inputmode="numeric">
+      </label>
+      <label class="match-field">
+        <span>Maximum distance (km)</span>
+        <input type="number" name="max_distance_km" min="1" max="5000" value="{{ preferences.max_distance_km }}" inputmode="numeric">
+      </label>
+      <label class="match-field">
+        <span>Preferred genders</span>
+        <input type="text" name="preferred_genders" value="{{ preferences.preferred_genders|join(', ') }}" placeholder="female, male">
+      </label>
+      <label class="match-field">
+        <span>Relationship goals</span>
+        <input type="text" name="relationship_types" value="{{ preferences.relationship_types|join(', ') }}" placeholder="serious, long_term">
+      </label>
+      <label class="match-field">
+        <span>Languages</span>
+        <input type="text" name="languages" value="{{ preferences.languages|join(', ') }}" placeholder="English, Oshiwambo">
+      </label>
+      <label class="match-field">
+        <span>Important interests</span>
+        <input type="text" name="interest_prefs" value="{{ preferences.interest_prefs|join(', ') }}" placeholder="travel, music">
+      </label>
+      <label class="match-field">
+        <span>Lifestyle preferences</span>
+        <input type="text" name="lifestyle_prefs" value="{{ preferences.lifestyle_prefs|join(', ') }}" placeholder="non_smoker, active">
+      </label>
+      <label class="match-field">
+        <span>Personality traits</span>
+        <input type="text" name="personality_traits" value="{{ preferences.personality_traits|join(', ') }}" placeholder="calm, outgoing">
+      </label>
+      <label class="match-field">
+        <span>Preferred religions</span>
+        <input type="text" name="preferred_religions" value="{{ preferences.preferred_religions|join(', ') }}" placeholder="optional">
+      </label>
+      <label class="match-field">
+        <span>Education preferences</span>
+        <input type="text" name="education_preferences" value="{{ preferences.education_preferences|join(', ') }}" placeholder="degree, trade_school">
+      </label>
+      <label class="match-field">
+        <span>Children preferences</span>
+        <input type="text" name="children_preference" value="{{ preferences.children_preference|join(', ') }}" placeholder="open, no, yes">
+      </label>
+      <label class="match-field">
+        <span>Preferred locations</span>
+        <input type="text" name="preferred_locations" value="{{ preferences.preferred_locations|join(', ') }}" placeholder="Windhoek, Namibia">
+      </label>
+    </div>
+    <div class="match-form__actions">
+      <button type="submit" class="btn btn-primary">Save preferences</button>
+      <a href="/matches" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

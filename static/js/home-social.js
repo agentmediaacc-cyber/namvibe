@@ -1,0 +1,504 @@
+/* Social home interactions: stories, safe media preview, and realtime refresh. */
+(function () {
+  'use strict';
+  var rail = document.querySelector('[data-story-rail]');
+  if (!rail) return;
+  var viewer = document.querySelector('[data-story-viewer]');
+  var editor = document.querySelector('[data-media-editor]');
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var storyButtons = function () { return Array.prototype.slice.call(rail.querySelectorAll('[data-story-id]')); };
+  var expiryTimer;
+  function storyStats(button) {
+    var views = Number(button.dataset.storyViews) || 0;
+    var shares = Number(button.dataset.storyShares) || 0;
+    return views + (views === 1 ? ' viewer' : ' viewers') + ' · ' + shares + (shares === 1 ? ' sharer' : ' sharers');
+  }
+  function syncOwnStory() {
+    window.clearTimeout(expiryTimer);
+    var nearest = Infinity;
+    var authors = new Set();
+    storyButtons().forEach(function (button) {
+      var expiry = Number(button.dataset.storyExpiry);
+      if (expiry <= Date.now()) { button.remove(); return; }
+      if (Number.isFinite(expiry)) nearest = Math.min(nearest, expiry);
+      var author = button.dataset.storyAuthor;
+      button.hidden = authors.has(author) || button.hasAttribute('data-story-own');
+      authors.add(author);
+    });
+    if (Number.isFinite(nearest)) expiryTimer = window.setTimeout(syncOwnStory, Math.max(1, nearest - Date.now() + 1));
+    var buttons = storyButtons();
+    if (viewer && viewer.open) {
+      current = buttons.findIndex(function (b) { return b.dataset.storyId === viewer.dataset.activeStory; });
+      if (current < 0) closeStory();
+      else if (buttons[current].hasAttribute('data-story-own')) viewer.querySelector('[data-story-stats]').textContent = storyStats(buttons[current]);
+    }
+    var own = rail.querySelector('.story-tile--own');
+    if (!own) return;
+    var stories = rail.querySelectorAll('[data-story-own]');
+    var latest = stories[stories.length - 1];
+    var summary = own.querySelector('.own-story-summary');
+    var avatar = own.querySelector('.story-tile__avatar');
+    if (!avatar.dataset.original) avatar.dataset.original = avatar.innerHTML;
+    if (own.dataset.preview !== (latest ? latest.dataset.storyId : '')) {
+      avatar.innerHTML = avatar.dataset.original;
+      if (latest) {
+        var item = payload(latest);
+        avatar.replaceChildren();
+        if (item.media) {
+          var preview = document.createElement(item.type === 'video' ? 'video' : 'img');
+          preview.src = item.media;
+          if (item.type === 'video') { preview.muted = true; preview.playsInline = true; preview.preload = 'metadata'; }
+          else preview.alt = '';
+          avatar.appendChild(preview);
+        } else {
+          var text = document.createElement('span'); text.className = 'story-text-preview'; text.textContent = item.caption; avatar.appendChild(text);
+        }
+      }
+      own.dataset.preview = latest ? latest.dataset.storyId : '';
+    }
+    rail.querySelector('.own-story-add').hidden = !latest;
+    own.classList.toggle('has-story', Boolean(latest));
+    own.setAttribute('aria-label', latest ? 'View your latest story, ' + storyStats(latest) : 'Create your story');
+    summary.textContent = latest ? storyStats(latest) : '';
+    var empty = rail.querySelector('.home-stories__empty');
+    if (empty) empty.hidden = buttons.length > 0;
+  }
+  syncOwnStory();
+  var current = -1;
+  var timer = null;
+  var paused = false;
+
+  function payload(button) {
+    var node = button && button.querySelector('[data-story-media]');
+    return node ? {
+      id: button.getAttribute('data-story-id'),
+      media: node.getAttribute('data-story-media') || '',
+      type: node.getAttribute('data-story-type') || 'text',
+      caption: node.getAttribute('data-story-caption') || '',
+      name: node.getAttribute('data-story-name') || 'NamVibe member',
+      avatar: node.getAttribute('data-story-avatar') || ''
+    } : null;
+  }
+  function stopPlayback() {
+    window.clearTimeout(timer);
+    var video = viewer && viewer.querySelector('[data-story-viewer-video]');
+    if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
+  }
+  function openStory(index) {
+    var buttons = storyButtons();
+    if (!viewer || !buttons.length) return;
+    if (index >= buttons.length) { closeStory(); return; }
+    current = Math.max(0, index);
+    var item = payload(buttons[current]);
+    if (!item) return;
+    viewer.dataset.activeStory = item.id;
+    viewer.querySelector('[data-story-stats]').textContent = buttons[current].hasAttribute('data-story-own') ? storyStats(buttons[current]) : '';
+    viewer.querySelector('[data-story-share]').hidden = buttons[current].dataset.storyPrivate === '1';
+    stopPlayback();
+    paused = false;
+    var img = viewer.querySelector('[data-story-viewer-image]');
+    var video = viewer.querySelector('[data-story-viewer-video]');
+    var caption = viewer.querySelector('[data-story-viewer-caption]');
+    var name = viewer.querySelector('[data-story-viewer-name]');
+    var avatar = viewer.querySelector('[data-story-viewer-avatar]');
+    var progress = viewer.querySelector('[data-story-progress]');
+    progress.replaceChildren();
+    buttons.forEach(function (_, position) { var segment = document.createElement('span'); segment.className = position === current ? 'is-active' : (position < current ? 'is-complete' : ''); progress.appendChild(segment); });
+    name.textContent = item.name;
+    caption.textContent = item.caption;
+    avatar.textContent = item.avatar ? '' : item.name.slice(0, 1).toUpperCase();
+    avatar.style.backgroundImage = item.avatar ? 'url("' + encodeURI(item.avatar) + '")' : '';
+    img.hidden = true; video.hidden = true;
+    var next = function () { if (current + 1 >= storyButtons().length) closeStory(); else openStory(current + 1); };
+    viewer.__storyNext = next;
+    if (item.type === 'video' && item.media) {
+      video.hidden = false; video.muted = true; video.src = item.media; video.onended = next;
+      video.play().catch(function () {});
+    } else if (item.media) {
+      img.hidden = false; img.src = item.media; timer = window.setTimeout(next, 5000);
+    } else {
+      timer = window.setTimeout(next, 5000);
+    }
+    fetch('/api/stories/' + encodeURIComponent(item.id) + '/view', {
+      method: 'POST', headers: {'X-CSRF-Token': csrf, 'Content-Type': 'application/json'}, body: '{}', credentials: 'same-origin'
+    }).catch(function () {});
+    if (!viewer.open) viewer.showModal();
+  }
+  function closeStory() { stopPlayback(); if (viewer && viewer.open) viewer.close(); }
+  rail.addEventListener('click', function (event) {
+    var story = event.target.closest('[data-story-id]');
+    if (story) openStory(storyButtons().indexOf(story));
+  });
+  document.querySelectorAll('[data-story-close]').forEach(function (el) { el.addEventListener('click', closeStory); });
+  document.querySelectorAll('[data-story-prev]').forEach(function (el) { el.addEventListener('click', function () { openStory(current - 1); }); });
+  document.querySelectorAll('[data-story-next]').forEach(function (el) { el.addEventListener('click', function () { openStory(current + 1); }); });
+  document.querySelectorAll('[data-story-sound]').forEach(function (el) { el.addEventListener('click', function () { var v = viewer.querySelector('video'); v.muted = !v.muted; el.textContent = v.muted ? 'Unmute' : 'Mute'; }); });
+  document.querySelectorAll('[data-story-pause]').forEach(function (el) { el.addEventListener('click', function () { paused = !paused; var v = viewer.querySelector('video'); if (v && !v.hidden) paused ? v.pause() : v.play().catch(function () {}); if (paused) window.clearTimeout(timer); else if (!v || v.hidden) timer = window.setTimeout(viewer.__storyNext, 5000); el.textContent = paused ? 'Resume' : 'Pause'; }); });
+  var storyContent = viewer && viewer.querySelector('.story-viewer__content');
+  if (storyContent) storyContent.addEventListener('click', function (event) { if (event.target.tagName === 'VIDEO' || event.target.tagName === 'BUTTON') return; if (event.clientX < window.innerWidth / 2) openStory(current - 1); else openStory(current + 1); });
+  var touchStartX = 0;
+  if (storyContent) { storyContent.addEventListener('touchstart', function (event) { touchStartX = event.changedTouches[0].screenX; }, {passive: true}); storyContent.addEventListener('touchend', function (event) { var delta = event.changedTouches[0].screenX - touchStartX; if (Math.abs(delta) > 45) openStory(delta > 0 ? current - 1 : current + 1); }, {passive: true}); }
+  if (viewer) viewer.addEventListener('cancel', stopPlayback);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { var v = viewer && viewer.querySelector('video'); if (v) v.pause(); } });
+
+  var editorMode = 'post';
+  var storyMode = 'image';
+
+  var input = editor && editor.querySelector('[data-media-input]');
+  var preview = editor && editor.querySelector('[data-media-preview]');
+  var editorTools = editor && editor.querySelector('[data-editor-tools]');
+  var editorItems = editor && editor.querySelector('[data-editor-items]');
+  var editorAspect = editor && editor.querySelector('[data-editor-aspect]');
+  var editorZoom = editor && editor.querySelector('[data-editor-zoom]');
+  var mediaItems = [];
+  var activeMedia = 0;
+
+  function revokeMedia(item) {
+    if (item && item.url) URL.revokeObjectURL(item.url);
+  }
+  function aspectValue(value, width, height) {
+    if (value === 'original') return width / height;
+    var parts = value.split(':');
+    return Number(parts[0]) / Number(parts[1]);
+  }
+  function decodeEditorImage(item) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(item.file, {imageOrientation: 'from-image'}).catch(function () {
+        return decodeEditorImageFallback(item.url);
+      });
+    }
+    return decodeEditorImageFallback(item.url);
+  }
+  function decodeEditorImageFallback(url) {
+    return new Promise(function (resolve, reject) {
+      var image = new Image(); image.onload = function () { resolve(image); }; image.onerror = reject; image.src = url;
+    });
+  }
+  var studioLoader;
+  function ensureStudio() {
+    if (window.NamVibePhotoEditor) return Promise.resolve();
+    if (!studioLoader) {
+      studioLoader = Promise.all([
+        new Promise(function (resolve, reject) {
+          var link = document.createElement('link'); link.rel = 'stylesheet';
+          link.href = '/static/css/photo-editor.css?v=studio20261208r4';
+          link.onload = resolve; link.onerror = function () { link.remove(); reject(new Error()); };
+          document.head.appendChild(link);
+        }),
+        import('/static/js/photo-editor.js?v=studio20261208r4')
+      ]).catch(function (error) { studioLoader = null; throw error; });
+    }
+    return studioLoader;
+  }
+  async function openPhotoStudio(item, button) {
+    button.disabled = true;
+    try {
+      await ensureStudio();
+      if (!editor.open || mediaItems.indexOf(item) === -1) return;
+      editor.close('studio');
+      var edited = await window.NamVibePhotoEditor.open(item.file, {mediaType:'gallery',saveLabel:'Use this photo'});
+      if (edited) {
+        revokeMedia(item); item.file = edited; item.url = URL.createObjectURL(edited);
+        item.studioEdit = true; item.transform = {aspect:'original',zoom:1,rotation:0};
+      }
+    } catch (_) { button.textContent = 'Retry photo studio'; }
+    finally {
+      button.disabled = false;
+      if (!editor.open && editor.returnValue === 'studio') { editor.showModal(); renderEditor(); }
+    }
+  }
+  function renderImagePreview(item, node) {
+    if (item.studioEdit && item.transform.aspect === 'original' && item.transform.rotation === 0 && item.transform.zoom === 1) {
+      var img = document.createElement('img'); img.src = item.url; img.alt = 'Edited photo preview'; node.replaceChildren(img);
+      item.editedBlob = item.file; item.editedBlobPromise = Promise.resolve(item.file); return;
+    }
+    var transform = item.transform;
+    item.editedBlobPromise = decodeEditorImage(item).then(function (image) {
+      var width = image.naturalWidth || image.width;
+      var height = image.naturalHeight || image.height;
+      var ratio = aspectValue(transform.aspect, width, height);
+      var baseW = width;
+      var baseH = height;
+      if (baseW / baseH > ratio) baseW = baseH * ratio;
+      else baseH = baseW / ratio;
+      var cropW = baseW / transform.zoom;
+      var cropH = baseH / transform.zoom;
+      var cropX = (width - cropW) / 2;
+      var cropY = (height - cropH) / 2;
+      var scale = Math.min(1, 2048 / Math.max(cropW, cropH));
+      var rotated = transform.rotation === 90 || transform.rotation === 270;
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((rotated ? cropH : cropW) * scale));
+      canvas.height = Math.max(1, Math.round((rotated ? cropW : cropH) * scale));
+      var ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(transform.rotation * Math.PI / 180);
+      ctx.drawImage(image, (-cropX - cropW / 2) * scale, (-cropY - cropH / 2) * scale, width * scale, height * scale);
+      node.replaceChildren(canvas);
+      item.output = {width: canvas.width, height: canvas.height, aspect: transform.aspect,
+        rotation: transform.rotation, zoom: transform.zoom, cropX: cropX, cropY: cropY,
+        cropWidth: cropW, cropHeight: cropH};
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (blob) { if (!blob) return reject(new Error('image_encode_failed')); item.editedBlob = blob; resolve(blob); }, 'image/jpeg', .9);
+      });
+    });
+    item.editedBlobPromise.catch(function () {});
+  }
+  function renderEditor() {
+    if (!preview) return;
+    preview.replaceChildren();
+    if (editor) editor.classList.toggle('has-media', mediaItems.length > 0);
+    if (!mediaItems.length) {
+      if (editorTools) editorTools.hidden = true;
+      if (editorItems) editorItems.replaceChildren();
+      return;
+    }
+    if (editorAspect) editorAspect.value = mediaItems[activeMedia].transform.aspect;
+    if (editorZoom) editorZoom.value = String(mediaItems[activeMedia].transform.zoom);
+    if (editorTools) editorTools.hidden = false;
+    mediaItems.forEach(function (item, index) {
+      var wrap = document.createElement('div');
+      wrap.className = 'media-editor__item-preview';
+      wrap.hidden = index !== activeMedia;
+      if (item.file.type.indexOf('video/') === 0) {
+        var video = document.createElement('video');
+        video.src = item.url; video.controls = true; video.playsInline = true;
+        video.preload = 'metadata'; video.muted = true; video.setAttribute('aria-label', 'Selected video preview');
+        wrap.appendChild(video);
+      } else {
+        renderImagePreview(item, wrap);
+      }
+      preview.appendChild(wrap);
+    });
+    if (editorItems) {
+      editorItems.replaceChildren();
+      mediaItems.forEach(function (item, index) {
+        var row = document.createElement('div'); row.className = 'media-editor__item'; row.draggable = true;
+        var label = document.createElement('span'); label.textContent = (index + 1) + '. ' + item.file.name; row.appendChild(label);
+        if (['image/jpeg','image/webp','image/png'].includes(item.file.type)) {
+          var edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Photo studio';
+          edit.addEventListener('click', function (event) { event.stopPropagation(); openPhotoStudio(item, edit); }); row.appendChild(edit);
+        }
+        var up = document.createElement('button'); up.type = 'button'; up.textContent = '↑'; up.setAttribute('aria-label', 'Move media up'); up.disabled = index === 0; up.onclick = function () { moveMedia(index, -1); }; row.appendChild(up);
+        var down = document.createElement('button'); down.type = 'button'; down.textContent = '↓'; down.setAttribute('aria-label', 'Move media down'); down.disabled = index === mediaItems.length - 1; down.onclick = function () { moveMedia(index, 1); }; row.appendChild(down);
+        var remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove'; remove.onclick = function () { revokeMedia(mediaItems[index]); mediaItems.splice(index, 1); activeMedia = Math.min(activeMedia, Math.max(0, mediaItems.length - 1)); renderEditor(); }; row.appendChild(remove);
+        row.onclick = function () { activeMedia = index; renderEditor(); };
+        row.addEventListener('dragstart', function (event) { event.dataTransfer.setData('text/plain', String(index)); });
+        row.addEventListener('dragover', function (event) { event.preventDefault(); });
+        row.addEventListener('drop', function (event) { event.preventDefault(); var from = Number(event.dataTransfer.getData('text/plain')); if (Number.isInteger(from) && from !== index) { var item = mediaItems.splice(from, 1)[0]; mediaItems.splice(index, 0, item); activeMedia = index; renderEditor(); } });
+        editorItems.appendChild(row);
+      });
+    }
+  }
+  function moveMedia(index, delta) {
+    var target = index + delta;
+    if (target < 0 || target >= mediaItems.length) return;
+    var item = mediaItems.splice(index, 1)[0]; mediaItems.splice(target, 0, item); activeMedia = target; renderEditor();
+  }
+  function resetEditorTransform() {
+    var item = mediaItems[activeMedia];
+    if (!item) return;
+    item.transform = { aspect: 'original', zoom: 1, rotation: 0 };
+    if (editorAspect) editorAspect.value = item.transform.aspect;
+    if (editorZoom) editorZoom.value = '1';
+    renderEditor();
+  }
+  function showEditor(kind) {
+    if (!editor) return;
+    if (input && kind) input.accept = kind === 'video' ? 'video/*' : 'image/*,video/*';
+    var modes = editor.querySelector('[data-story-modes]');
+    if (modes) modes.hidden = editorMode !== 'story';
+    editor.classList.toggle('is-story-create', editorMode === 'story');
+    editor.querySelector('h2').textContent = editorMode === 'story' ? 'Create story' : 'Preview your vibe';
+    if (input) { input.hidden = editorMode === 'story'; input.multiple = editorMode !== 'story'; }
+    if (modes) modes.querySelectorAll('[data-story-mode]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.storyMode === storyMode));});
+    var pick = editor.querySelector('[data-story-pick]'); if (pick) pick.hidden = editorMode !== 'story';
+    if (postButton) postButton.textContent = editorMode === 'story' ? 'Share story' : 'Continue to publish';
+    if (!editor.open) editor.showModal();
+  }
+  document.querySelectorAll('[data-open-editor]').forEach(function (el) { el.addEventListener('click', function (event) { event.preventDefault(); editorMode = 'post'; showEditor(el.getAttribute('data-media-kind') || 'image'); }); });
+  document.querySelectorAll('[data-story-create]').forEach(function (el) { el.addEventListener('click', function () { if (el.classList.contains('story-tile--own') && el.classList.contains('has-story')) { var own = rail.querySelector('[data-story-id="' + el.dataset.preview + '"]'); if (own) { openStory(storyButtons().indexOf(own)); return; } } editorMode = 'story'; storyMode = 'image'; showEditor('image'); }); });
+  if (editor) editor.querySelectorAll('[data-story-mode]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      storyMode = button.dataset.storyMode;
+      mediaItems.forEach(revokeMedia); mediaItems = []; activeMedia = 0;
+      input.value = ''; input.hidden = true;
+      var pick = editor.querySelector('[data-story-pick]'); if(pick) pick.hidden = storyMode === 'text';
+      input.accept = storyMode === 'video' ? 'video/*' : 'image/*';
+      editor.querySelectorAll('[data-story-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      renderEditor();
+      if (storyMode === 'text') editor.querySelector('[data-media-caption]').focus(); else input.click();
+    });
+  });
+  if (editor) editor.querySelector('[data-story-pick]').addEventListener('click', function(){input.click();});
+  if (input) input.addEventListener('change', function () {
+    var selected = Array.prototype.slice.call(input.files || []);
+    if (editorMode === 'story') { selected = selected.slice(0, 1); if (selected.length) { mediaItems.forEach(revokeMedia); mediaItems = []; } }
+    selected.forEach(function (file) {
+      mediaItems.push({file: file, url: URL.createObjectURL(file), editedBlob: null,
+        transform: {aspect: 'original', zoom: 1, rotation: 0}});
+    });
+    activeMedia = Math.max(0, mediaItems.length - 1);
+    renderEditor();
+  });
+  if (editorAspect) editorAspect.addEventListener('change', function () { if (mediaItems[activeMedia]) mediaItems[activeMedia].transform.aspect = editorAspect.value; renderEditor(); });
+  if (editorZoom) editorZoom.addEventListener('input', function () { if (mediaItems[activeMedia]) mediaItems[activeMedia].transform.zoom = Number(editorZoom.value) || 1; renderEditor(); });
+  var rotateLeft = editor && editor.querySelector('[data-editor-rotate-left]');
+  var rotateRight = editor && editor.querySelector('[data-editor-rotate-right]');
+  var reset = editor && editor.querySelector('[data-editor-reset]');
+  if (rotateLeft) rotateLeft.addEventListener('click', function () { if (mediaItems[activeMedia]) mediaItems[activeMedia].transform.rotation = (mediaItems[activeMedia].transform.rotation + 270) % 360; renderEditor(); });
+  if (rotateRight) rotateRight.addEventListener('click', function () { if (mediaItems[activeMedia]) mediaItems[activeMedia].transform.rotation = (mediaItems[activeMedia].transform.rotation + 90) % 360; renderEditor(); });
+  if (reset) reset.addEventListener('click', resetEditorTransform);
+  if (editor) editor.addEventListener('cancel', function () { editor.returnValue = 'cancel'; });
+  if (editor) editor.addEventListener('close', function () {
+    if (editor.returnValue === 'studio' || editor.open) return;
+    mediaItems.forEach(revokeMedia);
+    mediaItems = []; activeMedia = 0;
+    if (input) input.value = '';
+    editor.querySelector('[data-media-caption]').value = '';
+    renderEditor();
+  });
+  function finishStory(result) {
+    editor.close('shared');
+    return refreshStories().then(function () {
+      var index = storyButtons().findIndex(function (button) {
+        return button.dataset.storyId === String(result.story_id);
+      });
+      postButton.disabled = false;
+      if (index >= 0) openStory(index);
+      else window.location.reload();
+    });
+  }
+
+  function uploadAndPublish() {
+    if (!postButton || postButton.disabled) return;
+    if (editorMode === 'story' && storyMode === 'text') {
+      var text = editor.querySelector('[data-media-caption]').value.trim();
+      if (!text || text.length > 500) { window.alert('Enter a story between 1 and 500 characters.'); return; }
+      postButton.disabled = true;
+      fetch('/api/stories', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}, body:JSON.stringify({caption:text,privacy:editor.querySelector('[data-media-privacy]').value})})
+      .then(function(r){if(!r.ok) throw new Error('publish'); return r.json();}).then(finishStory)
+      .catch(function(){postButton.disabled=false;window.alert('Your story could not be published. Please try again.');});
+      return;
+    }
+    if (!mediaItems.length) { window.alert('Choose a photo or video first.'); return; }
+    postButton.disabled = true; postButton.textContent = 'Preparing media…';
+    var key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random();
+    var uploadedIds = [];
+    var publishItems = editorMode === 'story' ? mediaItems.slice(0, 1) : mediaItems.slice();
+    var uploads = Promise.all(publishItems.map(function (item) {
+      return new Promise(function (resolve, reject) {
+        function send(blob, name) {
+          var form = new FormData(); form.append('media', blob, name);
+          form.append('original_filename', item.file.name);
+          if (editorMode === 'story') form.append('destination', 'story');
+          form.append('aspect_ratio', item.transform.aspect);
+          form.append('rotation_degrees', String(item.transform.rotation));
+          form.append('zoom', String(item.transform.zoom));
+          postButton.textContent = 'Uploading…';
+          fetch('/api/social/media-upload', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}, body: form})
+            .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || 'upload'); return data; }); })
+            .then(function (data) { uploadedIds.push(data.upload_id); resolve(data); }).catch(reject);
+        }
+        if (item.file.type.indexOf('image/') === 0) {
+          (item.editedBlobPromise || Promise.resolve(item.editedBlob || item.file)).then(function (blob) {
+            send(blob, blob === item.file ? item.file.name : item.file.name.replace(/\.[^.]+$/, '') + '-edited.jpg');
+          }).catch(reject);
+        } else send(item.file, item.file.name);
+      });
+    }));
+    uploads.then(function (items) {
+      var caption = (editor.querySelector('[data-media-caption]') || {}).value || '';
+      var privacy = (editor.querySelector('[data-media-privacy]') || {}).value || 'public';
+      if (editorMode === 'story') {
+        var form = new FormData(); form.append('upload_id', items[0].upload_id); form.append('caption', caption); form.append('privacy', privacy); form.append('publish_request_key', key);
+        return fetch('/api/stories', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}, body: form});
+      }
+      return fetch('/api/posts/create', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: JSON.stringify({content: caption, visibility: privacy, publish_request_key: key, media_items: items.map(function (item) { return {upload_id: item.upload_id, media_type: item.media_type}; })})});
+    }).then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || 'publish'); return data; }); })
+      .then(function (result) { if (result.story_id) return finishStory(result); postButton.textContent = 'Published'; window.setTimeout(function () { window.location.reload(); }, 250); })
+      .catch(function () {
+        uploadedIds.forEach(function (id) { fetch('/api/social/media-upload/' + encodeURIComponent(id), {method: 'DELETE', credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}}).catch(function () {}); });
+        postButton.disabled = false; postButton.textContent = 'Publish'; window.alert('Your media could not be published. Nothing was posted.');
+      });
+  }
+  var postButton = editor && editor.querySelector('[data-editor-post]');
+  if (postButton) postButton.addEventListener('click', uploadAndPublish);
+
+  var welcome = document.querySelector('[data-welcome-bar]');
+  if (welcome && sessionStorage.getItem('namvibe.home.welcome.dismissed') === '1') welcome.hidden = true;
+  var dismiss = document.querySelector('[data-dismiss-welcome]');
+  if (dismiss) dismiss.addEventListener('click', function () { sessionStorage.setItem('namvibe.home.welcome.dismissed', '1'); welcome.hidden = true; });
+  var collapsed = false;
+  window.addEventListener('scroll', function () { if (!collapsed && window.scrollY > 220 && welcome) { welcome.classList.add('home-welcome--collapsed'); collapsed = true; } }, {passive: true});
+
+  function createStoryButton(story) {
+    var button = document.createElement('button'); button.type = 'button'; button.className = 'story-tile' + (story.viewer_seen ? ' story-tile--seen' : ''); button.setAttribute('data-story-id', story.id); if(story.is_own) button.setAttribute('data-story-own',''); button.setAttribute('role', 'listitem');
+    var avatar = document.createElement('span'); avatar.className = 'story-tile__avatar';
+    var image = story.avatar_url ? document.createElement('img') : document.createElement('span');
+    if (story.avatar_url) { image.src = story.avatar_url; image.alt = ''; image.loading = 'lazy'; } else image.textContent = (story.first_name || story.username || 'U').slice(0, 1).toUpperCase();
+    avatar.appendChild(image); button.appendChild(avatar);
+    var strong = document.createElement('strong'); strong.textContent = story.first_name || story.username; button.appendChild(strong);
+    var small = document.createElement('small'); small.textContent = story.caption || 'New vibe'; button.appendChild(small);
+    var hidden = document.createElement('span'); hidden.hidden = true; hidden.setAttribute('data-story-media', story.media_url || ''); hidden.setAttribute('data-story-type', story.media_type || 'text'); hidden.setAttribute('data-story-caption', story.caption || ''); hidden.setAttribute('data-story-name', story.first_name || story.username || 'NamVibe member'); hidden.setAttribute('data-story-avatar', story.avatar_url || ''); button.appendChild(hidden);
+    button.dataset.storyExpiry = story.expiry_ms;
+    button.dataset.storyAuthor = story.user_id;
+    button.dataset.storyPrivate = story.privacy === 'private' ? '1' : '0';
+    button.dataset.storyViews = story.views || 0;
+    button.dataset.storyShares = story.shares || 0;
+    return button;
+  }
+  function refreshStories() {
+    return fetch('/api/stories', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (data) {
+      if (!Array.isArray(data.stories)) return;
+      var existing = rail.querySelector('.home-stories__rail');
+      if (!existing) return;
+      existing.querySelectorAll('[data-story-id]').forEach(function (node) { node.remove(); });
+      var ids = new Set();
+      data.stories.forEach(function (story) {
+        if (ids.has(String(story.id))) return; ids.add(String(story.id));
+        existing.appendChild(createStoryButton(story));
+      });
+      syncOwnStory();
+    }).catch(function () {});
+  }
+  viewer.querySelector('[data-story-share]').addEventListener('click', async function () {
+    var id = viewer.dataset.activeStory;
+    var url = new URL('/', location.origin);
+    url.searchParams.set('story', id);
+    try {
+      if (navigator.share) await navigator.share({title:'NamVibe story', url:url.href});
+      else await navigator.clipboard.writeText(url.href);
+    } catch (error) {
+      if (error.name !== 'AbortError') window.alert('Sharing is unavailable in this browser.');
+      return;
+    }
+    await fetch('/api/stories/' + id + '/share', {method:'POST', headers:{'X-CSRF-Token':csrf}});
+    if (!navigator.share) window.alert('Story link copied.');
+  });
+  // Server-rendered stories already reflect the current viewer.
+  syncOwnStory();
+  Promise.resolve().then(async function () {
+    var id = new URLSearchParams(location.search).get('story');
+    if (!id || !/^\d+$/.test(id)) return;
+    var index = storyButtons().findIndex(function(b){return b.dataset.storyId === id;});
+    if (index < 0) {
+      var response = await fetch('/api/stories/' + id);
+      if (!response.ok) { window.alert('This story has expired or is unavailable to you.'); return; }
+      rail.querySelector('.home-stories__rail').appendChild(createStoryButton(await response.json()));
+      syncOwnStory();
+      index = storyButtons().findIndex(function(b){return b.dataset.storyId === id;});
+    }
+    if (index >= 0) openStory(index);
+  });
+  window.setInterval(function () { if (!document.hidden && !viewer.open) refreshStories(); }, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { syncOwnStory(); refreshStories(); } });
+  if (window.io) {
+    var socket = window.io({transports: ['websocket', 'polling']});
+    socket.on('connect', function () { socket.emit('stories:join'); socket.emit('notifications:join'); });
+    socket.on('story_created', refreshStories);
+    socket.on('notification:new', function (event) {
+      if (event?.id) window.dispatchEvent(new CustomEvent('namvibe:notification',{detail:event.id}));
+    });
+  }
+})();

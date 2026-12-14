@@ -1,0 +1,30 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Dating discovery{% endblock %}
+{% block header_title %}Dating discovery{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/matching.css"><link rel="stylesheet" href="/static/css/dating-setup.css?v=20261211nav2"><link rel="stylesheet" href="/static/css/dating-social.css?v=14"><script defer src="/static/js/dating-social.js?v=14"></script>{% endblock %}
+{% block content %}
+<section class="ds-shell ds-discover"><header class="nd-head"><small>NAMVIBE DATING</small>
+<h1>{{ {'discover':'Discover people','incoming':'Likes for you','sent':'Sent interests','matches':'Your matches'}[tab] }}</h1>
+<p>{{ {'discover':'Find someone who shares your interests.','incoming':'Choose whose invitation to accept.','sent':'Your invitations awaiting a reply.','matches':'Start a conversation with someone you like.'}[tab] }}</p></header>
+{% for category,message in get_flashed_messages(with_categories=true) %}<p class="ds-notice" role="status">{{ message }}</p>{% endfor %}{% if tab=='discover' %}<details class="ds-card ds-discovery-filters" {% if location_filter or interest_filter or min_age!=18 or max_age!=100 %}open{% endif %}><summary>Filter by town, age or interest</summary><form method="get" class="ds-form"><input type="hidden" name="tab" value="discover"><div class="ds-grid"><label class="ds-field">Location<input name="location" maxlength="80" value="{{ location_filter }}" placeholder="Town or city"></label><label class="ds-field">Shared interest<input name="interest" maxlength="80" value="{{ interest_filter }}" placeholder="e.g. music"></label><label class="ds-field">Minimum age<input type="number" name="min_age" min="18" max="100" value="{{ min_age }}"></label><label class="ds-field">Maximum age<input type="number" name="max_age" min="18" max="100" value="{{ max_age }}"></label></div><button class="dp-save" type="submit">Apply filters</button><a href="{{ url_for('dating_bp.discover') }}">Clear filters</a></form></details>{% endif %}
+{% if cards %}<div class="nd-sort"><strong>{{ cards|length }} {{ 'person' if cards|length == 1 else 'people' }}</strong>
+<label>Sort <select id="nd-sort"><option value="best">Compatibility</option><option value="name">Name</option><option value="age">Age</option></select></label></div>{% endif %}
+{% if not active %}<p>Complete and activate your dating profile to discover compatible members.</p>
+{% elif not cards %}<div class="ds-card ds-discover-empty"><span aria-hidden="true">♡</span><h3>{{ {"discover":"Good connections take time.","incoming":"No incoming interests yet","sent":"No pending sent interests","matches":"No matches yet"}[tab] }}</h3><p>{{ "No profiles meet these preferences yet. Try a wider age range or clear the filters." if tab=="discover" else "Explore Dating to find new connections." }}</p>{% if tab!="discover" %}<a href="{{ url_for('dating_bp.discover') }}">Explore members →</a>{% endif %}<a href="{{ url_for('dating_bp.settings') }}">Update preferences</a></div>
+{% else %}<div class="ds-discover-grid">{% for c in cards %}<article class="ds-card ds-member-card" id="dating-member-{{ c.id }}" data-name="{{ c.name }}" data-age="{{ c.age }}" data-rating="{{ c.rating if c.rating is not none else -1 }}"><div class="nd-portrait">
+<span aria-hidden="true">{{ c.name[:1]|upper }}</span>
+{% if c.photo_visible %}<img src="{{ url_for('dating_bp.photo',other=c.id) }}" alt="Dating picture of {{ c.name }}" loading="lazy" decoding="async" data-portrait>{% else %}<small>Photo hidden</small>{% endif %}
+{% if c.rating is not none %}<strong>{{ c.rating }}% compatibility</strong>{% endif %}</div>
+<div class="nd-details"><h2>{{ c.name }}, {{ c.age }}</h2><b>{{ c.location }}</b>
+<p class="nd-trust">Identity unverified{% if c.avatar and c.photo_visible %} · AI avatar{% endif %}</p>
+<p class="nd-bio">{{ c.bio }}</p></div>
+<form method="post" action="{{ url_for('dating_bp.interest',other=c.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+{% if c.state and c.state[1]=='accepted' %}<p>Connected</p><a href="{{ url_for('dating_bp.chat',other=c.id) }}">Open conversation</a><button name="action" value="unmatch">Unmatch</button>
+{% elif c.state and c.state[1]=='pending' %}{% if c.state[0]==uid %}<p>{{ {"rose":"🌹 Rose sent","super":"★ Super Like sent","like":"Interest sent"}.get(c.state[2],"Interest sent") }}</p><button name="action" value="cancel">Cancel request</button>{% else %}<p>{{ {"rose":"🌹 Someone sent you a rose","super":"★ You received a Super Like","like":"Incoming interest"}.get(c.state[2],"Incoming interest") }}</p><button name="action" value="accept">Accept</button><button name="action" value="decline">Decline</button>{% endif %}
+{% else %}<button name="action" value="send">♡ Send like</button><div class="ds-romantic-actions"><button name="action" value="rose">Send rose</button><button name="action" value="super">★ Super Like</button></div><small>Romantic reactions are free. Only one pending interest per member.</small>{% endif %}
+</form></article>{% endfor %}</div>{% endif %}</section>
+{% endblock %}
+
+{% block profile_shell_header %}{% include "matches/_dating_nav.html" %}{% endblock %}
+{% block member_navigation %}{% include "matches/_dating_bottom.html" %}{% endblock %}
+{% block body_class %}nv-dating-page{% endblock %}

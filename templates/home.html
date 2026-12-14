@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+{% from 'profile/partials/_icons.html' import icon %}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="description" content="{{ app_name }} — Where vibes become connections.">
+  {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
+  {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
+  <meta name="theme-color" content="#ff6b6b">
+  {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
+  <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',signal:window.nvGuestController.signal}).catch(()=>null);</script>
+  {% endif %}
+  <title>{{ app_name }} — Where vibes become connections</title>
+  {% if logged_in %}  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
+  {% endif %}
+  {% if not bundled %}<link rel="stylesheet" href="/static/css/app.css?v=ui-polish-dec09c">{% endif %}
+  {% if not bundled %}<link rel="stylesheet" href="/static/css/posts.css?v=signature-player2">{% endif %}
+  <script src="/static/js/app.js?v=nvnotice14" defer></script>{% if logged_in %}<script src="/static/js/friend-shortcuts.js?v=explore6" defer></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/friend-shortcuts.css?v=adaptive4">{% endif %}
+  <script src="/static/js/posts.js?v=owner1" defer></script>
+    {% endif %}<script src="/static/js/namvibe-player.js?v=6-social" defer></script>{% if logged_in %}<script src="/static/js/home-feed.js?v=15" defer></script>{% endif %}
+    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script><script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=nvnotice14" defer></script>{% endif %}
+  {% if data.get("advertisements") %}<script src="/static/js/ads.js" defer></script>{% endif %}
+  <script>
+    window.NAMVIBE_APP = {
+      APP_NAME: {{ app_name|tojson }},
+      CSRF_TOKEN: {{ csrf_token()|tojson }},
+      LOGGED_IN: {{ logged_in|tojson }}
+    };
+  </script>
+{% if not logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/guest-editions.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/stories-modern.css?v=ui-polish-dec09d">{% endif %}{% endif %}<script defer src="/static/js/member-media-controls.js?v=14a"></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/home-stream.css">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/activity-panel.css?v=nvnotice14">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/namvibe-player-live.css?v=6">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-keys.css?v=18">{% endif %}{% if logged_in %}<script defer src="/static/js/home-reel-rail.js?v=2"></script>{% endif %}{% if logged_in %}<script defer src="/static/js/home-interactions.js?v=9"></script>{% endif %}
+{% if not bundled %}<link rel="stylesheet" href="/static/css/home-discovery.css?v=14">{% endif %}
+<script defer src="/static/js/home-discovery.js?v=14"></script>
+{% if not bundled %}<link rel="stylesheet" href="/static/cast/slots.css">{% endif %}<script defer src="/static/cast/slots.js?v=14a"></script></head>
+<body data-call-user="{{ session.get('user_id', '') }}" class="social-home{% if logged_in %} social-home--member{% else %} social-home--guest{% endif %}">
+  <header class="social-home__header" role="banner">
+    <nav class="social-home__nav" aria-label="Main navigation">
+      <a class="social-home__brand" href="/" aria-label="{{ app_name }} home">{{ app_name }}</a>
+      {% if logged_in %}
+
+        <div class="social-home__actions"><button class="home-icon-button" id="searchBtn" type="button" aria-label="Search members" aria-controls="home-friend-search">{{ icon('search',20) }}</button><a class="home-create-button" href="/posts/composer">Create</a><button class="home-icon-button" id="notifBtn" aria-haspopup="dialog" aria-controls="notifPanel" type="button" aria-label="Notifications{% if data.get('unread_notifications', 0) %} ({{ data['unread_notifications'] }} unread){% endif %}">{{ icon('bell',20) }}<span id="notifBadge" class="home-badge" {% if not data.get('unread_notifications',0) %}style="display:none"{% endif %}>{{ data.get('unread_notifications',0) }}</span></button><a class="home-icon-button" href="/messages" aria-label="Messages{% if data.get('unread_messages', 0) %} ({{ data['unread_messages'] }} unread){% endif %}">{{ icon('message-circle',20) }}{% if data.get('unread_messages', 0) %}<span class="home-badge">{{ data['unread_messages'] }}</span>{% endif %}</a><a class="home-avatar" href="/profile" aria-label="Open your profile">{% if user and user.avatar %}<img src="{{ user.avatar }}" alt="">{% else %}{{ (user.first_name or user.username or 'U')[0]|upper }}{% endif %}</a></div>
+      {% else %}
+        <div class="social-home__actions"><a class="home-login" href="/auth/login">Log in</a><a class="home-create-button" href="/auth/register">Join free</a></div>
+      {% endif %}
+      <button class="hamburger" id="hamburgerBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer"><span class="hamburger-line"></span><span class="hamburger-line"></span><span class="hamburger-line"></span></button>
+    </nav>
+  </header>
+  <div class="drawer-overlay" id="drawerOverlay" aria-hidden="true"></div>
+  <aside class="mobile-drawer" id="mobileDrawer" inert role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
+    <div class="drawer-header"><strong>{{ app_name }}</strong><button class="drawer-close" id="drawerClose" type="button" aria-label="Close menu">×</button></div>
+    <nav class="drawer-nav" aria-label="Mobile navigation"><ul class="drawer-links" id="drawerLinks">
+      {% if logged_in %}{% for group,links in [('Your account',[('/','Home','home'),('/profile','Profile','user'),('/profile/connections','Friends','users'),('/messages','Chats','message-circle'),('/profile/settings','Settings','settings')]),('Explore NamVibe',[('/explore','Explore','search'),('/dating','Dating','heart'),('/spotlight','Spotlight · Promotions','star'),('/reels','Reels','play'),('/games','Games','gamepad'),('/live','Live','video'),('/communities','Communities','users'),('/events','Events','calendar'),('/calls','Calls','phone')]),('Support',[('/safety','Safety Center','shield')])] %}<li class="nv-menu-group">{{ group }}</li>{% for path,label,glyph in links %}<li><a href="{{ path }}">{{ icon(glyph,20) }}<span>{{ label }}</span></a></li>{% endfor %}{% endfor %}{% else %}
+      <li class="guest-menu-title">Explore NamVibe</li>
+      {% for path, label in [('/', 'Discover'), ('/dating', 'Dating'), ('/spotlight', 'Spotlight · Promotions'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/safety', 'Safety Center')] %}
+      <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>
+      {% endfor %}
+      <li class="drawer-divider" aria-hidden="true"></li>
+      <li><a href="/auth/login" class="drawer-login">Log in</a></li>
+      <li><a href="/auth/register" class="drawer-signup">Join free</a></li>
+      {% endif %}
+    </ul></nav>{% if logged_in %}<section class="home-card nv-friends" aria-label="Find friends"><div class="nv-friends-head"><strong>Find friends</strong><a href="/profile/connections?tab=requests">Requests <span data-friend-count></span></a><a href="/profile/connections">My friends</a></div><form id="home-friend-search" data-friend-search role="search"><input aria-label="Search members" placeholder="Search name or username" maxlength="60"><button type="submit">Find</button></form><div data-friend-results aria-live="polite"></div><section data-friend-suggestions hidden><h3>People you may know</h3><div data-suggestion-items></div></section></section>{% endif %}
+  </aside>
+
+  <main class="social-home__main">
+    {% if logged_in %}
+      {% set people = data.get('nearby_users') or data.get('featured_members') or [] %}
+      <div class="social-home__layout">
+
+
+        <div class="social-home__feed-column">
+          <section class="home-card home-stories" aria-labelledby="stories-title" data-story-rail><div class="home-card__heading"><div><p class="eyebrow">YOUR CIRCLE</p><h2 id="stories-title">Stories</h2></div></div><div class="home-stories__rail" role="list" aria-label="Stories"><div class="own-story-wrap"><button class="story-tile story-tile--own" type="button" data-story-create role="listitem"><span class="story-tile__avatar">{% if user and user.avatar %}<img src="{{ user.avatar }}" alt="">{% else %}{{ (user.first_name or user.username or 'U')[0]|upper }}{% endif %}<b>+</b></span><strong>Your Story</strong><span class="own-story-summary"></span></button><button type="button" class="own-story-add" data-story-create aria-label="Add another story" hidden>+</button></div>{% for story in data.get('stories', []) %}<button class="story-tile{% if story.get('viewer_seen') %} story-tile--seen{% endif %}" type="button" data-story-author="{{ story.user_id }}" data-story-expiry="{{ story.expiry_ms }}" data-story-private="{{ 1 if story.privacy == 'private' else 0 }}" data-story-views="{{ story.views or 0 }}" data-story-shares="{{ story.shares or 0 }}" data-story-id="{{ story.id }}" {% if story.get('is_own') %}data-story-own{% endif %} role="listitem"><span class="story-tile__avatar"><span>{% if story.get('avatar_url') %}<img src="{{ story.get('avatar_url') }}" alt="" loading="lazy">{% else %}{{ (story.get('first_name') or story.get('username') or 'U')[0]|upper }}{% endif %}</span></span><strong>{{ story.get('first_name') or story.get('username') }}</strong><small>{{ story.get('caption') or 'New vibe'|truncate(22) }}</small><span class="story-tile__payload" hidden data-story-media="{{ story.get('media_url') or '' }}" data-story-type="{{ story.get('media_type') or 'text' }}" data-story-caption="{{ story.get('caption') or '' }}" data-story-name="{{ story.get('first_name') or story.get('username') }}" data-story-avatar="{{ story.get('avatar_url') or '' }}" data-story-created="{{ story.get('created_at') or '' }}"></span></button>{% endfor %}</div>{% if not data.get('stories') %}<p class="home-stories__empty">No new stories from your circle yet.</p>{% endif %}</section>
+          <section class="home-welcome" aria-labelledby="member-home-title"><p class="eyebrow">{{ greeting }}</p><h1 id="member-home-title">What’s your vibe today, {{ user.first_name or user.username }}?</h1></section>
+          {% if user and user.setup_pending %}<section class="home-card home-profile-setup" aria-labelledby="profile-setup-title" data-testid="profile-setup-card"><div><p class="eyebrow">Make a stronger first impression</p><h2 id="profile-setup-title">Finish your profile</h2><p>Add a name or bio, or skip and start exploring.</p></div><a class="home-button home-button--quiet" href="/profile/onboarding">Continue setup</a></section>{% endif %}
+
+          <section class="home-card home-composer" aria-labelledby="composer-title" data-testid="home-composer"><div class="home-composer__top"><span class="home-avatar home-avatar--large">{% if user and user.avatar %}<img src="{{ user.avatar }}" alt="">{% else %}{{ (user.first_name or user.username or 'U')[0]|upper }}{% endif %}</span><a href="/posts/composer" class="home-composer__prompt" id="composer-title">What’s on your mind?</a></div><div class="home-composer__actions"><a class="home-media-entry" href="/posts/composer?media=1">{{ icon('image',20) }} Photo / video</a></div></section>
+          <section class="home-card" data-active-friends hidden><div class="home-card__heading"><h2>Active friends</h2><a href="/messages">Chats</a></div><div data-active-friend-items style="display:flex;gap:12px;overflow-x:auto;padding:8px 0"></div></section>
+          <section class="home-card nv-reel-rail" data-home-reels hidden><div class="home-card__heading"><h2>Reels from your community</h2><a href="/reels">Watch more</a></div><div class="nv-reel-items" data-home-reel-items></div></section>
+          <div data-spot-feed hidden></div><section class="home-feed" aria-labelledby="feed-title" data-testid="homepage-feed" data-initial="{{ 1 if defer_posts else 0 }}" data-mode="{{ feed_mode }}" data-newest="{{ newest }}" data-oldest="{{ oldest }}" data-more="{{ 1 if posts_has_more else 0 }}"><div class="home-card__heading"><div><h2 id="feed-title">Your feed</h2><p>Posts from your community.</p><div class="member-feed-tabs"><a href="/?feed=discover#feed-title" {% if feed_mode == "discover" %}aria-current="page"{% endif %}>For you</a><a href="/?feed=following#feed-title" {% if feed_mode == "following" %}aria-current="page"{% endif %}>Following</a><a href="/?feed=friends#feed-title" {% if feed_mode == "friends" %}aria-current="page"{% endif %}>Friends</a></div></div><a href="/feed">Open feed</a></div><div data-stream-cards>{% if posts %}{% for post in posts %}{% set show_actions = logged_in %}{% include 'home_post_card.html' %}{% endfor %}{% elif defer_posts %}<div class="home-empty nv-feed-loading" role="status"><div aria-hidden="true" class="nv-feed-skeleton"><i></i><span></span><span></span><b></b></div>Loading your feed… <noscript><a href="/?full=1&amp;feed={{ feed_mode }}">View posts</a></noscript></div>{% else %}<div class="home-empty"><span aria-hidden="true">{{ icon('sparkles',26) }}</span><h3>Your feed is ready for a first hello</h3><p>Share something real, or discover what the community is talking about.</p><a class="home-button" href="/posts/composer">Share a post</a></div>{% endif %}</div><button type="button" data-stream-new hidden>Show new posts</button>{% if posts_has_more %}<a class="home-load-more" href="/?feed={{ feed_mode }}&amp;post_offset={{ next_post_offset }}#feed-title">Load more posts</a>{% endif %}<span data-stream-status role="status"></span></section>
+
+
+        </div>
+
+        <aside class="home-rail" aria-label="More from NamVibe">
+          {% for ad in data.get('advertisements', []) if ad.get('placement') == 'home_sidebar' %}{% if loop.first %}{% set campaign = ad %}{% set track_impression = true %}{% include 'ads/_sponsored_card.html' %}{% endif %}{% endfor %}
+          {% if people %}<section class="home-card home-people" aria-labelledby="people-title"><div class="home-card__heading"><h2 id="people-title">People you may vibe with</h2><a href="/profile/connections">More</a></div>{% for person in people[:5] %}{% set pname = person.get('username', '') %}{% set pfirst = person.get('first_name', '') %}<a class="home-person" href="/profile/@{{ pname }}"><span class="home-person__avatar">{% if person.get('avatar') %}<img src="{{ person['avatar'] }}" alt="" loading="lazy" decoding="async" width="48" height="48">{% else %}{{ (pfirst or pname or '?')[0]|upper }}{% endif %}</span><span><strong>{{ pfirst or pname }}</strong></span></a>{% endfor %}</section>{% endif %}
+          <details class="home-card" data-home-trending hidden open><summary><strong>Trending on NamVibe</strong></summary><p>Popular topics · Last 7 days</p><div data-trending-items></div></details>
+          <section class="home-card home-safety-card" aria-labelledby="safety-title"><p class="eyebrow">Trust matters</p><h2 id="safety-title">Protect your privacy and meet safely.</h2><a href="/safety">Visit Safety Center →</a></section>
+        </aside>
+      </div>
+    {% else %}
+      <div data-spot-feed hidden></div>{% if stream_guest %}<!--guest-feed-slot-->{% else %}{% include 'guest_editions.html' %}{% endif %}
+    {% endif %}
+    {% if logged_in %}<dialog class="story-viewer" data-story-viewer aria-labelledby="story-viewer-name"><div class="story-viewer__chrome"><div class="story-viewer__progress" data-story-progress></div><div class="story-viewer__identity"><span data-story-viewer-avatar></span><strong id="story-viewer-name" data-story-viewer-name></strong><button type="button" data-story-close aria-label="Close story">×</button></div></div><button class="story-viewer__nav story-viewer__nav--prev" type="button" data-story-prev aria-label="Previous story">‹</button><div class="story-viewer__content"><p data-story-viewer-caption></p><img data-story-viewer-image alt=""><video data-story-viewer-video playsinline muted controls></video><div class="story-viewer__controls"><span data-story-stats></span><button type="button" data-story-share>Share</button><button type="button" data-story-pause>Pause</button><button type="button" data-story-sound>Unmute</button></div></div><button class="story-viewer__nav story-viewer__nav--next" type="button" data-story-next aria-label="Next story">›</button></dialog><dialog class="media-editor" data-media-editor aria-labelledby="media-editor-title"><form method="dialog"><button class="story-viewer__close" value="cancel" aria-label="Close media preview">×</button></form><h2 id="media-editor-title">Preview your vibe</h2><p class="media-editor__hint">Nothing is uploaded until you choose an explicit publish action.</p><div class="story-create-modes" data-story-modes hidden><button type="button" data-story-mode="image">Photo</button><button type="button" data-story-mode="video">Video</button><button type="button" data-story-mode="text">Text</button></div><button type="button" class="story-pick-media" data-story-pick hidden>＋ Choose photo or video</button><input type="file" data-media-input accept="image/*,video/*" multiple><div class="media-editor__preview" data-media-preview></div><div class="media-editor__tools" data-editor-tools hidden><label>Aspect ratio<select data-editor-aspect><option value="original">Original</option><option value="1:1">1:1</option><option value="4:5">4:5</option><option value="16:9">16:9</option><option value="9:16">9:16</option></select></label><label>Zoom<input type="range" data-editor-zoom min="1" max="2.5" step="0.05" value="1"></label><button type="button" data-editor-rotate-left>Rotate left</button><button type="button" data-editor-rotate-right>Rotate right</button><button type="button" data-editor-reset>Reset</button></div><div class="media-editor__items" data-editor-items aria-label="Selected media order"></div><label>Caption<textarea data-media-caption maxlength="2000" placeholder="Add a caption..."></textarea></label><label>Privacy<select data-media-privacy><option value="public">Public</option><option value="followers">Followers</option><option value="friends">Friends</option><option value="private">Only me</option></select></label><div class="media-editor__actions"><button type="button" class="home-button" data-editor-post>Continue to publish</button><button type="submit" class="home-button home-button--quiet">Cancel</button></div></dialog>{% endif %}
+    {% if logged_in %}{% for ad in data.get('advertisements', []) if ad.get('placement') == 'home_feed' %}{% if loop.first %}{% set campaign = ad %}{% set track_impression = true %}{% include 'ads/_sponsored_card.html' %}{% endif %}{% endfor %}{% endif %}
+  </main>
+  {% if logged_in %}<dialog id="notifPanel" aria-labelledby="activityHeading">
+    <header class="activity-head"><h2 id="activityHeading">Notifications <span id="nvUnread" aria-live="polite"></span></h2><button type="button" id="notifClose" aria-label="Close notifications">{{ icon('x',20) }}</button></header>
+    <div class="activity-tools"><a href="/profile/settings#sounds">Sound settings</a><button type="button" id="notifMarkAllRead">Mark all as read</button></div>
+    <div class="nv-find-activity"><input id="nvNoticeSearch" type="search" maxlength="100" aria-label="Search notifications" placeholder="Search people and notifications" autocomplete="off"></div>
+    <nav id="activityFilters" aria-label="Filter activity" >{% for key,label in [('all','All'),('unread','Unread'),('social','Reactions'),('comments','Comments'),('connections','Friends'),('messages','Messages'),('calls','Calls')] %}<button type="button" data-activity-filter="{{ key }}" aria-pressed="{{ 'true' if key=='all' else 'false' }}" style="white-space:nowrap">{{ label }}</button>{% endfor %}</nav><div class="activity-tools"><a href="/profile/connections?tab=requests">Friend requests</a><a href="/messages">Open chats</a></div><p id="activityStatus" role="status"></p><div id="notifListBody"></div>
+    <button type="button" id="activityMore" hidden>Show older notifications</button>
+  </dialog>{% include 'profile/partials/member_bottom_nav.html' %}{% endif %}
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

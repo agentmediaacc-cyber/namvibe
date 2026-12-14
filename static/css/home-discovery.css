@@ -1,0 +1,18 @@
+.social-home .nv-browse{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.nv-browse button,.nv-retry{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 14px;border:1px solid #ffffff24;border-radius:24px;background:#211e2b;color:#f9f6ff;font:600 14px/1 system-ui;cursor:pointer}
+.nv-browse button:first-child,.nv-retry{background:linear-gradient(115deg,#b22a68,#803cbc);border-color:transparent}
+.nv-browse svg,.nv-up svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.nv-browse button:hover,.nv-up:hover{filter:brightness(1.22)}
+.social-home :is(.nv-browse button,.nv-up,.nv-retry,.vibe-rings button):focus-visible{outline:3px solid #ed98ce;outline-offset:2px}
+.social-home .nv-up{position:fixed;right:max(14px,calc(50% - 420px));bottom:calc(20px + env(safe-area-inset-bottom));display:grid;place-items:center;height:44px;width:44px;background:#2c223bf5;color:white;border:1px solid #ffffff40;border-radius:50%;box-shadow:0 4px 16px #0005;z-index:9;cursor:pointer}
+.social-home--member .nv-up{bottom:calc(86px + env(safe-area-inset-bottom))}
+.social-home .nv-up[hidden],.social-home:has(dialog[open],#mobileDrawer[aria-hidden=false]) .nv-up{display:none}
+.social-home #discover-stream>article,.social-home [data-stream-cards],.social-home .vibe-feed-label{scroll-margin-top:76px}
+.social-home--guest #guest-feed-async[aria-busy=true],.social-home--guest #guest-feed-async:has(.nv-retry){width:min(704px,94vw);margin:20px auto;font:500 14px system-ui}
+#guest-feed-async[aria-busy=true]::after{content:"";display:block;border-radius:18px;height:min(52vh,460px);margin-top:18px;background:linear-gradient(115deg,#211d2b 30%,#33263d 50%,#211d2b 70%);background-size:220% 100%}
+@media(prefers-reduced-motion:no-preference){#guest-feed-async[aria-busy=true]::after{animation:nv-wait 1.8s linear infinite}@keyframes nv-wait{to{background-position:220% 0}}}
+.social-home .home-feed [data-stream-new]:not([hidden]){bottom:calc(84px + env(safe-area-inset-bottom));z-index:6}
+.social-home .home-feed .home-card__heading{align-items:center}
+.social-home .home-feed .nv-feed-refresh{min-height:42px}
+@media(max-width:400px){.nv-browse button{font-size:13px;padding:0 10px;gap:4px}}
+.social-home .nv-browse[hidden]{display:none}

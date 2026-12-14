@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Publish with {{p.name}} · NamVibe</title><link rel="stylesheet" href="/static/cast/spot.css"><link rel="stylesheet" href="/static/cast/publish.css"></head>
+<body><main><nav><a href="/admin/ads/profiles">← All profiles</a><a href="/admin/ads/profiles/{{p.slug}}">Edit {{p.name}}</a></nav>
+{% for msg in get_flashed_messages() %}<p role="alert">{{msg}}</p>{% endfor %}
+<b>NamVibe Marketing · AI promotion</b><h1>Post as {{p.name}}</h1>
+{% if p.published %}
+<form method="post"><input type="hidden" name="_csrf_token" value="{{csrf_token()}}"><input type="hidden" name="nonce" value="{{nonce}}">
+<article><section><img id="hero" src="/static/cast/{{p.id*5+p.cover}}.webp" alt="Advert photo">
+<div class="thumbs">{% for n in range(5) %}<label><img src="/static/cast/{{p.id*5+n}}.webp" alt=""><input required type="radio" aria-label="Photo {{n+1}}" name="photo" value="{{n}}" {% if n==p.cover %}checked{% endif %}></label>{% endfor %}</div></section>
+<section><label>Show on<select name="placement"><option value="both">Homepage and Stories</option><option value="home">Homepage only</option><option value="story">Stories only</option></select></label>
+<label>Headline<input name="headline" required maxlength="130" value="{{p.headline}}"></label>
+<label>Advert text<textarea name="caption" maxlength="500" required rows="5">{{p.copy}}</textarea></label>
+<label id="duration">Homepage duration<select name="days">{% for day in [1,3,7,14,30] %}<option value="{{day}}">{{day}} day{{'s' if day>1 else ''}}</option>{% endfor %}</select></label>
+<p>Homepage adverts are public. Stories appear for signed-in members for 24 hours. Each advert is labelled Sponsored · AI and links to {{p.name}}’s Spotlight page.</p>
+<button class="cta">Publish now</button></section></article></form>
+{% else %}<p>This profile is paused. Its adverts are hidden.</p>{% endif %}
+<h2>Current adverts</h2>
+{% for id,title,placement,until,story,photo,story_until in posts %}
+<form class="current" method="post"><img src="/static/cast/{{p.id*5+photo}}.webp" alt=""><div><strong>{{title}}</strong>
+{% if placement!='story' %}<div>Homepage until {{until.strftime('%d %b %Y, %H:%M')}}</div>{% endif %}
+{% if placement!='home' and story %}<div>Stories until {{story_until.strftime('%d %b %Y, %H:%M')}}</div>{% endif %}</div>
+<input type="hidden" name="_csrf_token" value="{{csrf_token()}}"><button name="stop" value="{{id}}">Stop</button></form>
+{% else %}<p>No current adverts.</p>{% endfor %}<small>Times shown in Windhoek local time.</small>
+</main><script src="/static/cast/publish.js"></script></body></html>

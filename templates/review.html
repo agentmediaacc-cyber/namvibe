@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review your registration | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth">
+  <div class="auth-wrap auth-wrap--wizard">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card">
+      <h1 class="auth-title">Review and submit</h1>
+      <p class="auth-subtitle">Almost done. Confirm the details below and accept the required policies — a real person on our team will review your registration before it goes live.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <div class="review-summary">
+        <div class="review-row"><span class="review-row__label">Username</span><span class="review-row__value">{{ username }}</span></div>
+        <div class="review-row"><span class="review-row__label">Legal name</span><span class="review-row__value">{{ reg.legal_first_name }} {{ reg.legal_last_name }}</span></div>
+        <div class="review-row"><span class="review-row__label">Date of birth</span><span class="review-row__value">{{ reg.date_of_birth }}</span></div>
+        <div class="review-row"><span class="review-row__label">Age</span><span class="review-row__value">{{ age }}</span></div>
+        <div class="review-row"><span class="review-row__label">Gender</span><span class="review-row__value">{{ gender | replace('_', ' ') | title }}</span></div>
+        <div class="review-row"><span class="review-row__label">Email</span><span class="review-row__value">{{ email_masked }}</span></div>
+        <div class="review-row"><span class="review-row__label">Phone</span><span class="review-row__value">{{ phone_masked }}</span></div>
+      </div>
+
+      <p class="reg-note">
+        Your legal name and date of birth are used only for verification and are
+        never displayed on your public profile.
+      </p>
+
+      <form class="auth-form" method="POST" action="{{ url_for('registration_bp.registration_review') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+        <div class="consent-group">
+          <label class="consent-row">
+            <input type="checkbox" name="terms" value="1" required>
+            <span>
+              I accept the <strong>Terms of Service</strong> (version {{ TERMS_VERSION }})
+              and understand how {{ app_name }} operates.
+            </span>
+          </label>
+          <label class="consent-row">
+            <input type="checkbox" name="privacy" value="1" required>
+            <span>
+              I accept the <strong>Privacy Policy</strong> (version {{ PRIVACY_VERSION }})
+              and agree to my personal data being processed as described, including
+              verification processing and fraud prevention.
+            </span>
+          </label>
+          <label class="consent-row">
+            <input type="checkbox" name="safety" value="1" required>
+            <span>
+              I accept the <strong>Community Guidelines</strong> (version {{ SAFETY_VERSION }})
+              and agree to use the app respectfully and safely.
+            </span>
+          </label>
+          <label class="consent-row">
+            <input type="checkbox" name="verification_disclosure" value="1" required>
+            <span>
+              I consent to <strong>identity verification</strong> (version {{ VERIFICATION_DISCLOSURE_VERSION }}),
+              which may include re-verification and accurate representation of my identity and photographs.
+            </span>
+          </label>
+        </div>
+
+        <div class="auth-form__actions">
+          <a href="{{ url_for('registration_bp.registration_verify') }}" class="btn btn-ghost btn-back">Back</a>
+          <button type="submit" class="btn btn-primary">Submit for review</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

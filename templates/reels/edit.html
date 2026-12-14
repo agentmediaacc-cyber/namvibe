@@ -1,0 +1,54 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Edit Reel - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/reels.css">
+{% endblock %}
+{% block header_title %}Edit Reel{% endblock %}
+{% block content %}
+<div class="reel-upload" data-testid="reel-edit-page">
+  <form class="reel-upload__form" data-testid="reel-edit-form">
+    <div class="reel-upload__preview" style="display:block">
+      {% for m in reel.media %}
+        {% if m.media_type == 'video' %}
+          <video src="{{ m.storage_path }}" controls muted playsinline></video>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="reel-upload__field">
+      <label for="reel-caption">Caption</label>
+      <textarea id="reel-caption" rows="3" data-testid="reel-edit-caption">{{ reel.caption }}</textarea>
+    </div>
+
+    <div class="reel-upload__row">
+      <div class="reel-upload__field">
+        <label for="reel-visibility">Audience</label>
+        <select id="reel-visibility" data-testid="reel-edit-visibility">
+          <option value="public" {% if reel.visibility == 'public' %}selected{% endif %}>Public</option>
+          <option value="followers" {% if reel.visibility == 'followers' %}selected{% endif %}>Followers</option>
+          <option value="friends" {% if reel.visibility == 'friends' %}selected{% endif %}>Friends</option>
+          <option value="private" {% if reel.visibility == 'private' %}selected{% endif %}>Private</option>
+        </select>
+      </div>
+    </div>
+
+    <label class="reel-upload__toggle">
+      <input type="checkbox" id="reel-nsfw" {% if reel.is_nsfw %}checked{% endif %} data-testid="reel-edit-nsfw">
+      <span>Mark as NSFW</span>
+    </label>
+
+    <div class="reel-upload__actions">
+      <button type="button" class="btn btn--action" onclick="editReel({{ reel.id }})" data-testid="reel-edit-submit">Save</button>
+      <a href="/reels/{{ reel.id }}" class="btn btn--outline">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/reels.js?v=c8fa031"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

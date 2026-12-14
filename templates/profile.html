@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="page-profile">
+  <header class="page-header">
+    <a href="/" class="back-link">← {{ app_name }}</a>
+    <h1>👤 Profile</h1>
+  </header>
+  <main class="page-main">
+    <div class="container">
+      <div class="profile-card">
+        <div class="profile-avatar">{{ user.username[0] | upper if user else 'U' }}</div>
+        <h2 class="profile-name">{{ user.username if user else 'Guest' }}</h2>
+        <p class="profile-email">{{ user.email if user else '' }}</p>
+        <div class="profile-actions">
+          <a href="/coming-soon/profile" class="btn btn-outline">Edit Profile</a>
+          <a href="/profile/settings" class="btn btn-ghost">Settings</a>
+        </div>
+      </div>
+    </div>
+  </main>
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

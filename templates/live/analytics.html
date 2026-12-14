@@ -1,0 +1,28 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Live analytics - {{ app_name }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/live.css">{% endblock %}
+{% block body_class %}live-page{% endblock %}
+{% block header_title %}Live analytics{% endblock %}
+{% block content %}
+<section class="live-analytics" data-testid="live-analytics-page">
+  <p><a href="/live">Back to Live</a></p>
+  <div class="live-analytics__list">
+    {% for stream in streams %}
+      <article class="live-analytics-row">
+        <div class="live-analytics-row__body">
+          <strong class="live-analytics-row__title">{{ stream.title }}</strong>
+          <span class="live-analytics-row__meta">{{ stream.status }} · {{ stream.created_at }}</span>
+        </div>
+        <div class="live-analytics-row__stats">
+          <span>{{ stream.viewer_count or 0 }} viewers</span>
+          <span>{{ stream.like_count or 0 }} likes</span>
+          <span>{{ stream.gift_count or 0 }} gifts</span>
+        </div>
+        {% if stream.replay_available and stream.replay_url %}<a class="live-analytics-row__replay" href="/live/{{ stream.id }}">Watch replay</a>{% endif %}
+      </article>
+    {% else %}
+      <div class="empty-state"><p>No live-stream analytics yet.</p></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

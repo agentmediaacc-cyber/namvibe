@@ -1,0 +1,72 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Feed - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/posts.css?v=composer-dec08">
+{% endblock %}
+{% block header_title %}Feed{% endblock %}
+{% block content %}
+<div class="feed" data-testid="feed-page">
+  <div class="feed__composer" data-testid="feed-composer">
+    <a href="/posts/composer" class="feed__composer-trigger">
+      <div class="feed__composer-avatar">
+        {% set cu = current_user() %}
+        {% if cu and cu.avatar %}
+          <img src="{{ cu.avatar }}" alt="" class="feed__avatar-img">
+        {% else %}
+          <div class="feed__avatar-placeholder">{{ cu.first_name[0] if cu else '?' }}</div>
+        {% endif %}
+      </div>
+      <span class="feed__composer-text">What's on your mind?</span>
+    </a>
+  </div>
+
+  <div class="feed__tabs" data-testid="feed-tabs">
+    <button class="feed__tab feed__tab--active" data-tab="discover" data-testid="tab-discover">Discover</button>
+    <button class="feed__tab" data-tab="following" data-testid="tab-following">Following</button>
+    <button class="feed__tab" data-tab="trending" data-testid="tab-trending">Trending</button>
+  </div>
+
+  <div class="feed__posts" id="feed-posts" data-testid="feed-posts">
+    {% if posts %}
+      {% for post in posts %}
+        {% include 'posts/partials/post_card.html' %}
+      {% endfor %}
+    {% else %}
+      <div class="feed__empty" data-testid="feed-empty">
+        <div class="empty-state">
+          <div class="empty-state__icon">📝</div>
+          <div class="empty-state__message">No posts yet. Be the first to share something!</div>
+          <a href="/posts/composer" class="btn btn--action">Create Post</a>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="feed__loader" id="feed-loader" style="display:none" data-testid="feed-loader">
+    <div class="feed__spinner"></div>
+  </div>
+</div>
+
+<div id="share-modal" class="modal" style="display:none" data-testid="share-modal">
+  <div class="modal__backdrop" onclick="closeShareModal()"></div>
+  <div class="modal__content">
+    <div class="modal__header">
+      <h3>Share Post</h3>
+      <button class="modal__close" onclick="closeShareModal()">&times;</button>
+    </div>
+    <div class="modal__body">
+      <button class="share-btn" onclick="shareToFeed()" data-testid="share-to-feed">Share to Feed</button>
+      <button class="share-btn" onclick="shareToStory()" data-testid="share-to-story">Add to Story</button>
+      <button class="share-btn" onclick="copyPostLink()" data-testid="share-copy-link">Copy Link</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/posts.js?v=composer-dec08"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

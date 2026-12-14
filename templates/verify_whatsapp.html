@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Confirm your number | {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/register.css">
+</head>
+<body class="page-auth">
+  <div class="auth-wrap auth-wrap--wizard">
+    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+    <div class="auth-card">
+      <h1 class="auth-title">Confirm your mobile number</h1>
+      <p class="auth-subtitle">Send one message from your registered number. A NamVibe admin will confirm the sender and one-time code manually.</p>
+
+      <div class="verify-steps">
+
+        <!-- Step 1 -->
+        <section class="verify-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge">1</span>
+            <div>
+              <h2 class="verify-card__title">Open WhatsApp</h2>
+              <p class="verify-card__meta">Use the WhatsApp account on your mobile number.</p>
+            </div>
+          </div>
+          <a class="btn btn-primary btn-full" href="{{ wa_link }}" target="_blank" rel="noopener noreferrer"
+             id="btn-open-whatsapp" data-wa-link="{{ wa_link }}">
+            Open WhatsApp
+          </a>
+        </section>
+
+        <!-- Step 2 -->
+        <section class="verify-card" id="code-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge">2</span>
+            <div>
+              <h2 class="verify-card__title">Send this exact message</h2>
+              <p class="verify-card__meta">To the NamVibe verification number <strong>{{ destination_display }}</strong></p>
+            </div>
+          </div>
+
+          <div class="wa-code-box" aria-label="Your one-time verification code">
+            <span class="wa-code" id="verification-code">{{ code }}</span>
+          </div>
+
+          <div class="wa-message-chip" id="wa-message-chip">{{ message }}</div>
+          <button type="button" class="btn" id="btn-copy-code">Copy message</button>
+
+          <ol class="wa-steps">
+            <li>Message must be sent from the number registered: the code is tied to it.</li>
+            <li>Send only the message above — nothing else.</li>
+            <li>The code expires in <strong id="wa-countdown">10 minutes</strong>.</li>
+          </ol>
+        </section>
+
+        <!-- Step 3 -->
+        <section class="verify-card" id="confirmation-card">
+          <div class="verify-card__head">
+            <span class="verify-card__badge">3</span>
+            <div>
+              <h2 class="verify-card__title">Wait for confirmation</h2>
+            <p class="verify-card__meta">After you press Send, NamVibe will confirm the sender number and code.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-full" id="btn-sent-message">I've sent the message</button>
+
+          <div class="verify-card" id="waiting-panel" style="display:none">
+            <p class="verify-status is-ok" id="wa-status" role="status" aria-live="polite">
+              Waiting for your message… checking automatically.
+            </p>
+            <p class="field-hint">Still waiting? Tap below to resend or request a new code.</p>
+            <form method="post" action="{{ url_for('registration_bp.registration_whatsapp_start') }}" id="form-new-code">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-full" id="btn-resend">Request a new code</button>
+            </form>
+          </div>
+        </section>
+
+      </div>
+
+      <p class="auth-footer">Security: your code is single-use and shown only on this page. Never share it.</p>
+    </div>
+  </div>
+  <script>
+    /* Phase 12 WhatsApp instruction page.
+       The one-time code exists ONLY in this page's DOM. The "I've sent the
+       message" button sets a local UI-only flag (never sent to the server)
+       and starts status polling; the server verifies via signed callbacks. */
+    window.__NAM_VERIFY_CODE__ = "{{ code }}";
+    window.__NAM_VERIFY_EXPIRES_ISO__ = {{ expires_at | tojson }};
+  </script>
+  <script src="/static/js/verify_whatsapp.js" defer></script>
+  <script src="/static/js/register.js" defer></script>
+</body>
+</html>

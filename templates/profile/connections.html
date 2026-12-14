@@ -1,0 +1,146 @@
+{% extends 'profile/base_profile.html' %}
+{% from 'profile/partials/_icons.html' import icon %}
+
+{% block title %}Connections – {{ app_name }}{% endblock %}
+{% block header_title %}Connections{% endblock %}
+
+{% macro identity(item, name='', username='', avatar='') %}
+<div class="connection-row__identity">
+  {% set handle = username or item.username %}
+  {% set label = name or item.display_name or ((item.first_name|default('') ~ ' ' ~ item.last_name|default('')).strip()) or handle %}
+  {% set photo = avatar or item.avatar %}
+  {% if photo %}<img src="{{ photo }}" alt="" class="connection-avatar">
+  {% else %}<div class="connection-avatar connection-avatar--placeholder" aria-hidden="true">{{ label[0]|upper }}</div>{% endif %}
+  <div><a href="/profile/@{{ handle }}" class="connection-name">{{ label }}</a><span>@{{ handle }}</span></div>
+</div>
+{% endmacro %}
+
+{% macro follow_form(action, member_id, label, tab, primary=false) %}
+<form method="POST" action="{{ action }}">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="target_id" value="{{ member_id }}">
+  <input type="hidden" name="return_to" value="{{ tab }}">
+  <button class="btn btn--{{ 'primary' if primary else 'outline' }} btn--sm" type="submit">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% block head_extra %}
+<style>.communication-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.communication-tools a,.communication-tools button{display:inline-flex;align-items:center;gap:6px}.communication-check{margin:12px 0;padding:12px;border:1px solid #8885;border-radius:12px}.communication-check p{margin:8px 0}</style>
+<script defer src="/static/js/friend-communication.js?v=20261208"></script>
+{% endblock %}
+{% block content %}
+<div class="profile-page-section profile-connections" data-testid="profile-connections">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+  {% endfor %}
+  <div class="profile-page-section__intro">
+    <div><span class="profile-command__eyebrow">Your network</span><h2>Connections</h2><p>Manage the people you connect with on NamVibe.</p></div>
+    <a class="btn btn--outline btn--sm" href="/profile">{{ icon('user', 16) }} Back to profile</a>
+  </div>
+  <nav class="connection-tabs" aria-label="Connections sections">
+    {% for tab, label, count in [('friends','Friends',counts.friends),('requests','Friend requests',none),('followers','Followers',counts.followers),('following','Following',counts.following)] %}
+    <a class="{{ 'is-active' if active_tab == tab else '' }}" {% if active_tab == tab %}aria-current="page"{% endif %} href="/profile/connections?tab={{ tab }}">{{ label }}{% if count is not none %} <span>{{ count }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+
+  {% if active_tab == 'friends' %}
+  <section class="connection-panel">
+    <h3>Friends &amp; communication</h3>
+    <div class="communication-tools">
+      <a class="btn btn--outline btn--sm" href="/messages">{{ icon('message-circle',16) }} Inbox</a>
+      <a class="btn btn--outline btn--sm" href="/calls/history">{{ icon('phone',16) }} Call history</a>
+      <a class="btn btn--outline btn--sm" href="/profile/privacy#allow_messages">{{ icon('settings',16) }} Privacy</a>
+    </div>
+    <details class="communication-check"><summary>Test microphone and connection</summary>
+      <p>Use two signed-in accounts on separate devices for a real call. This check tests only this device.</p>
+      <button type="button" class="btn btn--outline btn--sm" data-test-mic>Test microphone</button>
+      <button type="button" class="btn btn--outline btn--sm" data-test-connection>Check call service</button>
+      <p role="status" data-communication-status></p>
+    </details>
+  </section>
+  {% endif %}
+  {% if active_tab == 'requests' %}
+    <section class="connection-panel">
+      <h3>Incoming friend requests</h3>
+      {% for item in incoming %}
+      <article class="connection-row">
+        {{ identity(item, (item.sender_first_name ~ ' ' ~ item.sender_last_name).strip(), item.sender_username, item.sender_avatar) }}
+        <div class="connection-row__actions">
+          <button type="button" class="btn btn--primary btn--sm" data-connection-action="accept" data-request-id="{{ item.id }}">Accept</button>
+          <button type="button" class="btn btn--outline btn--sm" data-connection-action="reject" data-request-id="{{ item.id }}">Decline</button>
+        </div>
+      </article>
+      {% else %}<div class="connection-empty"><h3>No incoming requests</h3><p>New friend requests will appear here.</p></div>{% endfor %}
+    </section>
+    <section class="connection-panel">
+      <h3>Outgoing friend requests</h3>
+      {% for item in outgoing %}
+      <article class="connection-row">
+        {{ identity(item, (item.receiver_first_name ~ ' ' ~ item.receiver_last_name).strip(), item.receiver_username, item.receiver_avatar) }}
+        <button type="button" class="btn btn--outline btn--sm" data-connection-action="cancel" data-request-id="{{ item.id }}">Cancel</button>
+      </article>
+      {% else %}<div class="connection-empty connection-empty--compact"><p>No outgoing requests.</p></div>{% endfor %}
+    </section>
+  {% else %}
+    {% if active_tab == 'followers' %}
+    <section class="connection-panel" aria-labelledby="followRequestsTitle">
+      <h3 id="followRequestsTitle">Follow requests</h3>
+      {% for item in follow_requests %}
+      <article class="connection-row" data-follow-request-id="{{ item.request_id }}">
+        {{ identity(item) }}
+        <div class="connection-row__actions">
+          {% for action, label in [('accept','Accept'),('decline','Decline')] %}
+          <form method="POST" action="{{ url_for('profile_bp.action_follow_request', request_id=item.request_id, action=action) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn--{{ 'primary' if action == 'accept' else 'outline' }} btn--sm" type="submit">{{ label }}</button>
+          </form>
+          {% endfor %}
+        </div>
+      </article>
+      {% else %}<div class="connection-empty connection-empty--compact"><p>No pending follow requests.</p></div>{% endfor %}
+      <p><a href="/profile/privacy#follow_policy">Choose who can follow you</a></p>
+    </section>
+    {% elif active_tab == 'following' %}
+    <section class="connection-panel" aria-labelledby="sentFollowRequestsTitle">
+      <h3 id="sentFollowRequestsTitle">Requested to follow</h3>
+      {% for item in sent_follow_requests %}
+      <article class="connection-row" data-follow-request-id="{{ item.request_id }}">
+        {{ identity(item) }}
+        {{ follow_form('/profile/action/unfollow', item.id, 'Cancel request', 'following') }}
+      </article>
+      {% else %}<div class="connection-empty connection-empty--compact"><p>No pending follow requests.</p></div>{% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="connection-panel">
+      <h3>{{ 'Friends' if active_tab == 'friends' else ('Followers' if active_tab == 'followers' else 'Following') }}</h3>
+      {% set items = friends if active_tab == 'friends' else (followers if active_tab == 'followers' else following) %}
+      {% for item in items %}
+      <article class="connection-row" data-member-id="{{ item.id }}">
+        {{ identity(item) }}
+        <div class="connection-row__actions">
+          {% if active_tab == 'friends' %}
+            <a class="btn btn--outline btn--sm" href="/profile/@{{ item.username }}">View profile</a>
+            {% if item.message_allowed %}<a class="btn btn--outline btn--sm" href="/messages/{{ item.username }}">{{ icon('message-circle',16) }} Message</a>{% endif %}
+            <button type="button" class="btn btn--primary btn--sm" data-friend-call="{{ item.id }}">{{ icon('phone',16) }} Audio call</button>
+            <button type="button" class="btn btn--outline btn--sm" data-connection-action="remove-friend" data-friend-id="{{ item.id }}">Remove</button>
+          {% elif active_tab == 'followers' %}
+            {% if item.follow_state == 'requested' %}
+              {{ follow_form('/profile/action/unfollow', item.id, 'Cancel request', 'followers') }}
+            {% elif item.follow_state == 'none' and item.follow_policy != 'nobody' %}
+              {{ follow_form('/profile/action/follow', item.id, 'Request to follow' if item.follow_policy == 'approval' else 'Follow back', 'followers', true) }}
+            {% endif %}
+            {{ follow_form('/profile/action/remove-follower', item.id, 'Remove follower', 'followers') }}
+          {% else %}
+            {{ follow_form('/profile/action/unfollow', item.id, 'Unfollow', 'following') }}
+            <a class="btn btn--outline btn--sm" href="/profile/@{{ item.username }}">View profile</a>
+          {% endif %}
+        </div>
+      </article>
+      {% else %}
+      <div class="connection-empty"><h3>No {{ active_tab }} yet</h3><p>Your connections will appear here as they grow.</p></div>
+      {% endfor %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

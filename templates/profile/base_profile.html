@@ -1,23 +1,62 @@
-{% extends "base.html" %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}NamVibe Profile{% endblock %}</title>
 
-{% block title %}{{ profile.full_name if profile else 'Profile' }} | {{ APP_NAME }} Premium{% endblock %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
-{% block extra_css %}
-<link rel="stylesheet" href="/static/css/profile_premium.css">
-<link rel="stylesheet" href="/static/css/chain_profile.css">
-{% endblock %}
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/profile-new.css?v=colour20261208b">
 
-{% block extra_js %}
-{{ super() }}
-<script src="/static/js/profile_premium.js"></script>
-{% endblock %}
+  {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">
+<script defer src="/static/js/member-media-controls.js"></script></head>
+<body data-call-user="{{ session.get('user_id', '') }}" class="profile-page {% block body_class %}{% endblock %}">
 
-{% block content %}
-<div class="premium-profile-shell">
-    {% include "profile/partials/profile_header.html" %}
-    {% if not profile_fallback %}
-    {% include "profile/partials/profile_tabs.html" %}
-    {% endif %}
-    {% block profile_body %}{% endblock %}
-</div>
-{% endblock %}
+  {% from 'profile/partials/_icons.html' import icon %}
+  {% from 'profile/partials/_macros.html' import
+    section_card,
+    empty_state,
+    stat_metric,
+    goal_chip,
+    info_row,
+    privacy_toggle,
+    trust_item,
+    management_card,
+    persona_card,
+    pretty,
+    listed,
+    range_rows,
+    lifestyle_body,
+    looking_for_body,
+    travel_body
+  %}
+
+  {% block profile_shell_header %}<header class="profile-header" data-testid="profile-header">
+    <div class="profile-header__nav">
+      <a href="/profile" class="profile-header__back" data-testid="profile-back">
+        {{ icon('arrow-left', class_name='profile-header__back-icon') }}
+        <span>Profile</span>
+      </a>
+      <h1 class="profile-header__title">{% block header_title %}Profile{% endblock %}</h1>
+      <div class="profile-header__actions">
+        {% block header_actions %}{% endblock %}
+      </div>
+    </div>
+  </header>{% endblock %}
+
+  <main class="profile-main" data-testid="profile-main">
+    {% block content %}{% endblock %}
+  </main>
+
+  {% if is_logged_in() %}{% block member_navigation %}{% include 'profile/partials/member_bottom_nav.html' %}{% endblock %}{% endif %}
+  <script src="/static/js/profile.js?v=forms-audit-20261207"></script>
+  {% block scripts %}{% endblock %}
+{% include 'profile/partials/alert_listener.html' %}
+</body>
+</html>

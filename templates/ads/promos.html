@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if detail %}{{items[0].name}} · {% endif %}Spotlight · NamVibe</title>
+<link rel="stylesheet" href="/static/cast/spot.css"><script defer src="/static/cast/spot.js"></script></head>
+<body><main>
+{% set root='/admin/ads/profiles' if editor else '/spotlight' %}
+<nav><a href="{{ '/admin/ads' if editor else '/' }}">← {{'Campaigns' if editor else 'NamVibe'}}</a><a href="{{root if detail else '/spotlight' if editor else '/safety'}}">{{'All profiles' if detail else 'Public gallery' if editor else 'Safety'}}</a></nav>
+{% if editor %}{% for note in get_flashed_messages() %}<p role="alert">{{note}}</p>{% endfor %}{% endif %}
+{% if not detail %}
+<header><b>{{'Marketing studio' if editor else 'NamVibe promotions'}}</b><h1>Spotlight</h1>
+<p>{{'Choose a profile to edit its story, select a cover or prepare an advert.' if editor else 'Meet our fictional AI characters. Explore their photos and try a conversation starter. NamVibe manages these profiles and they are unavailable for dating or private chats.'}}</p></header>
+<section class="cards">{% for p in items %}
+<a class="tile" href="{{root}}/{{p.slug}}"><img src="/static/cast/{{p.id*5+p.cover}}.webp" alt="" loading="lazy">
+<span class="tag">{{('Public' if p.published else 'Paused') if editor else 'AI · Promo'}}</span><div><strong>{{p.name}}, {{p.age}}</strong><span>{{p.job}}</span><span>{{p.town}}</span></div></a>
+{% else %}<p>No promotions are showing today.</p>{% endfor %}</section>
+{% else %}{% set p=items[0] %}
+<article><div class="gallery">
+<img id="hero" src="/static/cast/{{p.id*5+p.cover}}.webp" alt="AI portrait of {{p.name}}">
+<div class="thumbs">{% for n in range(5) %}<button aria-label="Photo {{n+1}}" aria-pressed="{{'true' if n==p.cover else 'false'}}"><img src="/static/cast/{{p.id*5+n}}.webp" alt=""></button>{% endfor %}</div>
+{% if editor %}<p>Choose a thumbnail to set the cover, then save.</p>
+{% if p.published %}<p><a href="/spotlight/{{p.slug}}">View public page ↗</a></p><a class="cta" href="{{root}}/{{p.slug}}/campaign">Advanced campaign draft</a>{% endif %}
+<p>Pausing hides this profile and direct posts. Pause any linked adverts separately in <a href="/admin/ads">Campaigns</a>.</p>{% endif %}
+</div>
+<section><b>AI character · NamVibe promotion</b>
+{% if editor %}
+<h1>Edit {{p.name}}</h1><a class="cta" href="{{root}}/{{p.slug}}/post">Post to homepage &amp; Stories</a>
+<form method="post"><input type="hidden" name="_csrf_token" value="{{csrf_token()}}"><input type="hidden" name="revision" value="{{p.revision}}"><input type="hidden" name="cover" value="{{p.cover}}">
+<label>Age<input required name="age" type="number" value="{{p.age}}" min="18" max="99"></label>
+{% for k,limit in fields.items() %}<label>{{k.replace('_',' ')|capitalize}}{% if limit>200 %}<textarea required name="{{k}}" rows="4" maxlength="{{limit}}">{{p[k]}}</textarea>{% else %}<input required name="{{k}}" value="{{p[k]}}" maxlength="{{limit}}">{% endif %}</label>{% endfor %}
+<label><input name="published" type="checkbox" value="1" {% if p.published %}checked{% endif %}> Show publicly</label><button class="cta">Save profile</button></form>
+{% else %}
+<h1>{{p.name}}, {{p.age}}</h1><strong>{{p.job}} · {{p.town}}</strong>
+<p>{{p.bio}}</p><div>{% for topic in p.interests.split(',') %}<span class="chip">{{topic.strip()}}</span>{% endfor %}</div>
+<aside><b>Practice a reply</b><h2>{{p.question}}</h2>
+{% for choice in [p.first_choice,p.second_choice] %}<button class="choice" aria-pressed="false">{{choice}}</button>{% endfor %}
+<p role="status">Only you can see your choice. No message is sent.</p></aside>
+<b>From NamVibe</b><h2>{{p.headline}}</h2><p>{{p.copy}}</p>
+<a class="cta" href="/">Open NamVibe →</a><p>This fictional profile is run by NamVibe Marketing. It cannot receive messages, calls or dating requests.</p>
+{% endif %}</section></article>{% endif %}
+</main></body></html>

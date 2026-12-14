@@ -1,0 +1,41 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Edit Post - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/posts.css">
+{% endblock %}
+{% block header_title %}Edit Post{% endblock %}
+{% block content %}
+<div class="composer" data-testid="edit-post-page">
+  <form id="composer-form" class="composer__form" data-testid="edit-form">
+    <textarea class="composer__textarea" id="composer-content" rows="4" data-testid="edit-textarea">{{ post.content if post else '' }}</textarea>
+
+    <div class="composer__toolbar">
+      <div class="composer__vis-select">
+        <select id="composer-visibility" data-testid="edit-visibility">
+          <option value="public" {% if post and post.visibility == 'public' %}selected{% endif %}>Public</option>
+          <option value="followers" {% if post and post.visibility == 'followers' %}selected{% endif %}>Followers</option>
+          <option value="friends" {% if post and post.visibility == 'friends' %}selected{% endif %}>Friends</option>
+          <option value="private" {% if post and post.visibility == 'private' %}selected{% endif %}>Private</option>
+        </select>
+      </div>
+      <label class="composer__toggle">
+        <input type="checkbox" id="composer-nsfw" {% if post and post.is_nsfw %}checked{% endif %} data-testid="edit-nsfw">
+        <span>NSFW</span>
+      </label>
+    </div>
+
+    <div class="composer__actions-bar">
+      <button type="button" class="btn btn--action" onclick="editPost({{ post.id }})" data-testid="edit-submit">Save</button>
+      <a href="/posts/{{ post.id }}" class="btn btn--outline">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/posts.js?v=profile-audit-20261207"></script>
+<script>
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
+</script>
+{% endblock %}

@@ -1,64 +1,61 @@
-{% extends "profile/base_profile.html" %}
+{% extends 'profile/base_profile.html' %}
+{% block title %}Upload Reel - {{ app_name }}{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/css/reels.css">
+{% endblock %}
+{% block header_title %}Upload Reel{% endblock %}
+{% block content %}
+<div class="reel-upload" data-testid="reel-upload-page">
+  <form id="reel-upload-form" class="reel-upload__form" data-testid="reel-upload-form">
+    <div class="reel-upload__dropzone" data-testid="reel-dropzone">
+      <input type="file" id="reel-media-input" accept="video/mp4,video/mov,video/quicktime,video/webm" data-testid="reel-media-input">
+      <div class="reel-upload__icon">🎬</div>
+      <div class="reel-upload__text">Tap to select a video<br><small>MP4, MOV, or WebM up to 50MB</small></div>
+    </div>
 
-{% block profile_content %}
-<div class="upload-container">
-    <h2>Upload Reel</h2>
-    <p>Share a vertical short-form video with the NamVibe community.</p>
+    <div id="reel-media-preview" class="reel-upload__preview" style="display:none">
+      <video id="reel-preview-video" controls muted playsinline></video>
+    </div>
 
-    {% if error %}
-    <div class="alert alert-danger">{{ error }}</div>
-    {% endif %}
+    <div class="reel-upload__field">
+      <label for="reel-caption">Caption</label>
+      <textarea id="reel-caption" placeholder="Add a caption... Use #hashtags and @mentions" rows="3" data-testid="reel-caption"></textarea>
+    </div>
 
-    <form action="{{ url_for('reels.upload') }}" method="POST" enctype="multipart/form-data" class="upload-form">
-        <div class="form-group">
-            <label for="video">Video (Vertical, MP4/MOV)</label>
-            <input type="file" name="video" id="video" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" required class="form-control">
-            <video id="video-preview" controls muted playsinline style="display:none;width:100%;margin-top:12px;border-radius:8px;background:#000;"></video>
-        </div>
+    <div class="reel-upload__row">
+      <div class="reel-upload__field">
+        <label for="reel-visibility">Audience</label>
+        <select id="reel-visibility" data-testid="reel-visibility">
+          <option value="public">Public</option>
+          <option value="followers">Followers</option>
+          <option value="friends">Friends</option>
+          <option value="private">Private</option>
+        </select>
+      </div>
+      <div class="reel-upload__field">
+        <label for="reel-music">Music</label>
+        <select id="reel-music" data-testid="reel-music">
+          <option value="">No music</option>
+        </select>
+      </div>
+    </div>
 
-        <div class="form-group">
-            <label for="thumbnail">Thumbnail (Optional)</label>
-            <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="form-control">
-        </div>
+    <label class="reel-upload__toggle">
+      <input type="checkbox" id="reel-nsfw" data-testid="reel-nsfw">
+      <span>Mark as NSFW</span>
+    </label>
 
-        <div class="form-group">
-            <label for="caption">Caption</label>
-            <textarea name="caption" id="caption" rows="3" class="form-control" placeholder="Tell us about your reel..."></textarea>
-        </div>
-
-        <div class="form-group">
-            <label for="music_title">Music title</label>
-            <input type="text" name="music_title" id="music_title" class="form-control" placeholder="Original sound">
-        </div>
-
-        <div class="form-group">
-            <label for="visibility">Visibility</label>
-            <select name="visibility" id="visibility" class="form-control">
-                <option value="public">Public</option>
-                <option value="followers">Followers</option>
-                <option value="private">Private</option>
-            </select>
-        </div>
-
-        <button type="submit" class="btn btn-primary btn-block">Publish Reel</button>
-    </form>
+    <div class="reel-upload__actions">
+      <button type="button" class="btn btn--action" onclick="uploadReel()" data-testid="reel-upload-submit">Publish</button>
+    </div>
+  </form>
 </div>
+{% endblock %}
 
-<style>
-.upload-container { max-width: 500px; margin: 40px auto; padding: 30px; background: white; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.05); }
-.upload-form { margin-top: 25px; }
-.form-group { margin-bottom: 20px; }
-.form-group label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.9rem; }
-.form-control { width: 100%; padding: 12px; border: 1px solid var(--chain-border); border-radius: 8px; }
-</style>
-
+{% block scripts %}
+<script src="/static/js/reels.js?v=c8fa031"></script>
 <script>
-document.getElementById('video')?.addEventListener('change', (event) => {
-    const file = event.target.files && event.target.files[0];
-    const preview = document.getElementById('video-preview');
-    if (!file || !preview) return;
-    preview.src = URL.createObjectURL(file);
-    preview.style.display = 'block';
-});
+window.currentUserId = {{ session.get('user_id')|tojson }};
+window.csrfToken = '{{ csrf_token() }}';
 </script>
 {% endblock %}
