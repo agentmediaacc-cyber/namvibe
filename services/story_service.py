@@ -34,8 +34,18 @@ def list_story_rail(conn, viewer_id: int | None, limit: int = 100, *, story_id=N
     accounts. It deliberately keeps multiple active stories per user.
     """
     predicate, args = _privacy_predicate(viewer_id)
+    # A public story still respects its author's profile and story audiences.
+    modes = ["'public'"]
+    if viewer_id:
+        modes.extend(["'members'",
+            "CASE WHEN EXISTS (SELECT 1 FROM friends f WHERE f.user_one=LEAST(%s,u.id) AND f.user_two=GREATEST(%s,u.id)) THEN 'friends' END",
+            "CASE WHEN EXISTS (SELECT 1 FROM matches m WHERE (m.user_id_1=%s AND m.user_id_2=u.id) OR (m.user_id_2=%s AND m.user_id_1=u.id)) THEN 'matches' END"])
+    audience = " AND ".join(
+        f"COALESCE((SELECT pv.{field} FROM profile_privacy_v2 pv WHERE pv.user_id=u.id),'public') IN ({','.join(modes)})"
+        for field in ("profile_visibility", "stories_vis"))
+    audience_args = [viewer_id] * 8 if viewer_id else []
     sql = f"""
-        SELECT s.id, s.user_id, u.username, u.first_name, {feed_avatar_sql()} AS avatar_url,
+        SELECT s.id, s.user_id, u.username, u.first_name, {feed_avatar_sql(guest=viewer_id is None)} AS avatar_url,
                u.verified, s.caption, s.media_id,
                CASE WHEN s.media_id IS NULL OR su.moderation_status = 'approved'
                     THEN COALESCE(su.file_url, s.media_url) ELSE '' END AS media_url,
@@ -55,12 +65,13 @@ def list_story_rail(conn, viewer_id: int | None, limit: int = 100, *, story_id=N
         WHERE COALESCE(s.expires_at, s.created_at + INTERVAL '24 hours') > NOW()
           AND u.username <> ''
           AND (s.user_id = %s OR ({public_account_sql('u')}
-          AND COALESCE(u.profile_completion, 0) >= 80
-          AND EXISTS (SELECT 1 FROM profile_core pc WHERE pc.user_id = u.id AND pc.profile_status = 'active')))
+          AND COALESCE((SELECT pp.discoverable FROM profile_privacy pp WHERE pp.user_id=u.id), TRUE)
+          AND COALESCE((SELECT pc.profile_status FROM profile_core pc WHERE pc.user_id=u.id),'active')='active'
+          AND {audience}))
           AND (s.media_id IS NULL OR su.moderation_status = 'approved')
           AND NOT EXISTS (
               SELECT 1 FROM profile_blocked pb
-              WHERE %s IS NOT NULL AND ((pb.blocker_id = %s AND pb.blocked_id = u.id)
+              WHERE %s::bigint IS NOT NULL AND ((pb.blocker_id = %s AND pb.blocked_id = u.id)
                  OR (pb.blocker_id = u.id AND pb.blocked_id = %s))
           )
           AND {predicate}
@@ -70,7 +81,7 @@ def list_story_rail(conn, viewer_id: int | None, limit: int = 100, *, story_id=N
     """
     # The explicit values make viewer state clear and keep the query fully
     # parameterized; no user-controlled SQL is interpolated.
-    params = (viewer_id, viewer_id, viewer_id, viewer_id, viewer_id, viewer_id, viewer_id, viewer_id, *args, *((story_id,) if story_id is not None else ()), viewer_id, limit)
+    params = (viewer_id, viewer_id, viewer_id, viewer_id, viewer_id, *audience_args, viewer_id, viewer_id, viewer_id, *args, *((story_id,) if story_id is not None else ()), viewer_id, limit)
     with conn.cursor() as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()

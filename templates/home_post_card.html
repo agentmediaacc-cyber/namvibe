@@ -2,7 +2,7 @@
 <article class="post-card homepage-post-card" data-post-id="{{ post.id }}" data-testid="homepage-post-card">
   <div class="post-card__header">
     <a href="/profile/@{{ post.username }}" class="post-card__user">
-      {% if post.avatar and (session.get('user_id') or not post.avatar.startswith('/profile/photo/')) %}
+      {% if post.avatar %}
         <img src="{{ post.avatar }}" alt="" class="post-card__avatar" loading="lazy" decoding="async">
       {% else %}
         <div class="post-card__avatar-placeholder">{{ post.first_name[0] if post.first_name else '?' }}</div>

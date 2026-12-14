@@ -919,7 +919,7 @@ def _set_security_headers(resp):
             "Permissions-Policy",
             "camera=(self), microphone=(), geolocation=()",
         )
-    if request.path == "/" or session.get("user_id"):
+    if request.path == "/" or request.path.startswith("/api/stories") or session.get("user_id"):
         resp.headers["Cache-Control"] = "private, no-store" if not request.path.startswith("/static/") else resp.headers.get("Cache-Control", "no-cache")
         resp.vary.add("Cookie")
     if (request.endpoint == "static" and request.args.get("v")
@@ -1242,6 +1242,9 @@ def healthz():
 def api_stories():
     """Viewer-filtered Story rail and explicit text/media publishing."""
     user_id = session.get("user_id")
+    if request.method == "GET" and not user_id:
+        from services.story_service import list_story_rail
+        return jsonify(stories=_feed_read(lambda db: list_story_rail(db, None)))
     if not user_id:
         return jsonify({"error": "Not authenticated"}), 401
     allowed, reason, state = _member_access_for(user_id)
@@ -1293,7 +1296,7 @@ def story_media(story_id):
     from services.story_service import list_story_rail
     from services.profile_storage_service import sign_private_object, StorageUnavailable
     uid = session.get("user_id")
-    if not uid or not _member_access_for(uid)[0]:
+    if uid and not _member_access_for(uid)[0]:
         return "", 403
     with _db() as conn:
         rows = list_story_rail(conn, uid, limit=1, story_id=story_id, for_download=True)
@@ -1325,7 +1328,7 @@ def record_story_share(story_id):
 def linked_story(story_id):
     from services.story_service import list_story_rail
     uid = session.get("user_id")
-    if not uid or not _member_access_for(uid)[0]:
+    if uid and not _member_access_for(uid)[0]:
         return "", 403
     with _db() as conn:
         rows = list_story_rail(conn, uid, limit=1, story_id=story_id)
@@ -1491,15 +1494,18 @@ def homepage():
                         'nearby_users', (SELECT COALESCE(json_agg(t),'[]'::json) FROM (
                             SELECT u.id,u.username,u.first_name,u.last_name,""" + feed_avatar_sql() + """ AS avatar,u.location,u.is_online,u.verified
                             FROM users u LEFT JOIN profile_core pc ON pc.user_id=u.id
-                            WHERE u.id<>%s AND u.username<>'' AND u.email NOT LIKE '%%@namvibe.local'
+                            WHERE u.id<>%s AND u.username<>'' AND NOT EXISTS (SELECT 1 FROM profile_privacy pp WHERE pp.user_id=u.id AND pp.discoverable=false)
+                            AND COALESCE((SELECT pv.profile_visibility FROM profile_privacy_v2 pv WHERE pv.user_id=u.id),'public') IN ('public','members')
                             AND u.account_status NOT IN ('suspended','blocked','rejected','deactivated','inactive','deleted')
                             AND (pc.user_id IS NULL OR pc.profile_status='active')
                             AND NOT EXISTS (SELECT 1 FROM profile_blocked pb WHERE (pb.blocker_id=%s AND pb.blocked_id=u.id) OR (pb.blocker_id=u.id AND pb.blocked_id=%s))
                             AND """ + public_account_sql("u") + """
                             ORDER BY u.created_at DESC LIMIT 20) t))""", (uid,uid,uid,uid,uid))
+                    from api_routes.guest_editions import homepage_editions_cursor
+                    official = homepage_editions_cursor(conn)
                     stories = list_story_rail(conn, uid, limit=100)
-                return summary.fetchone(), stories
-            row, data["stories"] = _feed_read(read_social)
+                return summary.fetchone(), stories, official.fetchall()
+            row, data["stories"], data["official"] = _feed_read(read_social)
             if row and row[0]:
                 data.update(row[0])
         except Exception:
@@ -3536,17 +3542,19 @@ def api_friend_find():
     from services.follow_service import get_follow_state, _eligible, get_follow_policy
     q = request.args.get("q", "").strip().lstrip("@")[:60]
     with _db() as conn:
-        rows = conn.execute(f"""SELECT u.id,u.username,u.first_name FROM users u
-          WHERE u.id<>%s AND {public_account_sql('u')}
+        rows = conn.execute(f"""SELECT u.id,u.username,u.first_name,{feed_avatar_sql()} FROM users u
+          WHERE u.id<>%s AND u.username<>'' AND COALESCE((SELECT pc.profile_status FROM profile_core pc WHERE pc.user_id=u.id),'active')='active'
+          AND NOT EXISTS (SELECT 1 FROM profile_privacy pp WHERE pp.user_id=u.id AND (pp.searchable=false OR pp.discoverable=false))
+          AND COALESCE((SELECT pv.profile_visibility FROM profile_privacy_v2 pv WHERE pv.user_id=u.id),'public') IN ('members','public') AND {public_account_sql('u')}
           AND NOT EXISTS (SELECT 1 FROM profile_blocked b WHERE
           (b.blocker_id=%s AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=%s))
           AND (strpos(lower(u.username),lower(%s))>0 OR strpos(lower(coalesce(u.first_name,'')),lower(%s))>0 OR %s='')
-          ORDER BY u.username LIMIT 20""",(uid,uid,uid,q,q,q)).fetchall()
+          ORDER BY (lower(u.username)=lower(%s)) DESC,u.username LIMIT 20""",(uid,uid,uid,q,q,q,q)).fetchall()
         people=[]
-        for mid,username,name in rows:
+        for mid,username,name,avatar in rows:
             state=get_friend_status(conn,uid,mid)
             rid=get_friend_request_id(conn,mid,uid) if state=="request_received" else None
-            people.append(dict(id=mid,username=username,name=name or username,status=state,request_id=rid,follow=get_follow_state(conn,uid,mid),can_follow=_eligible(conn,uid,mid)[0] and get_follow_policy(conn,mid)!="nobody"))
+            people.append(dict(id=mid,username=username,avatar=avatar,name=name or username,status=state,request_id=rid,follow=get_follow_state(conn,uid,mid),can_follow=_eligible(conn,uid,mid)[0] and get_follow_policy(conn,mid)!="nobody"))
     return jsonify({"people":people})
 
 
@@ -3613,7 +3621,7 @@ def api_home_active_friends():
     with _db() as conn:
         if not member_access(conn,uid)[0]:
             return jsonify({"error":"Access denied"}),403
-        rows=conn.execute(f"""SELECT u.id,u.username,u.first_name
+        rows=conn.execute(f"""SELECT u.id,u.username,u.first_name,{feed_avatar_sql()}
             FROM friends f JOIN users u ON u.id=CASE WHEN f.user_one=%s THEN f.user_two ELSE f.user_one END
             JOIN profile_privacy_v2 pv ON pv.user_id=u.id
             LEFT JOIN profile_privacy legacy ON legacy.user_id=u.id
@@ -3621,8 +3629,12 @@ def api_home_active_friends():
             AND u.is_online=TRUE AND u.last_active>=NOW()-INTERVAL '5 minutes'
             AND COALESCE(legacy.show_online_status,TRUE) AND {public_account_sql('u')}
             ORDER BY u.last_active DESC LIMIT 12""",(uid,uid,uid)).fetchall()
-        people=[dict(username=r[1],name=r[2] or r[1]) for r in rows
-                if get_profile_field_access(conn,r[0],uid,["online_status"])["online_status"]]
+        people=[]
+        for mid, username, name, avatar in rows:
+            access = get_profile_field_access(conn, mid, uid, ["online_status", "photos"])
+            if access["online_status"]:
+                people.append(dict(username=username, name=name or username,
+                                   avatar=avatar if access["photos"] else None))
     response=jsonify({"people":people})
     response.headers["Cache-Control"]="private, no-store"
     return response

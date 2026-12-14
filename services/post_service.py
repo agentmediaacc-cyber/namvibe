@@ -968,7 +968,7 @@ def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, as
     # client/network round trip used by the former _enrich_posts() call.
     sql = f"""
         WITH feed_posts AS (
-            SELECT p.*, u.username, {feed_avatar_sql()} AS avatar, u.first_name,
+            SELECT p.*, u.username, {feed_avatar_sql(guest=viewer_id is None)} AS avatar, u.first_name,
                    (SELECT reaction FROM post_reactions WHERE post_id = p.id AND user_id = %s) AS viewer_reaction,
                    (SELECT 1 FROM post_likes WHERE post_id = p.id AND user_id = %s) AS viewer_liked,
                    (SELECT 1 FROM saved_posts WHERE post_id = p.id AND user_id = %s) AS viewer_saved

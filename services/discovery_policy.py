@@ -50,10 +50,14 @@ def public_account_sql(alias: str = "u") -> str:
     )
 
 
-def feed_avatar_sql():
+def feed_avatar_sql(*, guest=False):
     """Omit private signup photo links pending review. The byte route still enforces audience."""
-    return """CASE WHEN left(u.avatar,15)='/profile/photo/' AND NOT EXISTS (
+    audience = """AND av.visibility_level='public' AND av.album_id IS NULL""" if guest else "AND av.visibility_level NOT IN ('nobody','private')"
+    photo = """CASE WHEN COALESCE((SELECT pv.photos_vis FROM profile_privacy_v2 pv
+        WHERE pv.user_id=u.id),'public') <> 'public' THEN NULL ELSE u.avatar END""" if guest else "u.avatar"
+    return f"""CASE WHEN left(u.avatar,15)='/profile/photo/' AND NOT EXISTS (
         SELECT 1 FROM profile_media av WHERE av.user_id=u.id
         AND av.id::text=substring(u.avatar from 16) AND av.media_type='profile_photo'
         AND av.is_visible AND av.moderation_status='approved' AND av.review_status='approved'
-    ) THEN NULL ELSE u.avatar END"""
+        {audience}
+    ) THEN NULL ELSE {photo} END"""

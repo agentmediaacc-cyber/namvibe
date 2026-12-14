@@ -1,10 +1,25 @@
 /* Social home interactions: stories, safe media preview, and realtime refresh. */
 (function () {
   'use strict';
+  // The photo can become restricted between rendering and image loading.
+  function replaceUnavailablePhoto(img) {
+    if (!(img instanceof HTMLImageElement) || !img.matches('.post-card__avatar,.story-tile__avatar img,.home-person__avatar img')) return;
+    var card = img.closest('.post-card__user,.story-tile,.home-person');
+    var label = card && card.querySelector('strong');
+    var initial = document.createElement('span');
+    initial.className = img.matches('.post-card__avatar') ? 'post-card__avatar-placeholder' : 'nv-initial';
+    initial.textContent = ((label && label.textContent.trim()) || 'N').replace(/^@/, '').slice(0,1).toUpperCase();
+    img.replaceWith(initial);
+  }
+  document.addEventListener('error', function (event) { replaceUnavailablePhoto(event.target); }, true);
+  document.querySelectorAll('.post-card__avatar,.story-tile__avatar img,.home-person__avatar img').forEach(function (img) {
+    if (img.complete && !img.naturalWidth) replaceUnavailablePhoto(img);
+  });
   var rail = document.querySelector('[data-story-rail]');
   if (!rail) return;
   var viewer = document.querySelector('[data-story-viewer]');
   var editor = document.querySelector('[data-media-editor]');
+  var guest = document.body.classList.contains("social-home--guest");
   var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
   var storyButtons = function () { return Array.prototype.slice.call(rail.querySelectorAll('[data-story-id]')); };
   var expiryTimer;
@@ -27,6 +42,8 @@
     });
     if (Number.isFinite(nearest)) expiryTimer = window.setTimeout(syncOwnStory, Math.max(1, nearest - Date.now() + 1));
     var buttons = storyButtons();
+    var empty = rail.querySelector('.home-stories__empty');
+    if (empty) empty.hidden = buttons.length > 0;
     if (viewer && viewer.open) {
       current = buttons.findIndex(function (b) { return b.dataset.storyId === viewer.dataset.activeStory; });
       if (current < 0) closeStory();
@@ -60,8 +77,6 @@
     own.classList.toggle('has-story', Boolean(latest));
     own.setAttribute('aria-label', latest ? 'View your latest story, ' + storyStats(latest) : 'Create your story');
     summary.textContent = latest ? storyStats(latest) : '';
-    var empty = rail.querySelector('.home-stories__empty');
-    if (empty) empty.hidden = buttons.length > 0;
   }
   syncOwnStory();
   var current = -1;
@@ -93,7 +108,7 @@
     if (!item) return;
     viewer.dataset.activeStory = item.id;
     viewer.querySelector('[data-story-stats]').textContent = buttons[current].hasAttribute('data-story-own') ? storyStats(buttons[current]) : '';
-    viewer.querySelector('[data-story-share]').hidden = buttons[current].dataset.storyPrivate === '1';
+    viewer.querySelector('[data-story-share]').hidden = guest || buttons[current].dataset.storyPrivate === '1';
     stopPlayback();
     paused = false;
     var img = viewer.querySelector('[data-story-viewer-image]');
@@ -119,7 +134,7 @@
     } else {
       timer = window.setTimeout(next, 5000);
     }
-    fetch('/api/stories/' + encodeURIComponent(item.id) + '/view', {
+    if (!guest) fetch('/api/stories/' + encodeURIComponent(item.id) + '/view', {
       method: 'POST', headers: {'X-CSRF-Token': csrf, 'Content-Type': 'application/json'}, body: '{}', credentials: 'same-origin'
     }).catch(function () {});
     if (!viewer.open) viewer.showModal();
@@ -450,7 +465,9 @@
   }
   function refreshStories() {
     return fetch('/api/stories', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (data) {
-      if (!Array.isArray(data.stories)) return;
+      if (!Array.isArray(data.stories)) throw Error();
+      var empty = rail.querySelector('.home-stories__empty');
+      if (empty) empty.textContent = 'No new stories yet.';
       var existing = rail.querySelector('.home-stories__rail');
       if (!existing) return;
       existing.querySelectorAll('[data-story-id]').forEach(function (node) { node.remove(); });
@@ -460,7 +477,10 @@
         existing.appendChild(createStoryButton(story));
       });
       syncOwnStory();
-    }).catch(function () {});
+    }).catch(function () {
+      var empty = rail.querySelector('.home-stories__empty');
+      if (empty) empty.textContent = 'Stories unavailable. Retrying shortly…';
+    });
   }
   viewer.querySelector('[data-story-share]').addEventListener('click', async function () {
     var id = viewer.dataset.activeStory;
@@ -478,7 +498,7 @@
   });
   // Server-rendered stories already reflect the current viewer.
   syncOwnStory();
-  Promise.resolve().then(async function () {
+  (guest ? refreshStories() : Promise.resolve()).then(async function () {
     var id = new URLSearchParams(location.search).get('story');
     if (!id || !/^\d+$/.test(id)) return;
     var index = storyButtons().findIndex(function(b){return b.dataset.storyId === id;});

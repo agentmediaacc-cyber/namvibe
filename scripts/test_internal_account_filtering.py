@@ -42,8 +42,15 @@ def test_homepage_member_queries_use_the_canonical_policy():
     # fixture-specific expression.
     assert "public_account_sql(\"u\")" in APP
     assert "public_account_sql('users')" in APP
-    assert "home:discovery-v2" in APP
-    assert '"NOT (u.username ~ \'^nvhome_[a-f0-9]{8}$\' AND u.email ~ \'@example[.]test$\')"' in APP
+    # The live homepage reads directly, without the retired discovery cache.
+    home = APP.split("def homepage():", 1)[1].split("def login():", 1)[0]
+    search = APP.split("def api_friend_find():", 1)[1].split("def api_explore_communities", 1)[0]
+    assert 'public_account_sql("u")' in home
+    assert "public_account_sql('u')" in search
+    for query in (home, search):
+        assert "profile_blocked" in query
+        assert "discoverable" in query
+        assert "profile_visibility" in query
 
 
 def test_all_public_discovery_services_share_the_policy():

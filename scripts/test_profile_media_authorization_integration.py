@@ -186,3 +186,22 @@ def test_photo_approval_still_requires_durable_staff_capability(isolated_account
         response, status = reviews.photo_review_action(item, "approve")
         assert status == 403
     assert conn.execute("SELECT review_status,visibility_level FROM profile_media WHERE id=%s", (item,)).fetchone() == ("pending", "nobody")
+
+
+def test_shared_home_story_audiences(isolated_accounts):
+    from services.story_service import create_text_story, list_story_rail
+    conn, owner, viewer, _ = isolated_accounts
+    conn.execute("UPDATE users SET profile_completion=49 WHERE id=%s", (owner,))
+    def visible(uid, sid):
+        return bool(list_story_rail(conn, uid, story_id=sid))
+    public = create_text_story(conn, owner, "Public", "public")["story_id"]
+    private = create_text_story(conn, owner, "Private", "private")["story_id"]
+    assert visible(None, public) and visible(viewer, public)
+    assert not visible(None, private) and not visible(viewer, private)
+    assert visible(owner, private)
+    profiles.update_privacy_v2(conn, owner, {"stories_vis": "members"})
+    assert not visible(None, public) and visible(viewer, public)
+    conn.execute("INSERT INTO profile_blocked(blocker_id,blocked_id) VALUES(%s,%s)", (owner, viewer))
+    assert not visible(viewer, public)
+    conn.execute("UPDATE stories SET expires_at=now()-interval '1 minute' WHERE id=%s", (public,))
+    assert not visible(owner, public)
