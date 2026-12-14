@@ -1,0 +1,35 @@
+name: Northflank container check
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - .github/workflows/container.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t namvibe-check .
+      - name: Check app import and pre-database health under the sandbox memory limit
+        run: |
+          docker run --rm -i --network none --memory 256m --memory-swap 256m -e GUNICORN_WORKER=1 namvibe-check python - <<'PY'
+          import os, secrets
+          from pathlib import Path
+          assert os.getuid() != 0
+          assert not Path(".env").exists()
+          assert not list(Path("instance/private").iterdir())
+          os.environ["SECRET_KEY"] = secrets.token_hex(32)
+          from app import app
+          client = app.test_client()
+          assert client.get("/healthz").status_code == 200
+          assert client.get("/readyz").status_code == 503
+          PY
