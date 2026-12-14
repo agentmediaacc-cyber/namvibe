@@ -93,3 +93,87 @@ body.social-home {
 .social-home [data-story-rail] .own-story-add {left:auto;right:7px;top:41px;z-index:3}
 .social-home [data-story-rail] .nv-edition .story-tile__avatar:has(img) {inset:0;width:100%;height:100%;border-radius:0;padding:0;z-index:auto}
 .social-home [data-story-rail] .nv-edition .story-tile__avatar :is(span,img) {border:0;border-radius:0}
+
+/* Keep the complete media frame visible, including portrait uploads. */
+.social-home .media-editor__preview:has(video:not([hidden])) {display:block;width:100%;overflow:visible;background:#11101b;border-radius:16px}
+.social-home .media-editor__item-preview {width:100%;min-width:0}
+.social-home .media-editor__item-preview video {display:block;width:100%;height:auto;max-height:49dvh;object-fit:contain;background:#100f19}
+.social-home .nv-story-cover video,.social-home .nv-reel-items video {object-fit:contain;background:#151120}
+.social-home .homepage-post-card .post-card__media {min-width:0;max-height:none;margin-inline:0}
+.social-home .homepage-post-card .nv-video-frame {position:relative;width:100%;max-width:100%;margin:0;aspect-ratio:var(--nv-ratio,16/9);max-height:76dvh;min-height:0;box-sizing:border-box;background:#100f19}
+.social-home .homepage-post-card .nv-video-frame:fullscreen {height:100%;max-height:none;aspect-ratio:auto}
+.social-home .homepage-post-card .nv-video-frame video[data-feed-video] {display:block;position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;aspect-ratio:auto;margin:0}
+html.nv-watching,html.nv-watching body {overflow:hidden!important;overscroll-behavior:none}
+.social-home dialog[data-story-viewer][open] {
+  position:fixed;inset:0;box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr);
+  margin:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;min-height:0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border:0;border-radius:0;overflow:hidden;overscroll-behavior:contain;background:#08080f;color:white;
+  --stage-width:min(100%,920px)
+}
+.social-home dialog[data-story-viewer]::backdrop {background:#08080f}
+[data-story-viewer] [hidden],.nv-rail-controls [hidden] {display:none!important}
+[data-story-viewer] .story-viewer__chrome {position:static;box-sizing:border-box;margin:auto;width:var(--stage-width);padding:12px 16px 8px}
+[data-story-viewer] .story-viewer__progress {height:3px;gap:3px}
+[data-story-viewer] .story-viewer__progress span {min-width:0;flex:1;background:#ffffff40}
+[data-story-viewer] .story-viewer__progress span.is-complete {background:white}
+[data-story-viewer] .story-viewer__progress span.is-active {background:linear-gradient(90deg,#ff608f var(--played,0%),#ffffff40 var(--played,0%))}
+[data-story-viewer] .story-viewer__identity {padding-top:6px}
+[data-story-viewer] .story-viewer__identity strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-story-viewer] .story-viewer__identity .nv-position {width:auto;min-width:48px;background:none;color:#c4bed4;font:600 12px system-ui;white-space:nowrap}
+[data-story-viewer] [data-story-close] {width:40px;height:40px;flex:none;background:#ffffff18;border-radius:50%;line-height:1;cursor:pointer}
+[data-story-viewer] .story-viewer__content {
+  position:relative;min-height:0;height:100%;width:100%;max-width:none;box-sizing:border-box;
+  padding:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;
+  place-items:stretch;touch-action:pan-y
+}
+[data-story-viewer] .story-viewer__content :is(img,video) {grid-area:1/1;width:100%;height:100%;min-height:0;min-width:0;max-height:none;max-width:none;object-fit:contain;border-radius:0;background:#08080f}
+[data-story-viewer] .story-viewer__content p {grid-area:2/1;box-sizing:border-box;width:var(--stage-width);max-width:none;max-height:16dvh;overflow:auto;margin:0 auto;padding:10px 18px 2px;white-space:pre-wrap;overflow-wrap:anywhere;font:500 15px/1.4 system-ui;color:white}
+[data-story-viewer] .story-viewer__content p:empty {display:none}
+[data-story-viewer].nv-text-story .story-viewer__content p {grid-area:1/1;max-height:none;align-self:stretch;align-content:safe center;padding:28px 14%;font:750 clamp(20px,4vw,40px)/1.28 system-ui;letter-spacing:-.03em;background:radial-gradient(ellipse at top right,#c63f77,transparent 75%),linear-gradient(135deg,#6438c8,#271448);border-radius:20px}
+[data-story-viewer] .story-viewer__controls {position:static;grid-area:3/1;box-sizing:border-box;width:var(--stage-width);margin:auto;padding:9px 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+[data-story-viewer] .story-viewer__controls button {background:#262431;color:white;min-height:40px;padding:0 16px;border:1px solid #ffffff20;border-radius:24px;font:650 13px system-ui;cursor:pointer}
+[data-story-stats] {font-size:12px;color:#e4e0ef}
+[data-story-stats]:empty {display:none}
+[data-story-viewer] .story-viewer__nav {height:46px;width:38px;background:#09071755;border-radius:15px;font:400 32px/1 system-ui;cursor:pointer;transform:translateY(-50%)}
+[data-story-viewer] .story-viewer__nav:disabled {visibility:hidden}
+@media(max-height:480px){
+  [data-story-viewer] .story-viewer__chrome {padding:5px 12px 3px}
+  [data-story-viewer] .story-viewer__identity {padding-top:0}
+  [data-story-viewer] .story-viewer__controls {padding:3px}
+  [data-story-viewer] .story-viewer__controls button {min-height:32px}
+}
+
+/* Home */
+body.social-home {background:radial-gradient(60% 520px at 4% 0,#ffe5ee,transparent),radial-gradient(65% 640px at 100% 0,#e1defe,transparent),#f6f5fb}
+.social-home .social-home__header {background:#fffffff2;backdrop-filter:blur(18px);border-bottom:1px solid #eae6f2;box-shadow:0 3px 18px #20134306}
+.social-home .social-home__nav .social-home__brand {display:inline-flex;align-items:center;gap:7px;color:#411975;font:850 clamp(19px,4vw,25px)/1 system-ui;letter-spacing:-.065em;text-decoration:none}
+.nv-wave {color:#7c35da;flex:none;transform:rotate(-7deg)}
+.social-home .social-home__actions .home-create-button {background:linear-gradient(112deg,#682bd1,#a92f9e);color:#fff;border-radius:25px;box-shadow:0 3px 9px #7922ae24}
+.social-home .home-card.home-stories {background:radial-gradient(ellipse at 100% 0,#492569,transparent 68%),#1c1330;border:0;color:white;box-shadow:0 9px 22px #29104317}
+.social-home .home-stories #stories-title {color:white;margin:0;letter-spacing:-.035em}
+.social-home .home-stories .home-card__heading {justify-content:space-between;align-items:center;margin-bottom:11px}
+.social-home .home-stories__empty {color:#ede4ff}
+.nv-rail-controls {display:flex;align-items:center;gap:6px}
+.nv-rail-controls button {display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;min-width:32px;padding:0 9px;border-radius:18px;border:1px solid #ffffff35;background:#ffffff13;color:white;font:600 12px system-ui;cursor:pointer}
+.nv-rail-controls [data-rail-step] {font:500 23px/1 system-ui}
+.nv-rail-controls button:disabled {opacity:.4;cursor:default}
+.social-home [data-story-rail] .story-tile:not([hidden]) {box-shadow:inset 0 0 0 1px #ffffff21}
+.social-home .home-composer,.social-home .homepage-post-card {border:1px solid #e9e5f1;border-radius:20px;box-shadow:0 4px 18px #38124d08;background:white}
+.social-home .home-composer__top a {border-radius:20px;background:#f6f4fc}
+.social-home .member-feed-tabs a,.social-home .nv-browse button {border-radius:20px;font-weight:650}
+.social-home .member-feed-tabs a[aria-current=page] {background:#512596;color:white}
+.social-home .post-card__actions {border-top:1px solid #eeeaf4;gap:4px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .nv-story-cover>.ready {transition:transform .22s ease}
+  .story-tile:hover .nv-story-cover>img.ready {transform:scale(1.045)}
+  .nv-rail-controls button:hover:not(:disabled) {background:#ffffff30}
+}
+@media(max-width:430px){
+  .social-home .social-home__nav {gap:6px}
+  .social-home .social-home__nav .social-home__brand {gap:4px;font-size:18px}
+  .social-home .social-home__actions {gap:5px}
+  .nv-wave {width:23px;height:23px}
+  .nv-rail-controls {gap:4px}
+}
+@media(max-width:365px){.social-home .nv-wave {display:none}.nv-rail-controls button{padding:0 6px}}
