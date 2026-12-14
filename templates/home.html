@@ -6,9 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="description" content="{{ app_name }} — Where vibes become connections.">
-  {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
-  {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
-  <meta name="theme-color" content="#ff6b6b">
+  <script>
+    const nvSmallScreen = matchMedia('(max-width: 760px)').matches || navigator.connection?.saveData ||
+      ['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType);
+    window.nvScreenMedia = (url,kind) => nvSmallScreen && kind==='image' &&
+      /^\/api\/stories\/\d+\/media$/.test(url) ? url+'?display=mobile' : url;
+  </script>
   {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
   <script>
     window.nvFirstStories = fetch('/api/stories',{credentials:'same-origin',cache:'no-store'})
@@ -18,12 +21,17 @@
         if (first && first.media_type==='image' && first.media_url==='/api/stories/'+first.id+'/media') {
           const cover=new Image();
           cover.fetchPriority='high';
-          cover.src=first.media_url;
+          cover.src=window.nvScreenMedia(first.media_url,first.media_type);
           window.nvFirstCover=cover;
         }
         return data;
       }).catch(function () {return null;});
   </script>
+  {% endif %}
+  {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
+  {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
+  <meta name="theme-color" content="#ff6b6b">
+  {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
   <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',signal:window.nvGuestController.signal}).catch(()=>null);</script>
   {% endif %}
   <title>{{ app_name }} — Where vibes become connections</title>
@@ -36,7 +44,7 @@
   <script src="/static/js/app.js?v=nvnotice14" defer></script>{% if logged_in %}<script src="/static/js/friend-shortcuts.js?v=explore16" defer></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/friend-shortcuts.css?v=adaptive4">{% endif %}
   <script src="/static/js/posts.js?v=owner1" defer></script>
     {% endif %}<script src="/static/js/namvibe-player.js?v=fast20" defer></script>{% if logged_in %}<script src="/static/js/home-feed.js?v=15" defer></script>{% endif %}
-    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=fast20" defer></script>
+    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=fast21" defer></script>
   {% if data.get("advertisements") %}<script src="/static/js/ads.js" defer></script>{% endif %}
   <script>
     window.NAMVIBE_APP = {

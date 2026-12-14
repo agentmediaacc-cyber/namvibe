@@ -195,7 +195,7 @@
     var node = button && button.querySelector('[data-story-media]');
     return node ? {
       id: button.getAttribute('data-story-id'),
-      media: node.getAttribute('data-story-media') || '',
+      media: window.nvScreenMedia(node.getAttribute('data-story-media') || '', node.getAttribute('data-story-type')),
       type: node.getAttribute('data-story-type') || 'text',
       caption: node.getAttribute('data-story-caption') || '',
       name: node.getAttribute('data-story-name') || 'NamVibe member',

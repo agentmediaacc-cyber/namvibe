@@ -1301,6 +1301,14 @@ def story_media(story_id):
     rows = _feed_read(lambda db: list_story_rail(db, uid, limit=1, story_id=story_id, for_download=True))
     if not rows or not rows[0].get("private_object"):
         return "", 404
+    if (request.args.get("display") == "mobile" and rows[0].get("privacy") == "public"
+            and rows[0].get("media_type") == "image"):
+        from services.story_display import screen_photo
+        photo = screen_photo(rows[0]["private_object"])
+        if photo:
+            response = app.response_class(photo, mimetype="image/webp")
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
     try:
         response = redirect(sign_playback_object(rows[0]["private_object"]))
     except StorageUnavailable:

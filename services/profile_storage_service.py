@@ -25,7 +25,7 @@ class StorageUnavailable(RuntimeError):
     """A safe message; never include request URLs, tokens or response bodies."""
 
 
-def _request(method, endpoint, *, data=None, content_type="application/json", limit=1048576):
+def _request(method, endpoint, *, data=None, content_type="application/json", limit=1048576, timeout=45):
     origin = os.getenv("SUPABASE_URL", "").rstrip("/")
     key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     parsed = urlparse(origin)
@@ -39,7 +39,7 @@ def _request(method, endpoint, *, data=None, content_type="application/json", li
     try:
         import certifi
         context = ssl.create_default_context(cafile=certifi.where())
-        with urlopen(req, timeout=45, context=context) as response:
+        with urlopen(req, timeout=timeout, context=context) as response:
             payload = response.read(limit + 1)
             if len(payload) > limit:
                 raise StorageUnavailable("Media response exceeded the allowed size.")
