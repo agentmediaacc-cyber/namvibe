@@ -1294,16 +1294,15 @@ def api_stories():
 @app.get("/api/stories/<int:story_id>/media")
 def story_media(story_id):
     from services.story_service import list_story_rail
-    from services.profile_storage_service import sign_private_object, StorageUnavailable
+    from services.profile_storage_service import sign_playback_object, StorageUnavailable
     uid = session.get("user_id")
     if uid and not _member_access_for(uid)[0]:
         return "", 403
-    with _db() as conn:
-        rows = list_story_rail(conn, uid, limit=1, story_id=story_id, for_download=True)
+    rows = _feed_read(lambda db: list_story_rail(db, uid, limit=1, story_id=story_id, for_download=True))
     if not rows or not rows[0].get("private_object"):
         return "", 404
     try:
-        response = redirect(sign_private_object(rows[0]["private_object"]))
+        response = redirect(sign_playback_object(rows[0]["private_object"]))
     except StorageUnavailable:
         return "", 503
     response.headers["Cache-Control"] = "private, no-store"
@@ -2084,7 +2083,7 @@ def api_social_media_file():
 def post_attachment(owner_id, filename):
     from services.media_service import local_storage_enabled, local_storage_root
     from services.post_service import _can_view_post
-    from services.profile_storage_service import PROFILE_BUCKET, StorageUnavailable, sign_private_object
+    from services.profile_storage_service import PROFILE_BUCKET, StorageUnavailable, sign_playback_object
 
     path = f"profiles/{owner_id}/posts/{filename}"
     with _db() as conn:
@@ -2103,7 +2102,7 @@ def post_attachment(owner_id, filename):
         response = send_file(local_storage_root() / path, mimetype=row[2])
     else:
         try:
-            response = redirect(sign_private_object(path))
+            response = redirect(sign_playback_object(path))
         except StorageUnavailable:
             return "", 503
     response.headers["Cache-Control"] = "private, no-store"
@@ -3139,9 +3138,13 @@ def api_call_create():
     with _db() as conn:
         result = create_call(conn, user_id, callee_ids,
                              call_type=data.get("call_type", "voice"))
-        if result["ok"]:
-            return jsonify(result), 201
-        return jsonify(result), 400
+    if result["ok"]:
+        # The earlier real-time invitation can arrive before the transaction commits.
+        from services.call_service import _emit
+        for uid in set(map(int, callee_ids)):
+            _emit(f"user:{uid}", "call:state", {"call_id": result["call_id"], "status": "ringing"})
+        return jsonify(result), 201
+    return jsonify(result), 400
 
 
 @app.route("/api/calls/webrtc-config", methods=["GET"])
@@ -3359,6 +3362,9 @@ def api_call_active():
     user_id = session.get("user_id")
     if not user_id:
         return jsonify({"error": "Not authenticated"}), 401
+    if request.args.get("incoming") == "1":
+        from services.call_service import incoming_calls
+        return jsonify(calls=_feed_read(lambda db: incoming_calls(db, user_id)))
     from services.call_service import active_calls
     return jsonify({"calls": _feed_read(lambda db: active_calls(db, user_id))})
 
@@ -3755,6 +3761,11 @@ def call_incoming_page(call_id):
         call = get_call(conn, call_id, user_id)
         if not call or call["status"] not in ("ringing", "ongoing"):
             return redirect(url_for("call_history_page"))
+        me = next((m for m in call["members"] if m["user_id"] == user_id), None)
+        if me and me["join_status"] == "joined":
+            return redirect(url_for("call_active_page", call_id=call_id))
+        if not me or me["role"] != "callee" or me["join_status"] != "pending":
+            return redirect(url_for("call_history_page"))
         return render_template("calls/incoming.html", call=call)
 
 
@@ -3768,6 +3779,9 @@ def call_active_page(call_id):
         call = get_call(conn, call_id, user_id)
         if not call or call["status"] not in ("ringing", "ongoing"):
             return redirect(url_for("call_history_page"))
+        me = next((m for m in call["members"] if m["user_id"] == user_id), None)
+        if me and me["role"] == "callee" and me["join_status"] == "pending":
+            return redirect(url_for("call_incoming_page", call_id=call_id))
         token_result = get_call_token(conn, user_id, call_id)
         return render_template("calls/active.html", call=call,
                                token=token_result.get("token") if token_result["ok"] else None,

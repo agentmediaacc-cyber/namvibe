@@ -78,9 +78,9 @@ def _member_exists(conn, call_id, user_id):
         return cur.fetchone() is not None
 
 
-def _get_call_row(conn, call_id):
+def _get_call_row(conn, call_id, *, lock=False):
     with conn.cursor() as cur:
-        cur.execute("SELECT * FROM calls WHERE id = %s", (call_id,))
+        cur.execute("SELECT * FROM calls WHERE id = %s" + (" FOR UPDATE" if lock else ""), (call_id,))
         row = cur.fetchone()
         if not row:
             return None
@@ -188,14 +188,21 @@ def get_call(conn, call_id, user_id=None):
 
 
 def accept_call(conn, user_id, call_id):
-    call = _get_call_row(conn, call_id)
+    call = _get_call_row(conn, call_id, lock=True)
     if not call:
         return {"ok": False, "error": "not_found"}
     if call["status"] not in ("ringing", "ongoing"):
         return {"ok": False, "error": "call_not_active"}
-    if not _member_exists(conn, call_id, user_id):
-        return {"ok": False, "error": "not_a_member"}
-
+    with conn.cursor() as cur:
+        cur.execute("SELECT role, join_status FROM call_members WHERE call_id=%s AND user_id=%s FOR UPDATE",
+                    (call_id, user_id))
+        member = cur.fetchone()
+        if not member or member[0] != "callee":
+            return {"ok": False, "error": "not_a_member"}
+        if member[1] == "joined":
+            return {"ok": True, "call_id": call_id, "already_joined": True}
+        if member[1] != "pending":
+            return {"ok": False, "error": "call_not_pending"}
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE call_members SET join_status = 'joined', joined_at = NOW(), updated_at = NOW() "
@@ -222,14 +229,19 @@ def accept_call(conn, user_id, call_id):
 
 
 def reject_call(conn, user_id, call_id):
-    call = _get_call_row(conn, call_id)
+    call = _get_call_row(conn, call_id, lock=True)
     if not call:
         return {"ok": False, "error": "not_found"}
-    if not _member_exists(conn, call_id, user_id):
-        return {"ok": False, "error": "not_a_member"}
     if call["status"] not in ("ringing", "ongoing"):
         return {"ok": False, "error": "call_not_active"}
-
+    with conn.cursor() as cur:
+        cur.execute("SELECT role, join_status FROM call_members WHERE call_id=%s AND user_id=%s FOR UPDATE",
+                    (call_id, user_id))
+        member = cur.fetchone()
+        if not member or member[0] != "callee":
+            return {"ok": False, "error": "not_a_member"}
+        if member[1] != "pending":
+            return {"ok": False, "error": "call_not_pending"}
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE call_members SET join_status = 'declined', updated_at = NOW() "
@@ -256,7 +268,7 @@ def reject_call(conn, user_id, call_id):
 
 def cancel_call(conn, user_id, call_id):
     """Caller cancels a ringing call."""
-    call = _get_call_row(conn, call_id)
+    call = _get_call_row(conn, call_id, lock=True)
     if not call:
         return {"ok": False, "error": "not_found"}
     if call["caller_id"] != user_id:
@@ -478,6 +490,25 @@ def mark_missed_read(conn, user_id, missed_id=None):
     return {"ok": True}
 
 
+def incoming_calls(conn, user_id):
+    """Bounded one-query snapshot for mobile ring checks and cross-tab answers."""
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT c.id, c.call_type, c.status, cm.join_status, u.first_name, u.username
+            FROM call_members cm JOIN calls c ON c.id=cm.call_id
+            JOIN users u ON u.id=c.caller_id
+            WHERE cm.user_id=%s AND cm.role='callee'
+              AND c.status IN ('ringing','ongoing')
+              AND (cm.join_status='joined' OR
+                   (cm.join_status='pending' AND c.created_at > NOW() - (%s * interval '1 second')))
+              AND NOT EXISTS (SELECT 1 FROM profile_blocked b WHERE
+                 (b.blocker_id=cm.user_id AND b.blocked_id=c.caller_id) OR
+                 (b.blocker_id=c.caller_id AND b.blocked_id=cm.user_id))
+            ORDER BY c.created_at DESC LIMIT 10
+        """, (user_id, RING_TIMEOUT_SECONDS))
+        return _rows_to_dicts(cur)
+
+
 def active_calls(conn, user_id):
     with conn.cursor() as cur:
         cur.execute("""
@@ -609,7 +640,7 @@ def cleanup_expired_rooms(conn):
     with conn.cursor() as cur:
         cur.execute("""
             SELECT id, room_name, caller_id, call_type FROM calls
-            WHERE status = 'ringing' AND created_at < %s
+            WHERE status = 'ringing' AND created_at < %s FOR UPDATE SKIP LOCKED
         """, (expired_at,))
         expired = cur.fetchall()
         for call_id, room_name, caller_id, call_type in expired:

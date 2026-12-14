@@ -302,6 +302,9 @@
         forceNew: true,
       });
 
+    ['call:incoming','call:state','connect'].forEach(function (event) {
+      state.socket.on(event, function () { window.dispatchEvent(new Event('namvibe:call-change')); });
+    });
       state.socket.on('connect', () => {
         state.connected = true;
         state.reconnecting = false;

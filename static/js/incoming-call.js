@@ -1,6 +1,9 @@
 (() => {
   const user = document.currentScript.dataset.alertUser;
-  if (!user) return;
+  if (!user || window.nvCallListener) return;
+  window.nvCallListener=true;
+  const csrf=document.currentScript.dataset.callCsrf || document.querySelector('meta[name="csrf-token"]')?.content;
+
   const prefix = 'namvibe.alerts.' + user + '.';
   const memory = new Map();
   function read(key) {
@@ -103,7 +106,7 @@
     banner = document.createElement('aside');
     banner.setAttribute('role','alert');
     banner.className = 'nv-incoming-banner';
-    const caller = call.members.find(m => m.role === 'caller');
+    const caller = call;
     const title = document.createElement('strong');
     const name = caller?.first_name || caller?.username || 'NamVibe member';
     title.textContent = name;
@@ -114,38 +117,95 @@
     const kind = document.createElement('small');
     kind.textContent = call.call_type === 'video' ? 'Incoming video call' : 'Incoming audio call';
     info.append(title, kind);
-    const link = document.createElement('a');
-    link.href = '/calls/incoming/' + encodeURIComponent(id);
-    link.textContent = 'Answer or decline';
-    link.className = 'nv-ring-link';
-    banner.append(avatar, info, link);
-    document.body.append(banner);
-  }
-  document.addEventListener('click', event => {
-    if (event.target.closest('[data-testid="call-accept"],[data-testid="call-reject"]')) {
-      handledId = location.pathname.split('/').pop();
-      stopSound();
-    }
-  },true);
-  async function pollCalls() {
-    if (pollingCalls || document.querySelector('[data-testid="call-active-page"]')) return;
-    pollingCalls = true;
-    try {
-      const response = await fetch('/api/calls/active', {cache:'no-store'});
-      if (!response.ok) return;
-      const data = await response.json();
-      const incoming = location.pathname.match(/^\/calls\/incoming\/(\d+)$/);
-      if (incoming && !window.nvAnswerPending && Array.isArray(data.calls) &&
-          !data.calls.some(c => String(c.id) === incoming[1])) {
+    const controls = document.createElement('div');
+    controls.className = 'nv-ring-controls';
+    for (const action of ['accept','reject']) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.ringAction = action;
+      button.textContent = action === 'accept' ? 'Accept' : 'Decline';
+      button.onclick = async () => {
+        if (window.nvAnswerPending || id !== ringingId) return;
+        window.nvAnswerPending = true;
+        handledId = id;
         stopSound();
-        location.replace('/calls/history');
+        controls.querySelectorAll('button').forEach(b => b.disabled = true);
+        kind.textContent = action === 'accept' ? 'Connecting…' : 'Declining…';
+        const controller = new AbortController();
+        const timeout = setTimeout(()=>controller.abort(),18000);
+        try {
+          const response = await fetch('/api/calls/'+encodeURIComponent(id)+'/'+action, {
+            method:'POST', headers:{'X-CSRF-Token':csrf}, signal:controller.signal
+          });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw Error();
+          save('handled',id);
+          updateCall(null);
+          if (action === 'accept') {
+            location.assign('/calls/active/'+encodeURIComponent(id));
+            return;
+          }
+          window.nvAnswerPending = false;
+        } catch {
+          window.nvAnswerPending = false;
+          handledId = null;
+          kind.textContent = 'Connection interrupted. Checking call…';
+          controls.querySelectorAll('button').forEach(b => b.disabled = false);
+          pollCalls();
+        } finally { clearTimeout(timeout); }
+      };
+      controls.append(button);
+    }
+    banner.append(avatar, info, controls);
+    placeBanner();
+  }
+  function placeBanner() {
+    if (!banner) return;
+    const target = document.querySelector('dialog[open]') || document.body;
+    if (banner.parentElement !== target) target.append(banner);
+  }
+  new MutationObserver(placeBanner).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+  window.addEventListener('storage',event=>{
+    if (event.key===prefix+'handled' && event.newValue === ringingId) {
+      handledId=ringingId;
+      updateCall(null);
+    }
+  });
+  let pendingPoll=false;
+  async function pollCalls() {
+    if (document.querySelector('[data-testid="call-active-page"]') || window.nvAnswerPending) return;
+    if (pollingCalls) { pendingPoll=true; return; }
+    pollingCalls=true;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    try {
+      const response=await fetch('/api/calls/active?incoming=1',{cache:'no-store',signal:controller.signal});
+      if (!response.ok) {
+        if (response.status===401 || response.status===403) updateCall(null);
         return;
       }
-      updateCall(data.calls.find(c => c.status === 'ringing' && c.members.some(m =>
-        m.role === 'callee' && m.join_status === 'pending' && String(m.user_id) === user)));
-    } catch {} finally { pollingCalls = false; }
+      const data=await response.json();
+      if (window.nvAnswerPending || !Array.isArray(data.calls)) return;
+      const incoming=location.pathname.match(/^\/calls\/incoming\/(\d+)$/);
+      if (incoming) {
+        const current=data.calls.find(c=>String(c.id)===incoming[1]);
+        if (!current || current.join_status==='joined') {
+          updateCall(null);
+          location.replace(current ? '/calls/active/'+incoming[1] : '/calls/history');
+          return;
+        }
+      }
+      const nextCall=data.calls.find(c=>c.join_status==='pending' &&
+          (!incoming || String(c.id)===incoming[1]) && String(c.id)!==handledId);
+      updateCall(nextCall);
+    } catch {
+      if (Date.now()-lastConfirmed>15000) updateCall(null);
+    } finally {
+      clearTimeout(timeout);
+      pollingCalls=false;
+      if (pendingPoll) {pendingPoll=false;setTimeout(pollCalls,100);}
+    }
   }
-
   let queued = false, revision = 0, pushTimer, toastTimer;
   function toast() {
     if (document.hidden || !document.getElementById('notifBtn') || document.querySelector('dialog[open]')) return;
@@ -195,7 +255,15 @@
   unlock();
   pollCalls();
   pollNotices();
-  setInterval(pollCalls,4000);
+  setInterval(pollCalls,3500);
+  window.addEventListener('namvibe:call-change',pollCalls);
+  window.addEventListener('online',pollCalls);
+  window.addEventListener('focus',pollCalls);
+  window.addEventListener('pageshow',event=>{
+    if (event.persisted) { window.nvAnswerPending=false; updateCall(null); pollCalls(); }
+  });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollCalls();});
+  window.addEventListener('namvibe:answering',stopSound);
   setInterval(ring,800);
   setInterval(pollNotices,12000);
   window.addEventListener('namvibe:notification',e=>{
@@ -210,5 +278,5 @@
   window.addEventListener('storage',e=>{if(e.key===prefix+'activitySync')sync();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
   window.addEventListener('pageshow',e=>{if(e.persisted)sync();});
-  window.addEventListener('pagehide', () => { ringingId = null; stopSound(); });
+  window.addEventListener('pagehide', () => { updateCall(null); stopSound(); });
 })();

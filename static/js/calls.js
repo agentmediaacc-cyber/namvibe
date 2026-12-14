@@ -166,6 +166,7 @@
       audioEl.style.display = 'none';
       track.attach(audioEl);
       document.body.appendChild(audioEl);
+      if (speakerOn) audioEl.play().catch(function () { showQuality('Tap speaker to hear the call'); });
       return;
     }
     if (track.source === 'screen_share') {
@@ -347,9 +348,18 @@
   };
 
   window.toggleSpeaker = function () {
-    speakerOn = !speakerOn;
+    // A mobile browser may require a gesture before the first remote track.
+    // A tap in that state should unlock playback, not switch the speaker off.
+    var blocked = room && (room.canPlaybackAudio === false ||
+      Array.from(document.querySelectorAll('.namvibe-remote-audio')).some(function (el) { return el.paused; }));
+    speakerOn = blocked || !speakerOn;
     document.querySelectorAll('.namvibe-remote-audio').forEach(function (el) { el.muted = !speakerOn; });
-    if (room && speakerOn) room.startAudio().catch(function () { showQuality('Audio unavailable'); });
+    if (room && speakerOn) {
+      room.startAudio().catch(function () { showQuality('Audio unavailable'); });
+      document.querySelectorAll('.namvibe-remote-audio').forEach(function (el) {
+        el.play().catch(function () { showQuality('Tap speaker to hear the call'); });
+      });
+    }
     var btn = document.getElementById('btn-speaker');
     btn.classList.toggle('call-control--active', speakerOn);
   };
@@ -430,12 +440,14 @@
   window.answerCall = function (callId, action) {
     if (window.nvAnswerPending) return;
     window.nvAnswerPending = true;
+    window.dispatchEvent(new Event('namvibe:answering'));
     var buttons = document.querySelectorAll('.call-incoming__actions button');
     buttons.forEach(function (button) { button.disabled = true; });
     var endpoint = action === 'accept' ? 'accept' : 'reject';
     api('/api/calls/' + callId + '/' + endpoint, 'POST', null, function (data) {
       if (data.ok && action === 'accept') {
-        window.location.href = '/calls/active/' + callId;
+        try { localStorage.setItem('namvibe.alerts.'+window.currentUserId+'.handled', String(callId)); } catch (_) {}
+        window.location.replace('/calls/active/' + callId);
       } else if (data.ok) {
         window.location.href = '/calls/history';
       } else {

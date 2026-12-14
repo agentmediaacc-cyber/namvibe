@@ -6,8 +6,18 @@
     var b=document.createElement('button'); b.type='button'; b.className='nv-video-button';
     b.setAttribute('aria-label',label); b.title=label; b.textContent=glyph; b.addEventListener('click',fn); return b;
   }
+  // Start one nearby feed video before it reaches the autoplay threshold.
+  var warmVideo = window.IntersectionObserver && new IntersectionObserver(function(entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting || document.hidden || document.querySelector('dialog[open]')) return;
+      warmVideo.unobserve(entry.target);
+      if (entry.target.preload === 'none' && !navigator.connection?.saveData)
+        entry.target.preload = 'metadata';
+    });
+  }, {rootMargin:'0px 0px 180px 0px'});
   function setup(v) {
     if(players.has(v)) return;
+    if (warmVideo) warmVideo.observe(v);
     var card=v.closest('.post-card'), frame=document.createElement('div');
     frame.className='nv-video-frame'; v.before(frame); frame.append(v);
     v.controls=false; v.playsInline=true; v.muted=muted; v.loop=true;

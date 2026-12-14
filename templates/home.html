@@ -10,6 +10,20 @@
   {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
   <meta name="theme-color" content="#ff6b6b">
   {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
+  <script>
+    window.nvFirstStories = fetch('/api/stories',{credentials:'same-origin',cache:'no-store'})
+      .then(function (r) {return r.ok ? r.json() : null;})
+      .then(function (data) {
+        const list=data?.stories, first=list?.[list.length-1];
+        if (first && first.media_type==='image' && first.media_url==='/api/stories/'+first.id+'/media') {
+          const cover=new Image();
+          cover.fetchPriority='high';
+          cover.src=first.media_url;
+          window.nvFirstCover=cover;
+        }
+        return data;
+      }).catch(function () {return null;});
+  </script>
   <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',signal:window.nvGuestController.signal}).catch(()=>null);</script>
   {% endif %}
   <title>{{ app_name }} — Where vibes become connections</title>
@@ -21,8 +35,8 @@
   {% if not bundled %}<link rel="stylesheet" href="/static/css/posts.css?v=signature-player2">{% endif %}
   <script src="/static/js/app.js?v=nvnotice14" defer></script>{% if logged_in %}<script src="/static/js/friend-shortcuts.js?v=explore16" defer></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/friend-shortcuts.css?v=adaptive4">{% endif %}
   <script src="/static/js/posts.js?v=owner1" defer></script>
-    {% endif %}<script src="/static/js/namvibe-player.js?v=6-social" defer></script>{% if logged_in %}<script src="/static/js/home-feed.js?v=15" defer></script>{% endif %}
-    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=stage19" defer></script>
+    {% endif %}<script src="/static/js/namvibe-player.js?v=fast20" defer></script>{% if logged_in %}<script src="/static/js/home-feed.js?v=15" defer></script>{% endif %}
+    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=fast20" defer></script>
   {% if data.get("advertisements") %}<script src="/static/js/ads.js" defer></script>{% endif %}
   <script>
     window.NAMVIBE_APP = {

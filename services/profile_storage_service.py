@@ -4,6 +4,8 @@ Browser requests never select a bucket or object path. Objects stay in a private
 bucket even when their profile audience is public; delivery is authorized by the
 application before issuing a short-lived download capability.
 """
+from collections import OrderedDict
+from threading import Lock
 import json
 import logging
 import os
@@ -91,6 +93,28 @@ def delete_private_object(path):
     _request("DELETE", "object/" + quote(PROFILE_BUCKET, safe=""),
              data={"prefixes": [path]})
     return True
+
+
+_recent_signatures = OrderedDict()
+_signature_lock = Lock()
+
+
+def sign_playback_object(path):
+    """Reuse signing work only after the route rechecks access on every request."""
+    ensure_private_bucket()
+    key = (os.getenv("SUPABASE_URL", ""), PROFILE_BUCKET, path)
+    now = time.monotonic()
+    with _signature_lock:
+        entry = _recent_signatures.get(key)
+        if entry and entry[0] > now:
+            _recent_signatures.move_to_end(key)
+            return entry[1]
+    value = sign_private_object(path)
+    with _signature_lock:
+        _recent_signatures[key] = (now + min(90, SIGNED_URL_SECONDS / 2), value)
+        while len(_recent_signatures) > 256:
+            _recent_signatures.popitem(last=False)
+    return value
 
 
 def sign_private_object(path):

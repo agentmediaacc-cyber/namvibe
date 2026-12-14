@@ -276,3 +276,18 @@ class TestCalls:
             result = create_call(conn, a, [b])
             assert not result["ok"]
             assert result["error"] == "blocked"
+
+    def test_answer_retry_and_stale_decline(self):
+        from app import _db
+        from services.call_service import accept_call, reject_call, incoming_calls
+        caller, callee = self._u("retry_caller"), self._u("retry_callee")
+        with _db() as conn:
+            self._clean(conn, caller, callee)
+            cid = self._make(conn, caller, callee)
+            assert incoming_calls(conn, callee)[0]["join_status"] == "pending"
+            assert not accept_call(conn, caller, cid)["ok"]
+            assert accept_call(conn, callee, cid)["ok"]
+            assert accept_call(conn, callee, cid)["already_joined"]
+            assert not reject_call(conn, callee, cid)["ok"]
+            assert incoming_calls(conn, callee)[0]["join_status"] == "joined"
+            assert conn.execute("SELECT count(*) FROM call_events WHERE call_id=%s AND event_type='call_accepted'", (cid,)).fetchone()[0] == 1
