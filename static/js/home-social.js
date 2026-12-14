@@ -21,7 +21,93 @@
   var editor = document.querySelector('[data-media-editor]');
   var guest = document.body.classList.contains("social-home--guest");
   var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-  var storyButtons = function () { return Array.prototype.slice.call(rail.querySelectorAll('[data-story-id]')); };
+  // The API returns stories oldest first. Group each author's latest first
+  // so opening a cover also gives access to all of their earlier slides.
+  function storyButtons() {
+    var groups = new Map();
+    Array.from(rail.querySelectorAll('[data-story-id]')).reverse().forEach(function (button) {
+      var author = button.dataset.storyAuthor;
+      if (!groups.has(author)) groups.set(author, []);
+      groups.get(author).push(button);
+    });
+    return Array.from(groups.values()).flat();
+  }
+
+  function loadPreview(media) {
+    if (media.hasAttribute('src')) return;
+    if (media.tagName === 'VIDEO') {
+      media.muted = true;
+      media.playsInline = true;
+      media.preload = 'metadata';
+      media.onloadedmetadata = function () {
+        if (media.duration > 0) media.currentTime = Math.min(0.3, media.duration / 2);
+      };
+      media.onloadeddata = function () { media.classList.add('ready'); };
+    } else {
+      media.alt = '';
+      media.decoding = 'async';
+      media.onload = function () { media.classList.add('ready'); };
+    }
+    media.onerror = function () {
+      media.parentElement.querySelector('.nv-story-copy').textContent =
+        media.parentElement.dataset.fallback || 'Open story';
+      media.remove();
+    };
+    media.src = media.dataset.src;
+  }
+  var previewObserver = window.IntersectionObserver && new IntersectionObserver(function (entries, observer) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      observer.unobserve(entry.target);
+      loadPreview(entry.target);
+    });
+  }, {rootMargin: '80px 140px'});
+
+  function showCover(button, source, count) {
+    var item = payload(source);
+    if (!item) return;
+    var key = JSON.stringify([item.id,item.media,item.caption,count]);
+    if (button.dataset.coverKey === key) return;
+    clearCover(button);
+    button.dataset.coverKey = key;
+    var cover = document.createElement('span');
+    cover.className = 'nv-story-cover';
+    cover.setAttribute('aria-hidden','true');
+    cover.dataset.fallback = item.caption;
+    var copy = document.createElement('span');
+    copy.className = 'nv-story-copy';
+    copy.textContent = item.media ? 'Loading…' : item.caption;
+    cover.appendChild(copy);
+    button.prepend(cover);
+    var video = item.type === 'video';
+    if (item.media) {
+      var media = document.createElement(video ? 'video' : 'img');
+      media.dataset.src = item.media;
+      media.tabIndex = -1;
+      cover.appendChild(media);
+      if (previewObserver) previewObserver.observe(media);
+      else loadPreview(media);
+    }
+    if (count > 1 || video) {
+      var badge = document.createElement('span');
+      badge.className = 'nv-story-count';
+      badge.textContent = (video ? '▶ ' : '') + (count > 1 ? count : '');
+      cover.appendChild(badge);
+    }
+    if (button !== source) return;
+    button.setAttribute('aria-label', 'View ' + item.name + ' · ' +
+      (video ? 'Video' : item.media ? 'Photo' : 'Text') + (count > 1 ? ' · ' + count + ' stories' : '') +
+      (item.caption ? ' · ' + item.caption.slice(0,100) : ''));
+  }
+
+  function clearCover(button) {
+    var cover = button.querySelector('.nv-story-cover');
+    if (!cover) return;
+    var media = cover.querySelector('img,video');
+    if (media && previewObserver) previewObserver.unobserve(media);
+    cover.remove();
+    delete button.dataset.coverKey;
+  }
   var expiryTimer;
   function storyStats(button) {
     var views = Number(button.dataset.storyViews) || 0;
@@ -31,14 +117,22 @@
   function syncOwnStory() {
     window.clearTimeout(expiryTimer);
     var nearest = Infinity;
-    var authors = new Set();
+    var authors = new Map();
     storyButtons().forEach(function (button) {
       var expiry = Number(button.dataset.storyExpiry);
-      if (expiry <= Date.now()) { button.remove(); return; }
+      if (expiry <= Date.now()) { clearCover(button); button.remove(); return; }
       if (Number.isFinite(expiry)) nearest = Math.min(nearest, expiry);
       var author = button.dataset.storyAuthor;
       button.hidden = authors.has(author) || button.hasAttribute('data-story-own');
-      authors.add(author);
+      if (!authors.has(author)) authors.set(author, []);
+      authors.get(author).push(button);
+      if (button.hidden) clearCover(button);
+    });
+    var rank = 0;
+    authors.forEach(function (group) {
+      if (group[0].hidden) return;
+      group[0].style.order = ++rank;
+      showCover(group[0], group[0], group.length);
     });
     if (Number.isFinite(nearest)) expiryTimer = window.setTimeout(syncOwnStory, Math.max(1, nearest - Date.now() + 1));
     var buttons = storyButtons();
@@ -54,25 +148,9 @@
     var stories = rail.querySelectorAll('[data-story-own]');
     var latest = stories[stories.length - 1];
     var summary = own.querySelector('.own-story-summary');
-    var avatar = own.querySelector('.story-tile__avatar');
-    if (!avatar.dataset.original) avatar.dataset.original = avatar.innerHTML;
-    if (own.dataset.preview !== (latest ? latest.dataset.storyId : '')) {
-      avatar.innerHTML = avatar.dataset.original;
-      if (latest) {
-        var item = payload(latest);
-        avatar.replaceChildren();
-        if (item.media) {
-          var preview = document.createElement(item.type === 'video' ? 'video' : 'img');
-          preview.src = item.media;
-          if (item.type === 'video') { preview.muted = true; preview.playsInline = true; preview.preload = 'metadata'; }
-          else preview.alt = '';
-          avatar.appendChild(preview);
-        } else {
-          var text = document.createElement('span'); text.className = 'story-text-preview'; text.textContent = item.caption; avatar.appendChild(text);
-        }
-      }
-      own.dataset.preview = latest ? latest.dataset.storyId : '';
-    }
+    if (latest) showCover(own, latest, stories.length);
+    else clearCover(own);
+    own.dataset.preview = latest ? latest.dataset.storyId : '';
     rail.querySelector('.own-story-add').hidden = !latest;
     own.classList.toggle('has-story', Boolean(latest));
     own.setAttribute('aria-label', latest ? 'View your latest story, ' + storyStats(latest) : 'Create your story');
@@ -476,6 +554,7 @@
     button.dataset.storyShares = story.shares || 0;
     return button;
   }
+  var lastRail;
   function refreshStories() {
     return fetch('/api/stories', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (data) {
       if (!Array.isArray(data.stories)) throw Error();
@@ -483,7 +562,11 @@
       if (empty) empty.textContent = 'No new stories yet.';
       var existing = rail.querySelector('.home-stories__rail');
       if (!existing) return;
-      existing.querySelectorAll('[data-story-id]').forEach(function (node) { node.remove(); });
+      // Keep decoded covers and keyboard focus when a polling response is unchanged.
+      var signature = JSON.stringify(data.stories);
+      if (signature === lastRail && existing.querySelectorAll('[data-story-id]').length === data.stories.length) return;
+      lastRail = signature;
+      existing.querySelectorAll('[data-story-id]').forEach(function (node) { clearCover(node); node.remove(); });
       var ids = new Set();
       data.stories.forEach(function (story) {
         if (ids.has(String(story.id))) return; ids.add(String(story.id));
