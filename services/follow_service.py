@@ -16,7 +16,7 @@ def _lock_pair(conn, user_a, user_b):
 def _eligible(conn, follower_id, following_id):
     if not follower_id or not following_id or follower_id == following_id:
         return False, "self"
-    from services.authz_service import member_access
+    from services.authz_service import communication_access as member_access
     from services.profile_service import is_blocked, is_account_active
     from services.privacy_service import can_view_profile
     if (is_blocked(conn, follower_id, following_id)
@@ -166,6 +166,7 @@ def remove_follower(conn, owner_id, follower_id):
 
 
 def get_follow_requests(conn, owner_id, incoming=True, limit=50, offset=0):
+    from services.authz_service import basic_sql
     owner_column = "following_id" if incoming else "follower_id"
     member_column = "follower_id" if incoming else "following_id"
     rows = conn.execute(
@@ -173,7 +174,7 @@ def get_follow_requests(conn, owner_id, incoming=True, limit=50, offset=0):
         f"FROM profile_follow_requests r JOIN users u ON u.id=r.{member_column} "
         "LEFT JOIN profile_core pc ON pc.user_id=u.id "
         "LEFT JOIN profile_moderation pm ON pm.user_id=u.id "
-        f"WHERE r.{owner_column}=%s AND (u.account_status='verified' "
+        f"WHERE r.{owner_column}=%s AND (u.account_status='verified' OR {basic_sql('u')} "
         "OR (u.account_status IN ('registered','active') AND NOT EXISTS ("
         "SELECT 1 FROM registration_account ra WHERE ra.user_id=u.id))) "
         "AND (pm.account_status IS NULL OR pm.account_status IN ('active','under_review')) "

@@ -120,7 +120,9 @@ def get_profile_field_access(conn, target_id, viewer_id, field_names):
         return denied
     allowed, _, state = access
     # Verified members may expose explicitly public fields during optional profile setup.
-    if not allowed and not (state.get("state") == "ONBOARDING_REQUIRED" and priv.get("profile_visibility") == "public"):
+    from services.authz_service import basic_social
+    if not allowed and not ((basic_social(state) or state.get("state") == "ONBOARDING_REQUIRED")
+                            and priv.get("profile_visibility") == "public"):
         return denied
     modes = {"profile_visibility": priv.get("profile_visibility", "public")}
     for field in fields:

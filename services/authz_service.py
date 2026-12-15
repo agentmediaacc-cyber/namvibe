@@ -109,9 +109,29 @@ def member_access_all(conn, user_ids):
     return allowed
 
 
+def basic_social(state):
+    """Short signup grants social access only. It never confers verified status."""
+    return (state.get('state') == STATE_REGISTERED_UNVERIFIED
+            and state.get('account_status') == 'registered'
+            and state.get('human_state') == 'not_configured'
+            and state.get('whatsapp_state') in (None,'not_started','not_configured','deferred'))
+
+
+def basic_sql(alias):
+    if alias not in ('s','r','u'):
+        raise ValueError('unknown member alias')
+    return f"""({alias}.account_status='registered' AND EXISTS (
+        SELECT FROM registration_account ba WHERE ba.user_id={alias}.id
+          AND ba.legal_first_name IS NULL AND ba.human_verification_state='not_configured'
+          AND COALESCE(ba.whatsapp_verification_state,'not_started')
+              IN ('not_started','not_configured','deferred')))"""
+
+
 def communication_access(conn, user_id):
     """Direct communication does not require completing optional profile fields."""
     allowed, reason = member_access(conn, user_id)
+    if reason == 'verification_pending' and basic_social(resolve_user_state(conn,user_id)):
+        return True, 'friends_only'
     if reason == "onboarding_required":
         return True, None
     return allowed, reason

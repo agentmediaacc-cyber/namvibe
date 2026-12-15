@@ -40,8 +40,13 @@ def public_account_sql(alias: str = "u") -> str:
     templates and browser code never act as the security boundary.
     """
     safe_alias = alias if alias.isidentifier() else "u"
+    return f"({public_internal_account_sql(safe_alias)} AND {account_status_sql(safe_alias)})"
+
+
+def account_status_sql(alias="u"):
+    safe_alias = alias if alias.isidentifier() else "u"
     return (
-        f"({public_internal_account_sql(safe_alias)} AND "
+        f"("
         f"{PUBLIC_ACCOUNT_STATUS_SQL.format(alias=safe_alias)} AND "
         f"NOT EXISTS (SELECT 1 FROM profile_moderation pm "
         f"WHERE pm.user_id = {safe_alias}.id AND "

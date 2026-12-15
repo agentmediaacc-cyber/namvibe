@@ -76,6 +76,10 @@ def _user_can_call(conn, caller_id, callee_id):
         return False, "blocked"
     if not (sender[0] and recipient[0] and active and available) or privacy.get("allow_messages") == "nobody":
         return False, "restricted"
+    if 'friends_only' in (sender[1],recipient[1]):
+        from services.friend_service import are_friends
+        if not are_friends(conn,caller_id,callee_id):
+            return False, "friends_only"
     return True, ""
 
 

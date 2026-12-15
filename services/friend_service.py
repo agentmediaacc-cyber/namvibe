@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from services.discovery_policy import public_account_sql
+from services.discovery_policy import public_account_sql, account_status_sql
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,19 @@ def send_request(conn, sender_id, receiver_id, message=None):
         return {"ok": False, "error": "self"}
     if len(conn.execute("SELECT id FROM users WHERE id IN (%s,%s) ORDER BY id FOR UPDATE", (sender_id, receiver_id)).fetchall()) != 2:
         return {"ok": False, "error": "unavailable"}
-    if not conn.execute(f"SELECT 1 FROM users u WHERE u.id=%s AND {public_account_sql('u')}", (receiver_id,)).fetchone():
+    # Keep internal accounts out of public discovery. Two isolated demo
+    # profiles can connect privately only after both have opted in by following.
+    if not conn.execute(f"""
+        SELECT 1 FROM users u JOIN users sender ON sender.id=%s
+        WHERE u.id=%s AND {account_status_sql('sender')} AND (
+            {public_account_sql('u')} OR (
+                {account_status_sql('u')}
+                AND sender.username ~ '^nvsocial_[a-z0-9_]+$'
+                AND u.username ~ '^nvsocial_[a-z0-9_]+$'
+                AND sender.email LIKE '%%@example.test' AND u.email LIKE '%%@example.test'
+                AND EXISTS (SELECT FROM profile_follows WHERE follower_id=sender.id AND following_id=u.id)
+                AND EXISTS (SELECT FROM profile_follows WHERE follower_id=u.id AND following_id=sender.id)
+            ))""", (sender_id, receiver_id)).fetchone():
         return {"ok": False, "error": "unavailable"}
     if _is_blocked(conn, sender_id, receiver_id):
         return {"ok": False, "error": "blocked"}

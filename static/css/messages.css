@@ -265,3 +265,17 @@ body.social-thread .profile-main {padding:8px;max-width:850px;margin:auto}
 .nv-focus{outline:3px solid #df9725;outline-offset:2px}
 .nv-speed{border:0;background:var(--chat-accent,#195d48);color:white;border-radius:18px;padding:7px 13px}
 .thread-shell .chat-quote{display:block;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
+/* Keep the chat grid bounded even when a handle or message has no spaces. */
+body.social-thread .profile-main,body.social-thread .thread-shell{box-sizing:border-box;width:100%;min-width:0}
+body.social-thread .thread-shell{grid-template-columns:minmax(0,1fr)}
+.thread-shell :is(.thread-hero,.composer,.thread-messages,.chat-person,.chat-person span:last-child){min-width:0;max-width:100%;box-sizing:border-box}
+.thread-shell .chat-person{flex:1 1 0%;overflow:hidden}
+.thread-shell .chat-person :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thread-shell .thread-hero .chat-person small{color:inherit;opacity:.9}
+.thread-shell .thread-actions{flex:0 0 auto}
+.thread-shell .composer textarea{min-width:0;width:100%;box-sizing:border-box}
+.thread-shell .message-bubble{overflow-wrap:anywhere}
+@media(max-width:400px){
+ .thread-shell .composer{padding-inline:6px;column-gap:4px}
+ .thread-shell .thread-hero{padding-inline:6px;gap:4px}
+}

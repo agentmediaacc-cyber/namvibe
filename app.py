@@ -864,6 +864,20 @@ def enforce_member_access():
     # The signed-in member can manage their own profile during setup and review.
     if request.endpoint == "profile_bp.profile_view" and state.get("state") != "RESTRICTED":
         return None
+    from services.authz_service import basic_social
+    if basic_social(state):
+        if request.endpoint in {
+            "profile_bp.action_follow", "profile_bp.action_unfollow",
+            "profile_bp.action_follow_request", "profile_bp.action_remove_follower",
+            "api_call_create", "api_call_active", "api_call_get", "api_call_token",
+            "api_call_accept", "api_call_reject", "api_call_cancel", "api_call_end",
+            "api_call_join", "api_call_leave", "api_call_mute_audio", "api_call_mute_video",
+            "api_call_camera", "api_call_history", "api_call_missed", "api_call_devices",
+            "api_call_webrtc_config",
+        } or request.blueprint == 'call_push':
+            return None
+        if request.blueprint == "messages_bp" and not request.path.startswith("/messages/groups"):
+            return None
     onboarding_required = state.get("state") == "ONBOARDING_REQUIRED"
     if onboarding_required and request.blueprint == "messages_bp" and not request.path.startswith("/messages/groups"):
         return None
@@ -1545,7 +1559,8 @@ def homepage():
         from services.connection_directory import people as connected_people
         try:
             access, _, account = _member_access_for(uid)
-            if access or account.get("state") == "ONBOARDING_REQUIRED":
+            from services.authz_service import basic_social
+            if access or basic_social(account) or account.get("state") == "ONBOARDING_REQUIRED":
                 network = _feed_read(lambda db: connected_people(db, uid, feed_mode))
             else:
                 network = None

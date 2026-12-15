@@ -3,7 +3,9 @@ from uuid import UUID
 
 # Keep these predicates aligned with resolve_user_state and _user_can_message.
 # Never trust an earlier socket join: blocks and restrictions can change.
-_ALLOWED = """
+from services.authz_service import basic_sql
+
+_ALLOWED = f"""
 WITH allowed AS (
  SELECT c.id AS cid, s.id AS sid, s.username AS uname, r.id AS rid,
         target.id AS reply
@@ -20,10 +22,12 @@ WITH allowed AS (
    AND s.account_status NOT IN ('blocked','suspended','rejected','deactivated','inactive','deleted')
    AND r.account_status NOT IN ('blocked','suspended','rejected','deactivated','inactive','deleted')
    AND (NOT EXISTS (SELECT FROM registration_account WHERE user_id=s.id)
+        OR ({basic_sql('s')} AND EXISTS (SELECT FROM friends WHERE user_one=c.user_id_1 AND user_two=c.user_id_2))
         OR (s.account_status='verified'
             AND (SELECT count(*) FROM registration_consent WHERE user_id=s.id
                  AND policy_key IN ('terms','privacy','safety','verification_disclosure'))>=4))
    AND (NOT EXISTS (SELECT FROM registration_account WHERE user_id=r.id)
+        OR ({basic_sql('r')} AND EXISTS (SELECT FROM friends WHERE user_one=c.user_id_1 AND user_two=c.user_id_2))
         OR (r.account_status='verified'
             AND (SELECT count(*) FROM registration_consent WHERE user_id=r.id
                  AND policy_key IN ('terms','privacy','safety','verification_disclosure'))>=4))

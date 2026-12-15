@@ -146,9 +146,7 @@ def _ensure_conversation(conn, user_a: int, user_b: int):
 def _user_can_message(conn, sender_id: int, recipient_id: int):
     if sender_id == recipient_id:
         return False, "You cannot message yourself."
-    # H2: users.account_status is authoritative. Funnel accounts that are not
-    # yet verified (or blocked/rejected/suspended) can neither send nor
-    # receive messages over any transport.
+    # Short-signup members may only communicate with confirmed friends.
     from services.authz_service import communication_access as member_access
     from services.read_group import together
     sender, recipient = together(conn, lambda db: member_access(db, sender_id),
@@ -167,6 +165,11 @@ def _user_can_message(conn, sender_id: int, recipient_id: int):
     policy = privacy.get("allow_messages", "matches")
     if policy == "nobody":
         return False, "This member has disabled messages."
+    if 'friends_only' in (sender[1],recipient[1]):
+        from services.friend_service import are_friends
+        if not are_friends(conn,sender_id,recipient_id):
+            return False, "Add this member as a friend to send messages."
+        return True, ""
     if policy != "everyone":
         from services.friend_service import are_friends
         matched, friends = together(conn, lambda db: _get_match_row(db, sender_id, recipient_id),
