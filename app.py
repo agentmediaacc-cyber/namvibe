@@ -1572,16 +1572,22 @@ def homepage():
     # deferred scripts and another cross-network request to display a post.
     defer_posts = False
     has_more = False
+    allowed, _, state = _member_access_for(uid)
+    preview_only = not allowed and state.get("state") != "ONBOARDING_REQUIRED"
     try:
-        allowed, _, state = _member_access_for(uid)
         if allowed or state.get("state") == "ONBOARDING_REQUIRED":
             from services.post_service import home_stream_page
             rows = _feed_read(lambda conn: home_stream_page(
                 conn, uid, feed_mode, None, offset=post_offset))
             posts, has_more = rows[:6], len(rows) > 6
+        elif feed_mode == "discover" and state.get("state") != "RESTRICTED":
+            from services.post_service import guest_posts_cursor, read_feed_posts
+            rows = _feed_read(lambda conn: read_feed_posts(guest_posts_cursor(
+                conn,limit=7,offset=post_offset,exclude_blocked_for=uid)))
+            posts, has_more = rows[:6], len(rows)>6
     except Exception:
         logger.exception("Initial member feed unavailable")
-        defer_posts = post_offset == 0
+        defer_posts = not preview_only and post_offset == 0
 
     newest = _post_cursor(posts[0]) if posts else ""
     oldest = _post_cursor(posts[-1]) if posts else ""
@@ -1594,7 +1600,7 @@ def homepage():
         user=user,
         data=data,
         posts=posts,
-        feed_mode=feed_mode, network=network,
+        feed_mode=feed_mode, network=network, preview_only=preview_only,
         newest=newest, oldest=oldest, post_offset=post_offset,
         defer_posts=defer_posts, posts_has_more=has_more, next_post_offset=post_offset + page_count,
         now=now,

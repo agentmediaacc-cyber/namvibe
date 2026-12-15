@@ -129,8 +129,8 @@
     return d.innerHTML;
   }
 
-  /* Infinite scroll */
-  window.addEventListener('scroll', function () {
+  /* The social homepage has its own stream and pagination. */
+  if (document.getElementById('feed-posts')) window.addEventListener('scroll', function () {
     if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
       loadFeed();
     }

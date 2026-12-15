@@ -124,3 +124,21 @@ def test_no_simulations_in_production_home():
     for page in [render_home(),render_home(True),(root/'templates/login.html').read_text(),(root/'api_routes/home_assets.py').read_text()]:
         for marker in ('guest-tour','guest_tour.html','nv-tour','data-spot-feed','cast/slots','Try a demo'):
             assert marker not in page
+
+
+def test_incomplete_registration_home_does_not_request_protected_feeds():
+    from app import app
+    from flask import render_template
+    with app.test_request_context("/"):
+        page = render_template("home.html", app_name="NamVibe", logged_in=True,preview_only=True,
+                               user={"username": "viewer"}, data={}, editions=[], posts=[])
+    assert 'data-home-reels' not in page and '/static/js/home-feed.js' not in page
+    assert 'data-home-reels' in render_home(True)
+
+
+def test_public_preview_checks_both_block_directions(monkeypatch):
+    from services import post_service
+    monkeypatch.setattr(post_service,"_feed_cursor",lambda *args:args)
+    result=post_service.guest_posts_cursor(None,exclude_blocked_for=42)
+    assert result[1] is None and result[3]==[42,42]
+    assert "p.visibility = 'public'" in result[2] and "profile_blocked" in result[2]

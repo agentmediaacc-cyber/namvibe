@@ -965,8 +965,13 @@ def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, as
     return read_feed_posts(cur)
 
 
-def guest_posts_cursor(conn, limit=6, offset=0):
+def guest_posts_cursor(conn, limit=6, offset=0, *, exclude_blocked_for=None):
     visibility, params = _collection_visibility_clause(None)
+    if exclude_blocked_for is not None:
+        visibility += """ AND NOT EXISTS (SELECT 1 FROM profile_blocked b
+            WHERE (b.blocker_id=%s AND b.blocked_id=p.user_id)
+            OR (b.blocker_id=p.user_id AND b.blocked_id=%s))"""
+        params.extend([exclude_blocked_for,exclude_blocked_for])
     return _feed_cursor(conn, None, f"({visibility}) AND {HOME_MEMBER_SQL}", params, limit, offset)
 
 
