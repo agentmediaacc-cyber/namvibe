@@ -1307,8 +1307,8 @@ def story_media(story_id):
         return "", 404
     if (request.args.get("display") == "mobile" and rows[0].get("privacy") == "public"
             and rows[0].get("media_type") == "image"):
-        from services.story_display import screen_photo
-        photo = screen_photo(rows[0]["private_object"])
+        from services.public_previews import public_preview
+        photo = public_preview(rows[0]["private_object"])
         if photo:
             response = app.response_class(photo, mimetype="image/webp")
             response.headers["Cache-Control"] = "private, no-store"
@@ -2109,6 +2109,35 @@ def post_attachment(owner_id, filename):
     from services.profile_storage_service import PROFILE_BUCKET, StorageUnavailable, sign_playback_object
 
     path = f"profiles/{owner_id}/posts/{filename}"
+    if request.args.get("display") == "feed" and not session.get("user_id") and not local_storage_enabled():
+        from services.post_service import _collection_visibility_clause
+        visibility, params = _collection_visibility_clause(None)
+        def authorized(db):
+            return db.execute("""
+                SELECT su.mime_type FROM social_media_uploads su
+                JOIN post_media pm ON pm.storage_path=su.storage_path AND pm.user_id=su.user_id
+                JOIN posts p ON p.id=pm.post_id AND p.user_id=su.user_id
+                JOIN users u ON u.id=p.user_id
+                WHERE su.storage_path=%s AND su.storage_bucket=%s AND su.user_id=%s
+                  AND su.moderation_status='approved' AND p.moderation_status='approved'
+                  AND p.deleted_at IS NULL AND NOT p.is_archived AND NOT p.is_draft AND NOT p.is_scheduled
+                  AND (""" + visibility + ") LIMIT 1", [path,PROFILE_BUCKET,owner_id]+params).fetchone()
+        visible = _feed_read(authorized)
+        if not visible:
+            return "",404
+        if visible[0] in ("image/jpeg","image/png","image/webp"):
+            from services.public_previews import public_preview
+            photo = public_preview(path)
+            if photo:
+                response = app.response_class(photo,mimetype="image/webp")
+                response.headers["Cache-Control"]="private, no-store"
+                return response
+        try:
+            response = redirect(sign_playback_object(path))
+        except StorageUnavailable:
+            return "",503
+        response.headers["Cache-Control"]="private, no-store"
+        return response
     with _db() as conn:
         row = conn.execute("""
             SELECT p.user_id, p.visibility, su.mime_type

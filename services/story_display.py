@@ -25,7 +25,7 @@ def screen_photo(object_path):
     try:
         ensure_private_bucket()
         source = _request("GET", "object/authenticated/" + quote(PROFILE_BUCKET, safe="") +
-                          "/" + quote(object_path, safe="/"), limit=5 * 1024 * 1024, timeout=7)
+                          "/" + quote(object_path, safe="/"), limit=10 * 1024 * 1024, timeout=12)
         with Image.open(BytesIO(source)) as picture:
             if picture.format not in ("JPEG", "WEBP", "PNG") or getattr(picture, "is_animated", False):
                 return None
