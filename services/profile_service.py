@@ -254,10 +254,11 @@ def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy
          "photos", "videos", "voice_intro", "stories", "social_links", "timeline", "travel"])
     if not field_access["profile"]:
         return None
-    profile, core, collections = together(conn,
+    profile, core, collections, media = together(conn,
         lambda db:get_full_profile(db,user_id),
         lambda db:get_core_profile(db,user_id),
-        lambda db:_get_public_profile_collections(db,user_id))
+        lambda db:_get_public_profile_collections(db,user_id),
+        lambda db:get_visible_media(db, user_id, viewer_id, _field_access=field_access))
     if not profile:
         return None
     profile.pop("email", None)
@@ -271,7 +272,7 @@ def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy
         profile["core"] = {}
     profile["interests"] = collections["interests"]
     profile["_authorized_field_access"] = field_access
-    profile["photos"] = get_visible_media(conn, user_id, viewer_id, _field_access=field_access)
+    profile["photos"] = media
     # Reuse only a row already approved by the full viewer-aware media policy.
     primary_photo = next((item for item in profile["photos"]
                           if item.get("media_type") == "profile_photo" and item.get("is_primary")), None)

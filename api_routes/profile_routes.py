@@ -846,30 +846,29 @@ def profile_public(username):
         if not row:
             abort(404)
         target_id = row[0]
-        if not is_account_active(conn, target_id):
-            abort(404)
         if viewer_id != target_id and not is_profile_visible_to(conn, target_id, viewer_id):
             abort(404)
         from services.read_group import together
         public_relationship = None
         if viewer_id and viewer_id != target_id:
-            blocked_by_viewer, viewer_blocked, following, privacy = together(conn,
+            blocked_by_viewer, viewer_blocked, following, privacy, active = together(conn,
                 lambda db: is_blocked(db, target_id, viewer_id),
                 lambda db: is_blocked(db, viewer_id, target_id),
                 lambda db: is_following(db, viewer_id, target_id),
-                lambda db: get_privacy(db, target_id))
-            if blocked_by_viewer:
+                lambda db: get_privacy(db, target_id),
+                lambda db: is_account_active(db, target_id))
+            if blocked_by_viewer or not active or viewer_blocked:
                 abort(404)
-            if viewer_blocked:
-                flash("You have blocked this user.", "info")
-                return redirect(url_for("homepage"))
             public_relationship = {
                 "is_following": following,
                 "is_blocked_by_viewer": blocked_by_viewer,
                 "viewer_blocked": viewer_blocked,
             }
         else:
-            privacy = get_privacy(conn, target_id)
+            privacy, active = together(conn, lambda db: get_privacy(db, target_id),
+                                       lambda db: is_account_active(db, target_id))
+            if not active:
+                abort(404)
         # Discoverability controls search listings, not direct authorized profile links.
         profile = get_public_profile(
             conn, target_id, viewer_id, relationship=public_relationship, _legacy_privacy=privacy
@@ -932,14 +931,20 @@ def profile_public(username):
         from services.media_service import get_albums_for_viewer
         from services.read_group import together
         from services.follow_service import get_follow_state, get_follow_policy
-        follow_counts, extras, posts, albums, view_count, follow_policy = together(conn,
+        from api_routes.identity_routes import identity_status
+        location_allowed = viewer_id == target_id or (
+            privacy.get("show_location", True)
+            and bool((authorized_field_access or {}).get("distance", False)))
+        follow_counts, extras, posts, albums, badge, follow_policy, target_location = together(conn,
             lambda db: get_follow_counts(db,target_id),
             lambda db: get_public_profile_extras(db,target_id),
             lambda db: user_posts(db,target_id,viewer_id,limit=6),
             lambda db: get_albums_for_viewer(db,target_id,viewer_id,
                 _field_access=authorized_field_access, _authorized_media=photos),
-            lambda db: get_view_count(db,target_id),
-            lambda db: get_follow_policy(db,target_id))
+            lambda db: identity_status(db, target_id),
+            lambda db: get_follow_policy(db,target_id) if viewer_id and viewer_id != target_id else None,
+            lambda db: get_current_location(db, target_id) if location_allowed else None)
+        profile["identity_status"] = badge
         from services.privacy_service import get_profile_field_access
         extra_access = authorized_field_access if authorized_field_access is not None else get_profile_field_access(conn, target_id, viewer_id, ["social_links", "timeline", "travel"])
         social_links = extras["social_links"] if extra_access["social_links"] else []
@@ -952,10 +957,6 @@ def profile_public(username):
         if viewer_id == target_id:
             from services.friend_service import get_friends
             friend_preview = get_friends(conn, target_id, limit=6)
-        location_allowed = viewer_id == target_id or (
-            privacy.get("show_location", True)
-            and bool((authorized_field_access or {}).get("distance", False)))
-        target_location = get_current_location(conn, target_id) if location_allowed else None
         visible_location = get_visible_location(
             conn, target_id, viewer_id, location=target_location
         ) if target_location is not None else None
@@ -964,7 +965,6 @@ def profile_public(username):
             viewer_distance = get_distance_between(
                 conn, viewer_id, target_id, known_location_b=target_location
             )
-        compatibility_score = None
         viewer_liked = False
         viewer_following = False
         follow_state = "none"
@@ -980,68 +980,18 @@ def profile_public(username):
                 lambda db:get_follow_state(db,viewer_id,target_id),
                 lambda db:get_friend_status(db,viewer_id,target_id))
             from services.messaging_service import _user_can_message
-            from services.call_service import _user_can_call
             message_allowed = _user_can_message(conn, viewer_id, target_id)[0]
-            call_allowed = message_allowed and _user_can_call(conn, viewer_id, target_id)[0]
+            # Dialing rechecks permissions. The chat policy already covers call requirements.
+            call_allowed = message_allowed
             if friend_status == "request_sent":
                 pending_request_id = get_friend_request_id(conn, viewer_id, target_id)
             elif friend_status == "request_received":
                 pending_request_id = get_friend_request_id(conn, target_id, viewer_id)
             record_profile_view(conn, viewer_id, target_id, source="profile")
-            try:
-                from services.compatibility_service import calculate_compatibility
-                compat_result = calculate_compatibility(
-                    conn, viewer_id, target_id,
-                    preloaded={
-                        "profile_b": profile,
-                        "goals_b": goals,
-                        "interests_b": interests,
-                        "lifestyle_b": lifestyle,
-                        "personality_b": personality,
-                        "looking_b": looking_for,
-                    },
-                )
-                if compat_result and compat_result.get("compatible"):
-                    overall = compat_result.get("overall_pct")
-                    components = compat_result.get("components", {})
-                    comp_list = []
-                    for key, weight_label in [
-                        ("relationship_goals", "Goals"), ("shared_interests", "Interests"),
-                        ("lifestyle", "Lifestyle"), ("love_language", "Love Language"),
-                        ("communication_style", "Communication"), ("personality", "Personality"),
-                        ("children_prefs", "Children"), ("age_pref_match", "Age Match"),
-                        ("location_compat", "Location"),
-                    ]:
-                        comp = components.get(key, {})
-                        if comp.get("data_available") and comp.get("score") is not None:
-                            comp_list.append({"label": weight_label, "pct": comp["score"]})
-                    compatibility_score = {"overall_pct": overall, "components": comp_list}
-            except Exception as e:
-                logger.warning("Compatibility calculation failed for viewer=%s target=%s: %s", viewer_id, target_id, e)
         display_name = (core.get("display_name") or profile.get("username") or "").strip()
         for post in posts:
             post["display_name"] = display_name
             post["avatar"] = profile.get("avatar") or ""
-        from api_routes.identity_routes import identity_status
-        profile["identity_status"] = identity_status(conn, target_id)
-    live_stream = None
-    replays = []
-    live_stats = {}
-    try:
-        from services.live_stream_service import get_stream, get_replays, stream_statistics
-        with _db() as live_conn:
-            with live_conn.cursor() as cur:
-                cur.execute(
-                    "SELECT id FROM live_streams WHERE user_id = %s AND status = 'live' AND deleted_at IS NULL LIMIT 1",
-                    (target_id,),
-                )
-                live_row = cur.fetchone()
-            if live_row:
-                live_stream = get_stream(live_conn, live_row[0], viewer_id)
-                live_stats = stream_statistics(live_conn, live_row[0]) or {}
-            replays = get_replays(live_conn, target_id, viewer_id=viewer_id, limit=6)
-    except Exception as e:
-        logger.warning("Live profile data failed for target=%s: %s", target_id, e)
     return render_template("profile/public.html",
         profile=profile, core=core, photos=photos, prompts=prompts,
         interests=interests, goals=goals, badges=badges,
@@ -1049,7 +999,6 @@ def profile_public(username):
         lifestyle=lifestyle, personality=personality, looking_for=looking_for,
         timeline=timeline, travel=travel,
         privacy=privacy,
-        view_count=view_count, compatibility_score=compatibility_score,
         is_own=(viewer_id == target_id),
         viewer_id=viewer_id, is_liked=viewer_liked, is_following=viewer_following,
         follow_state=follow_state, follow_policy=follow_policy,
@@ -1057,8 +1006,7 @@ def profile_public(username):
         message_allowed=message_allowed, call_allowed=call_allowed,
         visible_location=visible_location, viewer_distance=viewer_distance, location_allowed=location_allowed,
         user=profile,
-        posts=posts, albums=albums, friend_preview=friend_preview,
-        live_stream=live_stream, replays=replays, live_stats=live_stats)
+        posts=posts, albums=albums, friend_preview=friend_preview)
 
 
 @profile_bp.route("/id/<member_id>")

@@ -69,18 +69,21 @@ class _DBContext:
         return False
 
 
-def test_public_profile_live_reads_never_use_closed_db_connection(monkeypatch):
+def test_public_profile_uses_one_connection_and_skips_unused_streams(monkeypatch):
     connections = []
 
     def fake_db():
         return _DBContext(connections)
 
     monkeypatch.setattr(routes, "_db", fake_db)
+    monkeypatch.setattr(routes, "is_profile_visible_to", lambda *args: True)
+    monkeypatch.setattr("api_routes.identity_routes.identity_status", lambda *args: None)
     monkeypatch.setattr(routes, "render_template", lambda *args, **kwargs: "ok")
     monkeypatch.setattr(routes, "is_account_active", lambda conn, user_id: True)
     monkeypatch.setattr(routes, "get_privacy", lambda conn, user_id: {"discoverable": True})
     monkeypatch.setattr(routes, "get_privacy_v2", lambda conn, user_id: {})
-    monkeypatch.setattr(routes, "get_public_profile", lambda conn, user_id, viewer_id, relationship=None: {
+    monkeypatch.setattr(routes, "get_public_profile", lambda conn, user_id, viewer_id, relationship=None, _legacy_privacy=None: {
+        "_authorized_field_access": {"social_links": True, "timeline": True, "travel": True},
         "username": "fixture-user"
     })
     monkeypatch.setattr(routes, "get_public_profile_extras", lambda conn, user_id: {
@@ -115,10 +118,7 @@ def test_public_profile_live_reads_never_use_closed_db_connection(monkeypatch):
         response = routes.profile_public("fixture-user")
 
     assert response == "ok"
-    assert len(connections) == 2
-    assert all(connection.closed for connection in connections)
-    assert [sql for cursor in connections[0].cursors for sql in cursor.sql] == [
-        "SELECT id FROM users WHERE LOWER(username) = %s"
-    ]
-    live_sql = [sql for cursor in connections[1].cursors for sql in cursor.sql]
-    assert any("FROM live_streams" in sql for sql in live_sql)
+    assert len(connections) == 1
+    assert connections[0].closed
+    statements = [sql for cursor in connections[0].cursors for sql in cursor.sql]
+    assert statements == ["SELECT id FROM users WHERE LOWER(username) = %s"]
