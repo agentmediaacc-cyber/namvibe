@@ -1518,6 +1518,7 @@ def homepage():
     for key, default in (("first_name",""),("last_name",""),("avatar",""),("membership_level","free"),("profile_completion",0),("premium",False),("verified",False)):
         user[key] = user[key] or default
 
+    stories_allowed = access[0] and access[2].get("state") == "ACTIVE"
     # The social homepage only renders people, stories and unread counts.
     # Keep visibility checks live and avoid the legacy 30-section query/cache.
     data = {"greeting": greeting, "featured_members": [], "nearby_users": [],
@@ -1543,7 +1544,7 @@ def homepage():
                             ORDER BY u.created_at DESC LIMIT 20) t))""", (uid,uid,uid,uid,uid))
                     from api_routes.guest_editions import homepage_editions_cursor
                     official = homepage_editions_cursor(conn)
-                    stories = list_story_rail(conn, uid, limit=100)
+                    stories = list_story_rail(conn, uid, limit=100) if stories_allowed else []
                 return summary.fetchone(), stories, official.fetchall()
             row, data["stories"], data["official"] = _feed_read(read_social)
             if row and row[0]:
@@ -1601,6 +1602,7 @@ def homepage():
         data=data,
         posts=posts,
         feed_mode=feed_mode, network=network, preview_only=preview_only,
+        story_setup=None if stories_allowed else (state.get("next_path") or "/profile/setup"),
         newest=newest, oldest=oldest, post_offset=post_offset,
         defer_posts=defer_posts, posts_has_more=has_more, next_post_offset=post_offset + page_count,
         now=now,
@@ -1703,27 +1705,13 @@ def logout():
 
 @app.route("/coming-soon/<feature>")
 def coming_soon(feature):
-    rows = _query("SELECT * FROM coming_soon_features WHERE slug = %s", (feature,))
-    if rows:
-        row = rows[0]
-        feature_data = {
-            "slug": feature,
-            "title": row[1],
-            "description": row[2],
-            "emoji": row[3] or "",
-            "expected_date": row[4] or "",
-            "notify_url": row[5] or "",
-        }
-    else:
-        feature_data = {
-            "slug": feature,
-            "title": feature.replace("-", " ").title(),
-            "description": "This page is not available right now.",
-            "emoji": "",
-            "expected_date": "",
-            "notify_url": "",
-        }
-    return render_template("coming_soon.html", feature=feature_data)
+    destinations = {name: "/" + name for name in (
+        "dating", "reels", "live", "events", "communities", "spotlight",
+        "profile", "messages", "safety", "help",
+    )}
+    if feature in destinations:
+        return redirect(destinations[feature])
+    abort(404)
 
 
 @app.route("/events")
@@ -1762,13 +1750,8 @@ def live_page():
 
 @app.route("/api/notify-me", methods=["POST"])
 def notify_me():
-    email = request.form.get("email", "").strip()
-    feature = request.form.get("feature", "")
-    if not email or "@" not in email:
-        flash("Please enter a valid email.", "error")
-        return redirect(url_for("coming_soon", feature=feature))
-    flash("Your email has been recorded for product updates.", "success")
-    return redirect(url_for("coming_soon", feature=feature))
+    # Older cached forms must never show a false subscription confirmation.
+    return jsonify(error="Email alerts for upcoming features are unavailable."), 410
 
 
 # ---------------------------------------------------------------------------
@@ -3351,12 +3334,17 @@ def api_call_end(call_id):
     user_id = session.get("user_id")
     if not user_id:
         return jsonify({"error": "Not authenticated"}), 401
-    from services.call_service import end_call
+    from services.call_service import end_call, _cleanup_livekit_room
+    rooms = []
     with _db() as conn:
-        result = end_call(conn, user_id, call_id)
-        if result["ok"]:
-            return jsonify(result)
-        return jsonify(result), 400
+        result = end_call(conn, user_id, call_id, cleanup=rooms.append)
+    # Let the other participant observe the committed end immediately.
+    for room_name in rooms:
+        try:
+            socketio.start_background_task(_cleanup_livekit_room, room_name)
+        except RuntimeError:
+            _cleanup_livekit_room(room_name)
+    return jsonify(result), 200 if result["ok"] else 400
 
 
 @app.route("/api/calls/<int:call_id>/join", methods=["POST"])
@@ -4811,39 +4799,16 @@ def dating_landing():
     return render_template("dating_landing.html", dating_signed_in=bool(uid))
 
 
-@app.route("/about")
-@app.route("/careers")
-@app.route("/press")
-@app.route("/blog")
-@app.route("/success-stories")
-@app.route("/report")
-@app.route("/terms")
-@app.route("/privacy")
-@app.route("/cookies")
-@app.route("/<path:path>")
-def catch_all(path=""):
-    feature_slug = path if path else "home"
-    rows = _query("SELECT * FROM coming_soon_features WHERE slug = %s", (feature_slug,))
-    if rows:
-        row = rows[0]
-        feature_data = {
-            "slug": feature_slug,
-            "title": row[1],
-            "description": row[2],
-            "emoji": row[3] or "",
-            "expected_date": row[4] or "",
-            "notify_url": row[5] or "",
-        }
-        return render_template("coming_soon.html", feature=feature_data)
-    feature_data = {
-        "slug": feature_slug,
-        "title": feature_slug.replace("-", " ").title(),
-        "description": "This page is not available right now.",
-        "emoji": "🚧",
-        "expected_date": "",
-        "notify_url": "",
-    }
-    return render_template("coming_soon.html", feature=feature_data)
+@app.get("/report")
+def report_help():
+    return redirect("/help")
+
+
+@app.errorhandler(404)
+def missing_page(error):
+    if request.path.startswith("/api/"):
+        return jsonify(error="not_found"), 404
+    return render_template("missing_page.html"), 404
 
 
 @app.route("/settings")

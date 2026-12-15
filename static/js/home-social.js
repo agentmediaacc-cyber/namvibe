@@ -760,6 +760,7 @@
   }
   var lastRail;
   function refreshStories() {
+    if (rail.hasAttribute('data-story-setup')) return Promise.resolve();
     var initial = window.nvFirstStories;
     window.nvFirstStories = null;
     return Promise.resolve(initial).then(function (data) {
@@ -806,7 +807,7 @@
   syncOwnStory();
   (guest ? refreshStories() : Promise.resolve()).then(async function () {
     var id = new URLSearchParams(location.search).get('story');
-    if (!id || !/^\d+$/.test(id)) return;
+    if (rail.hasAttribute('data-story-setup') || !id || !/^\d+$/.test(id)) return;
     var index = storyButtons().findIndex(function(b){return b.dataset.storyId === id;});
     if (index < 0) {
       var response = await fetch('/api/stories/' + id);

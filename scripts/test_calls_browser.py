@@ -41,7 +41,7 @@ def _attach_browser_diagnostics(page):
         lambda req: diagnostics["requests_failed"].append({
             "url": req.url, "method": req.method,
             "resource_type": req.resource_type,
-            "failure": req.failure.error_text if req.failure else "",
+            "failure": str(req.failure or ""),
         }),
     )
     page.on("pageerror", lambda exc: diagnostics["pageerrors"].append(str(exc)))
@@ -115,6 +115,10 @@ def test_calls_history_page_mobile(pw):
 
 def test_calls_active_page_desktop(pw):
     caller, callee, call_id = _ensure_active_call("cb_act_a", "cb_act_b", "voice")
+    from app import _db
+    from services.call_service import accept_call
+    with _db() as conn:
+        assert accept_call(conn, callee, call_id)["ok"]
     browser, context = _auth_ctx(pw, VIEWPORTS["desktop"], "cb_act_b")
     try:
         page = context.new_page()
@@ -131,6 +135,10 @@ def test_calls_active_page_desktop(pw):
 
 def test_calls_active_page_mobile(pw):
     caller, callee, call_id = _ensure_active_call("cb_act_c", "cb_act_d", "video")
+    from app import _db
+    from services.call_service import accept_call
+    with _db() as conn:
+        assert accept_call(conn, callee, call_id)["ok"]
     browser, context = _auth_ctx(pw, VIEWPORTS["mobile"], "cb_act_d")
     try:
         page = context.new_page()
@@ -175,9 +183,12 @@ def test_profile_recent_calls_section(pw):
     try:
         page = context.new_page()
         diagnostics = _attach_browser_diagnostics(page)
-        r = page.goto(BASE + "/profile", wait_until="domcontentloaded")
+        r = page.goto(BASE + "/profile", wait_until="load")
         assert r is not None and r.status == 200
-        page.wait_for_selector("[data-testid='recent-calls-list'], [data-testid='profile-section-connections']")
+        page.evaluate("document.fonts.ready.then(() => true)")
+        page.locator('a[href="/calls?mode=voice#friend-contacts"]').click()
+        page.wait_for_selector("[data-testid='call-history-row']")
+        assert page.locator("[data-testid='call-history-section']").is_visible()
         _no_overflow(page, "profile-desktop")
         _check_clean(diagnostics, "profile-desktop")
     finally:

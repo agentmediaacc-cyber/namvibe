@@ -451,8 +451,11 @@ def test_coming_soon(pw, feature):
     ctx = browser.new_context(viewport=VIEWPORTS["desktop"])
     page = ctx.new_page()
     r = page.goto(BASE + f"/coming-soon/{feature}", wait_until="networkidle")
-    assert r.status == 200
-    assert page.locator(".coming-soon-card, .coming-title").count() >= 1
-    assert page.locator(".back-link").count() >= 1
+    if feature in {"dating", "reels", "live", "events", "communities"}:
+        assert r.status == 200 and page.url.endswith("/" + feature)
+    else:
+        assert r.status == 404
+        assert page.locator('a[href="/"]').is_visible()
+    assert page.locator('form[action="/api/notify-me"]').count() == 0
     _ss(page, f"coming_soon_{feature}.png")
     ctx.close(); browser.close()

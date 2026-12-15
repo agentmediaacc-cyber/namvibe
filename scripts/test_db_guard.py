@@ -49,10 +49,15 @@ def explicit_test_dsn():
     return validate_explicit_test_dsn(os.environ.get("NAMVIBE_TEST_DATABASE_URL", ""))
 
 
-def test_dsn_without_credentials(dsn):
+def dsn_without_credentials(dsn):
     """Return a safe DSN summary for diagnostics without exposing passwords."""
     parsed = urlparse(dsn)
     host = parsed.hostname or ""
     port = parsed.port or 5432
     database = parsed.path.lstrip("/")
     return urlunparse((parsed.scheme, f"{host}:{port}", f"/{database}", "", "", ""))
+
+
+def test_dsn_without_credentials():
+    sample = "postgresql://tester:example@localhost:5433/local_test?sslmode=disable"
+    assert dsn_without_credentials(sample) == "postgresql://localhost:5433/local_test"

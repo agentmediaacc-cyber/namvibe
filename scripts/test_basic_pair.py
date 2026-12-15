@@ -30,6 +30,9 @@ def test_short_signup_friend_communication():
             peer,pname,_=members[uid==a]
             assert c.get('/profile/@'+pname).status_code==200
             assert c.get('/api/calls/active').status_code==200
+            home = c.get('/').text
+            assert 'data-story-setup' in home and 'data-story-create' not in home
+            assert c.get('/api/stories').status_code == 403
             assert c.post('/profile/action/follow',data={'target_id':peer},headers=headers).status_code==200
         req=ac.post('/api/friends/request',json={'receiver_id':b},headers=headers)
         assert req.status_code==200,req.data

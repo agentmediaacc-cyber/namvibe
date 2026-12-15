@@ -630,14 +630,14 @@ def test_short_signup_defers_private_details_and_preserves_age_gate():
                         (uid,)) == (None, None)
             profile = client.get("/profile", **ip)
             assert profile.status_code == 200
-            assert "83% left" in profile.get_data(as_text=True)
+            assert "25% complete" in profile.get_data(as_text=True)
             assert client.get("/auth/register/photo", **ip).location.endswith("/profile/setup")
             _, html = _get(client, "/profile/setup", **ip)
             resp = client.post("/profile/setup", data={"_csrf_token": _csrf(html),
                 "legal_first_name": "Test", "legal_last_name": "Member",
                 "gender": "prefer_not", "phone": "0812345678"}, **ip)
             assert resp.status_code == 302 and resp.location.endswith("/profile")
-            assert "67% left" in client.get("/profile", **ip).get_data(as_text=True)
+            assert "50% complete" in client.get("/profile", **ip).get_data(as_text=True)
             assert _row("SELECT legal_first_name, phone_e164 FROM registration_account WHERE user_id=%s",
                         (uid,)) == ("Test", "+264812345678")
         finally:

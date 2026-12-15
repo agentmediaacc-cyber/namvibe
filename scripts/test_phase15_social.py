@@ -193,46 +193,34 @@ def test_browser_unread_badge_mark_all_read_and_delete(pw):
         page.wait_for_timeout(800)
         assert page.locator('[data-testid="unread-count"]').count() == 0
 
-        # notification: friend request B -> A
-        res = _api(page_b, "/api/friends/request", {"receiver_id": a})
-        assert res.get("ok"), res
-
+        # Internal fixture users cannot send public friend requests.
+        # Seed one isolated notice and verify its full browser lifecycle.
+        from services.notification_service import create_notification
+        from app import _db
+        with _db() as conn:
+            notice = create_notification(conn, a, "system", key, dedupe_key=key)
         page.goto(BASE_URL + "/", wait_until="domcontentloaded")
-        page.wait_for_timeout(1000)
-        page.locator('#notifBtn').click()
-        page.wait_for_timeout(1200)
-        panel = page.locator('#notifPanel')
-        unread_item = panel.locator('.notif-item.notif-unread').first
-        assert unread_item.is_visible()
-        badge_val = page.locator('#notifBadge').inner_text().strip()
-        assert badge_val != ""
-
-        # mark all read
-        page.locator('#notifMarkAllRead').click()
-        page.wait_for_timeout(1200)
-        assert panel.locator('.notif-item.notif-unread').count() == 0
-        assert page.locator('#notifBadge').inner_text().strip() == ""
-
-        # delete the notification
-        delete = panel.locator('.notif-delete').first
-        delete.click()
-        page.wait_for_timeout(1200)
-        assert panel.locator('.notif-item').count() == 0 or panel.locator('.notif-empty').count() >= 0
+        page.locator("#notifBtn").click()
+        row = page.locator(f'#notifPanel [data-notice-id="{notice}"]')
+        row.wait_for(state="visible")
+        assert "is-new" in row.get_attribute("class").split()
+        assert page.locator("#notifBadge").is_visible()
+        page.locator("#notifMarkAllRead").click()
+        page.locator("#notifBadge").wait_for(state="hidden")
+        assert page.locator("#notifPanel .activity-row.is-new").count() == 0
+        row.get_by_role("button", name="Delete notification").click()
+        row.wait_for(state="detached")
+        with _db() as conn:
+            assert not conn.execute("SELECT id FROM notifications WHERE id=%s", (notice,)).fetchone()
     finally:
         try:
             _execute(
                 "DELETE FROM messages WHERE sender_id = %s AND client_request_id = %s",
                 (b, key),
             )
-            _execute(
-                "DELETE FROM notifications WHERE user_id = %s AND actor_id = %s AND type = 'friend_request'",
-                (a, b),
-            )
-            _execute("DELETE FROM friend_requests WHERE sender_id = %s AND receiver_id = %s", (b, a))
+            _execute("DELETE FROM notifications WHERE user_id=%s AND dedupe_key=%s", (a,key))
         except Exception:
             pass
-        ctx_b.close()
-        ctx_a.close()
         browser.close()
 
 
@@ -266,17 +254,12 @@ def test_browser_thread_actions_and_mobile_no_overflow(pw):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
-        archive = page.locator('[data-action="archive"]')
-        assert archive.is_visible()
-        archive.click()
-        page.wait_for_timeout(1500)
-        assert page.locator('[data-action="archive"]').count() == 1 or page.url.startswith(BASE_URL)
-
-        page.locator('[data-action="mute"]').click()
-        page.wait_for_timeout(1500)
-
-        page.locator('[data-action="pin"]').click()
-        page.wait_for_timeout(1500)
+        for action in ("archive", "mute", "pin"):
+            page.locator(".chat-more summary").click()
+            with page.expect_response("**/conversation/*/" + action) as result:
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    page.locator(f'[data-action="{action}"]').click()
+            assert result.value.ok  # Successful actions reload the page, discarding the response body.
         assert not errors, f"JS errors on thread actions: {errors}"
 
         # mobile check at 390x844
@@ -299,7 +282,7 @@ def test_browser_thread_actions_and_mobile_no_overflow(pw):
         try:
             _execute(
                 "DELETE FROM messages WHERE sender_id = %s AND client_request_id = %s",
-                (a, key),
+                (b, key),
             )
             if conv_id:
                 _execute(

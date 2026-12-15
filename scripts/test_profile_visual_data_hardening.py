@@ -18,7 +18,7 @@ def test_profile_has_one_identity_source_and_safe_name_fallback():
     assert "block profile_shell_header" in public
     assert "My Profile" not in view
     assert "profile.first_name if is_own" not in public
-    assert "<h1 class=\"profile-hero__name\">{{ display_name }}</h1>" in public
+    assert "<h1 class=\"profile-hero__name\">{{ display_name }}{% if not business and profile.identity_status == 'approved'" in public
 
 
 def test_profile_identity_and_empty_states_do_not_use_placeholder_fallbacks():
@@ -46,10 +46,12 @@ def test_profile_controls_are_owner_scoped_and_media_states_are_explained():
     public = read("templates/profile/public.html")
     manager = read("templates/profile/media_manager.html")
     assert 'if is_own %}<a href="/profile/media#cover"' in public
-    assert 'if is_own %}<a href="/profile/media#profile"' in public
-    assert "View public profile" in public
-    assert "pending review" in manager
-    assert "Pending and private covers remain owner-only" in manager
+    assert "if is_own %}<a href=\"{{ '/profile/account-type#logo' if business else first_photo_url|default('/profile/media#profile')" in public
+    assert "data-copy-url=\"{{ url_for('profile_bp.profile_public', username=profile.username" in public
+    assert "Profile photo · Pending review · Only you can see this" in manager
+    assert "item.visibility_level != 'public'" in manager
+    assert "audience_labels.get(item.visibility_level, 'Only me')" in manager
+    assert "Cover photo · Pending review · Only you can see this" in manager
 
 
 def test_profile_layout_has_responsive_touch_safe_contracts():

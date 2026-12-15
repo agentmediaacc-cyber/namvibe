@@ -305,7 +305,7 @@ def cancel_call(conn, user_id, call_id):
     return {"ok": True, "call_id": call_id}
 
 
-def end_call(conn, user_id, call_id):
+def end_call(conn, user_id, call_id, *, cleanup=None):
     call = _get_call_row(conn, call_id, lock=True)
     if not call:
         return {"ok": False, "error": "not_found"}
@@ -336,7 +336,7 @@ def end_call(conn, user_id, call_id):
     for uid in _call_participant_ids(conn, call_id):
         if uid != user_id:
             _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": "ended"})
-    _cleanup_livekit_room(call["room_name"])
+    (cleanup or _cleanup_livekit_room)(call["room_name"])
     return {"ok": True, "call_id": call_id, "duration_ms": duration_ms}
 
 
