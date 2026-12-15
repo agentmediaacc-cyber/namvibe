@@ -106,7 +106,14 @@
 {% if r.state=='rejected' %}<p>Reserved coins returned. No fee charged.</p>{% endif %}
 {% if mode=='admin' and r.state in ('held','processing') %}
 <form method="post">{{ csrf() }}<input type="hidden" name="ref" value="{{ r.ref }}">
-{% if r.state=='held' %}<button name="action" value="processing">Start review</button>
+{% if r.matches %}
+<strong role="alert">Shared payout destination</strong>
+<p>Possible match with another member’s cellphone or account number. Check the bank, recipient identity and account ownership independently. A match alone does not prove fraud.</p>
+{% for other in r.matches %}<p>{{ other }}</p><input type="hidden" name="matched_ref" value="{{ other }}">{% endfor %}
+<label><input required type="checkbox" name="reviewed_destination" value="yes"> I independently checked the linked requests and confirmed account ownership.</label>
+{% endif %}
+{% if r.paused %}<strong role="alert">Payment paused. Check verification and wallet holds before paying.</strong>
+{% elif r.state=='held' %}<button name="action" value="processing">Start review</button>
 {% else %}
 <strong>{{ r.info.name }}</strong>{{ destination(r.info) }}
 <label>Provider payout transaction ID<input name="receipt" required maxlength="80"></label>

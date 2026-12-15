@@ -103,7 +103,7 @@ def test_secure_withdrawals(accounts):
     a = client(owner)
     assert c.get(admin).status_code == 403
     assert a.get(admin).status_code == 200
-    form = dict(CSRF, pin=PIN, name="Example Member", phone="0810000000", terms="yes", coins="10", quote="ewallet:10:90")
+    form = dict(CSRF, pin=PIN, name="Example Member", phone="0810000098", terms="yes", coins="10", quote="ewallet:10:90")
     with _db() as db:
         credit_wallet(db, uid, 20, "Gift", "gift_received")
     c.post(url, data=form)
@@ -123,14 +123,14 @@ def test_secure_withdrawals(accounts):
     assert a.post(admin,data=reject).status_code==409
     with _db() as db:
         assert available(db,uid)==20
-    bank=dict(form,coins="11",quote="bank:11:99",bank="QA Bank",branch="123456",account_type="Current",account="00009000")
+    bank=dict(form,coins="11",quote="bank:11:99",bank="QA Bank",branch="123456",account_type="Current",account="00009098")
     assert c.post(url,data=bank).status_code==303
     with _db() as db:
         ref=db.execute("SELECT ref FROM wallet_requests WHERE user_id=%s AND state='held'",(uid,)).fetchone()[0]
     paid=dict(CSRF,ref=ref,action="paid",net="99",receipt=uuid.uuid4().hex,confirmed="yes")
     assert a.post(admin,data=paid).status_code==409
     assert a.post(admin,data=dict(CSRF,ref=ref,action="processing")).status_code==303
-    assert b"00009000" in a.get(admin).data
+    assert b"00009098" in a.get(admin).data
     assert a.post(admin,data=paid).status_code==303
     assert a.post(admin,data=paid).status_code==409
     with _db() as db:
@@ -248,3 +248,80 @@ def test_spend_gifts_and_transfer(accounts):
         assert available(db,b)==75 and available(db,a)==0
         assert get_balance(db,a)["coins"]==65
         assert db.execute("SELECT sum(last_no-first_no+1) FROM wallet_serials WHERE holder=ANY(%s)",(users,)).fetchone()[0]==140
+
+
+def test_returned_funding_is_spendable_only(accounts):
+    owner,(a,b) = accounts
+    from services.wallet_service import purchase_gift, transfer_between_users
+    with _db() as db:
+        credit_wallet(db,a,120)
+        transfer_between_users(db,a,b,100)
+        purchase_gift(db,b,a,"rose")
+        assert get_balance(db,a)["coins"]==120
+        assert available(db,a)==0
+
+
+def test_shared_destination_and_expired_identity(accounts):
+    owner,users=accounts
+    path="/admin/finance/payouts"
+    a=client(owner)
+    refs=[]
+    for i,uid in enumerate(users):
+        with _db() as db:
+            credit_wallet(db,uid,50,"Gift","gift_received")
+        c=unlock(uid)
+        c.post("/wallet/withdraw",data=dict(CSRF,pin=PIN,name="Example Member",
+               phone=("0810000001","+264 81 000 0001")[i],terms="yes",coins="10",quote="ewallet:10:90"))
+        with _db() as db:
+            refs.append(db.execute("SELECT ref FROM wallet_requests WHERE user_id=%s",(uid,)).fetchone()[0])
+    assert b"Shared payout destination" in a.get(path).data
+    review=dict(CSRF,ref=refs[0],action="processing")
+    a.post(path,data=review)
+    with _db() as db:
+        assert db.execute("SELECT state FROM wallet_requests WHERE ref=%s",(refs[0],)).fetchone()[0]=="held"
+    review.update(reviewed_destination="yes",matched_ref=refs[1])
+    a.post(path,data=review)
+    assert b"+264810000001" in a.get(path).data
+    with _db() as db:
+        assert db.execute("SELECT reviewer FROM wallet_risk_reviews WHERE ref=%s",(refs[0],)).fetchone()[0]==owner
+        db.execute("UPDATE profile_verification SET expires_at=now() WHERE user_id=%s",(users[0],))
+    assert b"+264810000001" not in a.get(path).data
+    a.post(path,data=dict(review,action="paid",net="90",receipt=uuid.uuid4().hex,confirmed="yes"))
+    with _db() as db:
+        assert db.execute("SELECT state FROM wallet_requests WHERE ref=%s",(refs[0],)).fetchone()[0]=="processing"
+
+
+def test_old_deposit_and_reused_receipts(accounts):
+    owner,(uid,other)=accounts
+    a=client(owner)
+    with _db() as db:
+        key=db.execute("""INSERT INTO wallet_topups(user_id,method,amount_nad,sender_suffix,paid_at)
+                    VALUES(%s,'ewallet',100,'0001',now()) RETURNING id""",(uid,)).fetchone()[0]
+    url=f"/admin/finance/topups/{key}"
+    receipt=uuid.uuid4().hex
+    form=dict(CSRF,action="approve",receipt=receipt,received="100",confirmed="yes")
+    a.post(url,data=form)
+    a.post(url,data=dict(form,legacy_confirmed="yes",receipt="D"+"0"*16))
+    with _db() as db:
+        assert get_balance(db,uid)["coins"]==0
+    a.post(url,data=dict(form,legacy_confirmed="yes"))
+    with _db() as db:
+        assert get_balance(db,uid)["coins"]==10
+        from services.wallet_risk import receipt_digest
+        with pytest.raises(ValueError,match="already recorded"):
+            receipt_digest(db,receipt[:8]+"-"+receipt[8:].upper())
+
+
+def test_destination_key_integrity(accounts):
+    owner,(uid,other)=accounts
+    with _db() as db:
+        credit_wallet(db,uid,30,"Gift","gift_received")
+    c=unlock(uid)
+    c.post("/wallet/withdraw",data=dict(CSRF,pin=PIN,name="Example Recipient",phone="0810000002",
+                                      terms="yes",coins="10",quote="ewallet:10:90"))
+    with _db() as db:
+        ref=db.execute("UPDATE wallet_requests SET payout_key=%s WHERE user_id=%s RETURNING ref",("a"*64,uid)).fetchone()[0]
+    result=client(owner).post("/admin/finance/payouts",data=dict(CSRF,ref=ref,action="processing"))
+    assert result.status_code==409
+    with _db() as db:
+        assert db.execute("SELECT 1 FROM wallet_incidents WHERE holder=%s",(uid,)).fetchone()

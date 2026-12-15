@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 
 from api_routes import staff_admin_routes as staff
 from api_routes.topup_routes import METHODS
-from services import wallet_vault as vault
+from services import wallet_vault as vault, wallet_risk as risk
 from services.wallet_service import credit_wallet, debit_wallet
 
 bp = Blueprint("vault", __name__)
@@ -153,10 +153,12 @@ def create(db, uid, kind, bank):
     data = details(form, method == "bank")
     if form.get("quote") != f"{method}:{coins}:{coins*9}":
         raise ValueError("Review the payout method and net amount first.")
+    key = risk.destination_key(data)
+    db.execute("SELECT pg_advisory_xact_lock(%s::bigint)",(-int(key[:15],16),))
     hold = debit_wallet(db, uid, coins, "Withdrawal reserved " + ref, "withdraw_hold", ref)
-    db.execute("""INSERT INTO wallet_requests(ref,user_id,kind,method,coins,details,state,hold_id)
-              VALUES(%s,%s,'withdraw',%s,%s,%s,'held',%s)""",
-              (ref, uid, method, coins, vault.seal(ref, data), hold))
+    db.execute("""INSERT INTO wallet_requests(ref,user_id,kind,method,coins,details,state,hold_id,payout_key)
+              VALUES(%s,%s,'withdraw',%s,%s,%s,'held',%s,%s)""",
+              (ref, uid, method, coins, vault.seal(ref, data), hold,key))
     return f"{coins} coins reserved. Net payout N${coins*9} after the N${coins} fee."
 
 
@@ -259,32 +261,33 @@ def payout_action(db, context):
             db.execute("DELETE FROM wallet_destination")
         ref = "company_bank"
     else:
-        row = db.execute("""SELECT user_id,coins,state FROM wallet_requests
+        row = db.execute("""SELECT user_id,coins,state,payout_key,details FROM wallet_requests
              WHERE kind='withdraw' AND ref=%s FOR UPDATE""", (ref,)).fetchone()
         if not row or row[0] == actor:
             abort(403)
-        uid, coins, state = row
+        uid, coins, state, key, blob = row
         receipt = release = None
         from services import coin_registry
-        if state not in ("held","processing"):
+        allowed = {"held": ("processing","rejected"), "processing": ("paid","rejected")}
+        if action not in allowed.get(state, ()):
             abort(409)
         owned = coin_registry.checked(db,uid)
         coin_registry.check_hold(owned,uid,ref,coins)
-        if action == "processing" and state == "held":
-            if not vault.verified(db, uid):
-                raise ValueError("The member must be fully verified before payment.")
-        elif action == "rejected" and state in ("held","processing"):
+        if action in ("processing","paid"):
+            if not vault.verified(db,uid):
+                raise ValueError("Current member verification required. Pause payout and reconcile any prior transfer.")
+            if risk.destination_key(vault.unseal(ref,blob))!=key:
+                raise coin_registry.InvalidCoins(uid,"Payout destination mismatch")
+            risk.review_destination(db,uid,key,ref,actor,form)
+        if action == "rejected":
             if form.get("unpaid") != "yes":
                 abort(400)
             release = credit_wallet(db, uid, coins, "Withdrawal returned " + ref, "withdraw_release", ref)
-        elif action == "paid" and state == "processing":
-            value = re.sub("[^A-Z0-9]", "", form.get("receipt","").upper())
-            if not 4 <= len(value) <= 80 or form.get("net") != str(coins*9) or form.get("confirmed") != "yes":
+        elif action == "paid":
+            if form.get("net") != str(coins*9) or form.get("confirmed") != "yes":
                 raise ValueError("Check the provider transaction ID and net payout amount.")
-            receipt = vault.digest(value)
+            receipt = risk.receipt_digest(db,form.get("receipt","").strip())
             coin_registry.release(db,owned,uid,ref,coins,spent=True)
-        else:
-            abort(409)
         db.execute("""UPDATE wallet_requests SET reviewer=%s,reviewed_at=now(),state=%s,
                        release_id=%s,payout_hash=%s WHERE ref=%s""", (actor,action,release,receipt,ref))
     staff.audit.write_event(db, actor_staff_id=context["staff_id"], actor_user_id=actor,
@@ -308,8 +311,16 @@ def payouts():
                 rows = cur.execute(FIELDS + """WHERE r.kind='withdraw' AND r.state IN ('held','processing')
                     ORDER BY r.created_at""").fetchall()
                 for r in rows:
-                    if r["state"] == "processing":
-                        r["info"] = vault.unseal(r["ref"], r["details"])
+                    r["matches"] = risk.linked(db,r["user_id"],r["payout_key"])
+                    r["paused"] = not r["payout_key"] or not vault.verified(db,r["user_id"]) or bool(
+                        db.execute("SELECT 1 FROM wallet_incidents WHERE holder=%s AND cleared_at IS NULL",
+                                   (r["user_id"],)).fetchone())
+                    if r["state"] == "processing" and not r["paused"]:
+                        info = vault.unseal(r["ref"],r["details"])
+                        if risk.destination_key(info)!=r["payout_key"]:
+                            r["paused"]=True
+                        else:
+                            r["info"]=info
                 rows += cur.execute(FIELDS + """WHERE r.kind='withdraw' AND r.state IN ('paid','rejected')
                     ORDER BY r.reviewed_at DESC LIMIT 30""").fetchall()
         return render_template("vault.html", mode="admin", rows=rows, bank=bank, methods=METHODS)

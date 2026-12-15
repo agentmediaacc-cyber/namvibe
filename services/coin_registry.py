@@ -69,6 +69,12 @@ def mint(db, uid, amount, txn, earned=False):
 
 def take(db, rows, uid, amount, *, recipient=None, gift=False, hold="", only_gifts=False):
     parts = []
+    # Keep coins that return to the original depositor spendable but never cashable.
+    own = set()
+    if gift and recipient:
+        own = {r[0] for r in db.execute("SELECT id FROM wallet_transactions WHERE user_id=%s AND id=ANY(%s)",
+                                      (recipient,[r[3] for r in rows])).fetchall()}
+        rows = sorted(rows, key=lambda row: (row[8],row[3] in own))
     for serial, issue, code, origin, qty, first, last, holder, earned, reserved, sig in rows:
         if reserved or (only_gifts and not earned):
             continue
@@ -76,7 +82,7 @@ def take(db, rows, uid, amount, *, recipient=None, gift=False, hold="", only_gif
         db.execute("DELETE FROM wallet_serials WHERE id=%s", (serial,))
         if end < last:
             put(db,issue,code,origin,qty,end+1,last,uid,earned,"")
-        put(db,issue,code,origin,qty,first,end,recipient or uid,gift if recipient else earned,hold)
+        put(db,issue,code,origin,qty,first,end,recipient or uid,(gift and origin not in own) if recipient else earned,hold)
         parts.append(f"{code}/{first}-{end}")
         amount -= end-first+1
         if not amount:

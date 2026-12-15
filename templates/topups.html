@@ -40,6 +40,7 @@
       <p>Issued {{ created|namtime }}<br>Reported sent {{ sent|namtime }}</p>
       <label>Confirm deposit reference<input name="reference" required autocomplete="off"></label>
       {% else %}<p>Earlier request without a reference. Confirm the sender independently before crediting.</p>
+      <label><input type="checkbox" name="legacy_confirmed" value="yes" required> I matched the sender to this member using independent payment records.</label>
       {% endif %}
       <label>Provider transaction ID<input required name="receipt" minlength="4" maxlength="80"></label>
       <label>Amount received (N$)<input name="received" required type="number" min="10" step="10"></label>

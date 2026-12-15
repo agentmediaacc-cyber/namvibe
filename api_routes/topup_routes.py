@@ -1,6 +1,5 @@
 """Member claims and owner reconciliation of payments made outside NamVibe."""
-import hashlib
-import re
+from services.wallet_risk import receipt_digest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -70,13 +69,14 @@ def decide(db, context, key):
         issued = db.execute("SELECT ref FROM wallet_requests WHERE topup_id=%s AND state='sent'", (key,)).fetchone()
         if issued and request.form.get("reference", "").strip().upper() != issued[0]:
             return "Check the deposit reference against the original request."
-        receipt = request.form.get("receipt", "").strip()
-        if not re.fullmatch(r"[a-zA-Z0-9 ./_-]{4,80}", receipt):
-            return "Enter the transaction ID from your own payment record."
-        normalized = re.sub("[^A-Z0-9]", "", receipt.upper())
-        if len(normalized) < 4 or request.form.get("confirmed") != "yes" or request.form.get("received") != str(amount):
+        if not issued and request.form.get("legacy_confirmed")!="yes":
+            return "Verify the earlier payment independently and confirm the sender before crediting."
+        if request.form.get("confirmed") != "yes" or request.form.get("received") != str(amount):
             return "Check the received amount and confirm the sender and settled payment before approving."
-        digest = hashlib.sha256(normalized.encode()).hexdigest()
+        try:
+            digest = receipt_digest(db,request.form.get("receipt","").strip())
+        except ValueError as exc:
+            return str(exc)
         txn = credit_wallet(db, uid, coins, f"Top-up #{key} · N${amount}", "wallet_topup", str(key))
         status = "approved"
     elif action == "reject":

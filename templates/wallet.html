@@ -24,7 +24,7 @@
   <p id="wallet-note" role="status" hidden></p>
   <section class="w-box">
     <h2>Send a gift</h2>
-    <p>The recipient gets the full coin value.</p>
+    <p>The recipient gets the full coin value. Coins returned to their original depositor cannot be withdrawn.</p>
     <div class="w-gifts">
       {% for gift in gifts %}<button class="w-gift" disabled data-id="{{ gift.id }}" data-name="{{ gift.name }}" data-price="{{ gift.price }}">
         <span aria-hidden="true">{{ gift.icon }}</span>{{ gift.name }}<small>{{ '{:,}'.format(gift.price) }} coins</small>
