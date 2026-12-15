@@ -684,6 +684,11 @@ def create_account(conn, payload, ip="", user_agent="", *, defer_profile=False):
       phone_e164, email, password
     Returns (ok, user_id, errors)."""
     errors = {}
+    from services.account_types import validate_type
+    try:
+        kind, business_name = validate_type(payload)
+    except ValueError as exc:
+        return False, None, {"_general": str(exc)}
     username = (payload.get("username") or "").strip()
     ok, msg = validate_username(username, conn)
     if not ok:
@@ -765,6 +770,8 @@ def create_account(conn, payload, ip="", user_agent="", *, defer_profile=False):
             if not user_id:
                 raise RuntimeError("users insert returned no id")
 
+            if kind == "business":
+                cur.execute("UPDATE users SET account_type='business',business_name=%s WHERE id=%s",(business_name,user_id))
             now = datetime.now(timezone.utc)
             cur.execute(
                 "INSERT INTO registration_account "

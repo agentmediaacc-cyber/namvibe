@@ -185,7 +185,7 @@ def get_full_profile(conn, user_id):
             SELECT id, username, email, first_name, last_name, avatar, bio,
                    age, gender, location, latitude, longitude,
                    membership_level, profile_completion, is_online,
-                   last_active, verified, premium, created_at
+                   last_active, verified, premium, created_at, account_type, business_name
             FROM users WHERE id = %s
         """, (user_id,))
         row = cur.fetchone()
@@ -202,6 +202,7 @@ def get_full_profile(conn, user_id):
             "is_online": row[14] or False,
             "last_active": row[15], "verified": row[16] or False,
             "premium": row[17] or False, "created_at": row[18],
+            "account_type":row[19], "business_name":row[20],
         }
 
 

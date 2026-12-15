@@ -1,0 +1,22 @@
+.account-page,.account-page *,.account-choice,.account-choice *{box-sizing:border-box;min-width:0}
+.account-page{width:100%;max-width:570px;padding:16px 14px 120px;margin:auto;overflow-wrap:anywhere;display:grid;gap:16px}
+.account-panel{border:1px solid #8885;border-radius:20px;padding:18px;background:#8060ee06}
+.account-panel,.account-panel form,.account-panel label,.account-choice{display:grid;gap:12px}
+.account-panel h2,.account-panel p,.account-page p{margin:0}
+.account-panel p,.account-panel small,.account-choice small{font-size:14px;line-height:1.5;opacity:.84}
+.account-page [role=status],.account-page [role=alert]{padding:12px;border-radius:10px;background:#1dba831a}
+.account-page [role=alert]{background:#ff665522}
+.account-choice{margin:0;padding:0;border:0;width:100%}
+.account-choice legend{font-size:16px;font-weight:700;padding:0 0 10px}
+.account-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.account-options label{border:1px solid #8886;border-radius:14px;display:flex;gap:7px;align-items:center;padding:12px 8px;margin:0;cursor:pointer}
+.account-options label:has(:checked){border-color:#825bf1;background:#8b65ef18}
+.account-choice .account-options input,.account-panel input[type=checkbox]{appearance:auto;accent-color:#7145da;width:17px;height:17px;margin:0;padding:0;flex:none}
+.account-options small{display:block;font-size:12px}
+.account-choice .account-business{display:block;font-size:14px;font-weight:600}
+.account-choice:has([value=personal]:checked) .account-business{display:none}
+.account-business input,.account-panel input[type=file],.account-panel select{display:block;width:100%;max-width:100%;padding:11px;border-radius:12px;border:1px solid #8886;background:transparent;color:inherit;font-size:16px;margin-top:5px}
+.account-panel button{padding:13px 16px;border-radius:14px;background:#6340cd;color:#fff;font:inherit;font-weight:650;border:0;cursor:pointer;min-height:46px}
+.account-panel .logo-rights,.logo-detail{display:flex;gap:10px;align-items:center}
+.logo-detail img{width:76px;height:76px;object-fit:contain;background:white;border-radius:14px}
+@media(max-width:365px){.account-options label{flex-direction:column;align-items:flex-start}.account-panel{padding:12px}}

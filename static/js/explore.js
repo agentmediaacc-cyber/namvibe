@@ -98,8 +98,8 @@
     }
     const handle = document.createElement('span'), label = document.createElement('small');
     handle.textContent = '@' + p.username;
-    label.textContent = p.member_type === 'Support' ? 'Support' : 'Public';
-    label.className = p.member_type === 'Support' ? 'member-support' : 'member-public';
+    label.textContent = ['Support','Business'].includes(p.member_type) ? p.member_type : 'Public';
+    label.className = 'member-' + label.textContent.toLowerCase();
     a.append(portrait,title,handle,label);
     return a;
   }

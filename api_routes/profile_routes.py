@@ -322,6 +322,47 @@ def profile_photo(media_id):
     return response
 
 
+@profile_bp.route("/account-type", methods=["GET","POST"])
+def account_type():
+    from services.account_types import validate_type, set_type, logo_bytes, submit_logo
+    from services.authz_service import resolve_user_state
+    uid, err = _require_auth()
+    if err:
+        return err
+    error = None
+    with _db() as conn:
+        if resolve_user_state(conn,uid)["state"] == "RESTRICTED":
+            abort(403)
+        if request.method == "POST":
+            if not _rate_check("account-type", 12, 60):
+                abort(429)
+            try:
+                if request.form.get("action") == "logo":
+                    if request.form.get("permission") != "yes":
+                        raise ValueError("Confirm you have permission to use this logo.")
+                    data = logo_bytes(request.files.get("logo"))
+                    submit_logo(conn,uid,data,request.form.get("audience"))
+                    flash("Logo submitted for review. Your current picture stays in place until approval.", "success")
+                elif request.form.get("action") == "type" and "account_type" in request.form:
+                    kind, name = validate_type(request.form)
+                    set_type(conn,uid,kind,name)
+                    flash("Account type saved.", "success")
+                else:
+                    abort(400)
+                return redirect(url_for("profile_bp.account_type"),code=303)
+            except ValueError as exc:
+                error = str(exc)
+        kind, name = conn.execute("SELECT account_type,business_name FROM users WHERE id=%s",(uid,)).fetchone()
+        logo = conn.execute("""SELECT id,review_status,visibility_level,review_reason FROM profile_media
+            WHERE user_id=%s AND business_logo AND is_visible ORDER BY created_at DESC LIMIT 1""",(uid,)).fetchone()
+    values = {"account_type":kind,"business_name":name or ""}
+    if error and request.form.get("action")=="type":
+        values = request.form
+    return render_template("profile/account_type.html",values=values,kind=kind,
+                           business_name=name,logo=logo,error=error), 422 if error else 200
+
+
+
 @profile_bp.route("/edit", methods=["GET", "POST"])
 def profile_edit():
     from urllib.parse import urlsplit

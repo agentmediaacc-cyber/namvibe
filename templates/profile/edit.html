@@ -25,6 +25,7 @@
   </div>
   {% endif %}
 
+  <p><a class="btn btn--outline" href="/profile/account-type">Account type and business logo →</a></p>
   <form method="POST" action="/profile/edit" class="profile-form">
     <input type="hidden" name="_profile_form" value="full">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

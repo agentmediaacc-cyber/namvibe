@@ -75,11 +75,17 @@ def member_cards(conn, rows):
               SELECT FROM profile_verification v WHERE v.user_id=u.id
               AND v.verification_type='government_id' AND v.provider='namvibe_admin'
               AND v.status='approved' AND v.reviewed_by<>v.user_id
-              AND v.reviewed_at IS NOT NULL AND (v.expires_at IS NULL OR v.expires_at>now()))
+              AND v.reviewed_at IS NOT NULL AND (v.expires_at IS NULL OR v.expires_at>now())), u.account_type, u.business_name
         FROM users u LEFT JOIN profile_privacy pp ON pp.user_id=u.id
         WHERE u.id=ANY(%s)""", ([r[0] for r in rows],)).fetchall()
-    labels = {uid: ('Support' if support else 'Public', verified, has_photo)
-              for uid, has_photo, support, verified in flags}
-    return [dict(id=uid, username=username, name=name, member_type=labels[uid][0],
-                 verified=labels[uid][1], avatar=f'/api/explore/avatar/{uid}' if labels[uid][2] else None)
-            for uid, username, name, _ in rows if uid in labels]
+    labels = {uid:(photo,support,verified,kind,business) for uid,photo,support,verified,kind,business in flags}
+    cards = []
+    for uid,username,name,_ in rows:
+        if uid not in labels:
+            continue
+        photo,support,verified,kind,business = labels[uid]
+        label = 'Support' if support else ('Business' if kind=='business' else 'Public')
+        cards.append(dict(id=uid,username=username,name=business if kind=='business' else name,
+                          member_type=label,account_type=kind,verified=verified and kind=='personal',
+                          avatar=f'/api/explore/avatar/{uid}' if photo else None))
+    return cards

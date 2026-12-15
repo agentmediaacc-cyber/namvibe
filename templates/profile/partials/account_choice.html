@@ -1,0 +1,12 @@
+<fieldset class="account-choice">
+  <legend>Account type</legend>
+  <div class="account-options">
+  {% for value,title,detail in [('personal','Personal','Use your photo'),('business','Business','Use a brand logo')] %}
+    <label><input type="radio" name="account_type" value="{{ value }}" {% if values.get('account_type','personal') == value %}checked{% endif %}>
+    <span><b>{{ title }}</b><small>{{ detail }}</small></span></label>
+  {% endfor %}
+  </div>
+  <label class="account-business">Business name
+    <input type="text" name="business_name" autocomplete="organization" maxlength="80" value="{{ values.get('business_name','') }}" placeholder="Your public business name">
+  </label>
+</fieldset>

@@ -1,0 +1,45 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Account type · NamVibe{% endblock %}
+{% block header_title %}Account type{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/account-type.css?v=1">{% endblock %}
+{% block content %}
+<div class="account-page">
+  {% for message in get_flashed_messages() %}<p role="status">{{ message }}</p>{% endfor %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="account-panel">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="type">
+    {% include 'profile/partials/account_choice.html' %}
+    <p>A business name appears on your profile and in Explore. Business accounts do not receive a verification badge or staff privileges by signing up.</p>
+    {% if kind == 'business' %}<p>Changing the business name or switching to Personal withdraws your logos from display and review.</p>{% endif %}
+    <button type="submit">Save account type</button>
+  </form>
+  {% if kind == 'business' %}
+  <section class="account-panel" id="logo">
+    <h2>Business logo</h2>
+    <strong>{{ business_name }}</strong>
+    {% if logo %}
+    <div class="logo-detail"><img src="/profile/photo/{{ logo[0] }}" alt="Your submitted logo">
+      <div><b>{{ {'pending':'Awaiting review','approved':'Approved','rejected':'Rejected','flagged':'Under review','retake_required':'Replacement requested'}.get(logo[1],'Under review') }}</b>
+      <p>{{ 'Public' if logo[2]=='public' else 'Members' }} · Subject to your profile privacy settings</p>
+      {% if logo[3] and logo[1] in ('rejected','retake_required') %}<p>{{ logo[3] }}</p>{% endif %}</div></div>
+    {% endif %}
+    {% if not logo or logo[1] not in ('pending','flagged') %}
+    <p>Use your own logo. A reviewer must approve it before it replaces your profile picture. Your identity check stays separate.</p>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="logo">
+      <label>Logo image<input type="file" name="logo" required accept="image/png,image/jpeg,image/webp"></label>
+      <small>PNG, JPEG or WebP up to 10 MB. Square images work best.</small>
+      <label>Who can see your approved logo?
+      <select name="audience"><option value="members">Members</option><option value="public">Public</option></select></label>
+      <label class="logo-rights"><input type="checkbox" name="permission" value="yes" required>I have permission to use this logo.</label>
+      <button type="submit">Submit logo for review</button>
+    </form>
+    {% endif %}
+  </section>
+  {% else %}
+  <a href="/profile/media#profile">Manage personal photos →</a>
+  {% endif %}
+  <a href="/profile">Back to profile</a>
+</div>
+{% endblock %}

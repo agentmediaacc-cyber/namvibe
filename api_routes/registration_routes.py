@@ -122,7 +122,7 @@ def _photo_signup_needed(conn, user_id):
     """Return whether the member should resume the first-photo stage."""
     with conn.cursor() as cur:
         cur.execute("SELECT review_status FROM profile_media "
-                    "WHERE user_id=%s AND media_type='profile_photo' "
+                    "WHERE user_id=%s AND media_type='profile_photo' AND NOT business_logo "
                     "ORDER BY created_at DESC LIMIT 1", (user_id,))
         row = cur.fetchone()
     return not row or row[0] in ("retake_required", "rejected")
@@ -162,7 +162,8 @@ def register():
     body = request.form
     if body.get("flow") == "short":
         from services.registration_service import create_account, REGISTRATION_PER_IP_HOUR
-        values = {k: body.get(k, "").strip() for k in ("username", "email", "dob")}
+        values = {k: body.get(k, "").strip() for k in ("username", "email", "dob", "account_type", "business_name")}
+        values["account_type"] = body.get("account_type","personal")
         if not _rate(f"register:{client_ip}", REGISTRATION_PER_IP_HOUR, 3600):
             return render_template("signup.html", values=values,
                                    errors={"_general": "Too many attempts. Please try again later."}), 429
@@ -434,7 +435,7 @@ def registration_photo():
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT id, review_status, review_reason FROM profile_media "
-                "WHERE user_id=%s AND media_type='profile_photo' "
+                "WHERE user_id=%s AND media_type='profile_photo' AND NOT business_logo "
                 "ORDER BY created_at DESC LIMIT 1", (uid,))
             previous = cur.fetchone()
 
@@ -494,7 +495,10 @@ def registration_photo():
                     path.unlink(missing_ok=True)
                     return render_template("register_photo.html", previous=previous,
                                            error="Your current photo is already awaiting review."), 409
-                if previous and previous[1] in ("retake_required", "rejected"):
+                cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE",(uid,))
+                cur.execute("SELECT EXISTS(SELECT 1 FROM profile_media WHERE user_id=%s AND business_logo AND is_primary AND moderation_status='approved')",(uid,))
+                keep_logo = cur.fetchone()[0]
+                if not keep_logo:
                     cur.execute("UPDATE profile_media SET is_primary=FALSE WHERE user_id=%s AND media_type='profile_photo'", (uid,))
                 cur.execute(
                     "INSERT INTO profile_media "
@@ -502,11 +506,12 @@ def registration_photo():
                     "mime_type,file_size_bytes,file_extension,is_primary,is_visible,moderation_status,"
                     "visibility_level,verification_status,review_status,review_reason,width,height) "
                     "VALUES (%s,'','profile_photo','private','local','namvibe_private',%s,"
-                    "'image/jpeg',%s,'jpg',TRUE,TRUE,'pending','members','unverified','pending',NULL,%s,%s) RETURNING id",
-                    (uid, relative, len(data), image.width, image.height),
+                    "'image/jpeg',%s,'jpg',%s,TRUE,'pending','members','unverified','pending',NULL,%s,%s) RETURNING id",
+                    (uid, relative, len(data), not keep_logo, image.width, image.height),
                 )
                 media_id = cur.fetchone()[0]
-                cur.execute("UPDATE users SET avatar=%s WHERE id=%s", (f"/profile/photo/{media_id}", uid))
+                if not keep_logo:
+                    cur.execute("UPDATE users SET avatar=%s WHERE id=%s", (f"/profile/photo/{media_id}", uid))
             from services.registration_service import submit_for_review
             accepted = {key for key in ("terms", "privacy", "safety", "verification_disclosure")
                         if request.form.get(key) == "1"}

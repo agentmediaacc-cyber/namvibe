@@ -37,5 +37,6 @@
 .member-slide span{font-size:13px;opacity:.78}
 .member-verified{display:grid;place-items:center;background:#1168d7;color:white;border-radius:50%;width:17px;height:17px;flex:none;font: bold 12px/1 sans-serif}
 #explore-slides small{opacity:1;padding:4px 10px;border-radius:15px;font-size:12px;font-weight:650;margin-top:6px}
+.member-business{background:#593dc2;color:#fff}
 .member-public{background:#8f87d822;color:inherit}
 .member-support{background:#00665e;color:#fff}

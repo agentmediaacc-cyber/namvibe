@@ -209,7 +209,7 @@ def _photo_review_row(conn, media_id):
         cur.execute(
             "SELECT pm.id, pm.user_id, pm.storage_path, pm.storage_bucket, pm.mime_type, "
             "pm.file_size_bytes, pm.review_status, pm.review_reason, pm.created_at, "
-            "u.username, u.account_status, pc.city, pc.region "
+            "u.username, u.account_status, pc.city, pc.region, pm.business_logo "
             "FROM profile_media pm JOIN users u ON u.id=pm.user_id "
             "LEFT JOIN profile_core pc ON pc.user_id=pm.user_id "
             "WHERE pm.id=%s AND pm.media_type='profile_photo'", (media_id,))
@@ -218,7 +218,7 @@ def _photo_review_row(conn, media_id):
             return None
         cols = ["id", "user_id", "storage_path", "storage_bucket", "mime_type",
                 "file_size_bytes", "review_status", "review_reason", "created_at",
-                "username", "account_status", "city", "region"]
+                "username", "account_status", "city", "region", "business_logo"]
         return dict(zip(cols, row))
 
 
@@ -231,7 +231,7 @@ def photo_review_queue():
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT pm.id, pm.user_id, u.username, pm.review_status, pm.review_reason, "
-                "pm.created_at, pc.city, pc.region "
+                "pm.created_at, pc.city, pc.region, pm.business_logo, u.business_name "
                 "FROM profile_media pm JOIN users u ON u.id=pm.user_id "
                 "LEFT JOIN profile_core pc ON pc.user_id=pm.user_id "
                 "WHERE pm.media_type='profile_photo' AND pm.review_status IN "
@@ -240,7 +240,7 @@ def photo_review_queue():
     return jsonify({"photos": [
         {"id": str(r[0]), "user_id": r[1], "username": r[2], "review_status": r[3],
          "review_reason": r[4], "created_at": r[5].isoformat() if r[5] else None,
-         "city": r[6], "region": r[7]} for r in rows
+         "city": r[6], "region": r[7], "business_logo": r[8], "business_name": r[9]} for r in rows
     ]})
 
 
@@ -253,12 +253,12 @@ def photo_review_page():
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT pm.id, pm.user_id, u.username, pm.review_status, pm.review_reason, "
-                "pm.created_at, pc.city, pc.region FROM profile_media pm "
+                "pm.created_at, pc.city, pc.region, pm.business_logo, u.business_name FROM profile_media pm "
                 "JOIN users u ON u.id=pm.user_id LEFT JOIN profile_core pc ON pc.user_id=pm.user_id "
                 "WHERE pm.media_type='profile_photo' AND pm.review_status IN "
                 "('pending','retake_required','flagged') ORDER BY pm.created_at ASC")
             photos = [{"id": r[0], "user_id": r[1], "username": r[2], "review_status": r[3],
-                       "review_reason": r[4], "created_at": r[5], "city": r[6], "region": r[7]}
+                       "review_reason": r[4], "created_at": r[5], "city": r[6], "region": r[7], "business_logo": r[8], "business_name": r[9]}
                       for r in cur.fetchall()]
     return render_template("admin/photo_review.html", photos=photos)
 
@@ -296,6 +296,10 @@ def photo_review_action(media_id, action):
         if not item:
             return jsonify({"error": "Photo not found."}), 404
         if action == "approve":
+            if item["business_logo"]:
+                from services.account_types import activate_logo
+                if not activate_logo(conn,item["user_id"],media_id):
+                    return jsonify(error="This logo is no longer pending for this business."),409
             review_status, moderation = "approved", "approved"
         elif action == "retake":
             review_status, moderation = "retake_required", "rejected"
@@ -312,10 +316,10 @@ def photo_review_action(media_id, action):
             from services.notification_service import create_notification
             create_notification(conn, item["user_id"], "system",
                                 "Please update your profile photo",
-                                "Your first profile photo needs an update. Please submit a clear, recent photo.",
+                                "Please submit an updated business logo." if item["business_logo"] else "Your first profile photo needs an update. Please submit a clear, recent photo.",
                                 reference_type="profile_photo", reference_id=media_id,
                                 reference_kind="uuid",
-                                link_url="/auth/register/photo")
+                                link_url="/profile/account-type" if item["business_logo"] else "/auth/register/photo")
         rs._write_audit(conn, actor=admin_id, target=item["user_id"],
                         action="admin_approve" if action == "approve" else "admin_reject",
                         reason=reason or action,

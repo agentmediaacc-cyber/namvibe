@@ -169,6 +169,7 @@
           <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           {% if media_return_to == '/profile/onboarding' %}<input type="hidden" name="next" value="/profile/onboarding">{% endif %}
           <input type="hidden" name="media_type" value="profile_photo">
+        <p><a href="/profile/account-type#logo">Use a business logo instead →</a></p>
         <div class="upload-zone" id="dropZoneProfile" data-media-type="profile_photo">
           <div class="upload-zone-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></div>
           <div class="upload-zone-text">

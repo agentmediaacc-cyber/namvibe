@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ 'Your profile' if profile_setup else 'Create account' }} · NamVibe</title>
-<link rel="stylesheet" href="/static/css/app.css"><link rel="stylesheet" href="/static/css/register.css"></head>
+<link rel="stylesheet" href="/static/css/app.css"><link rel="stylesheet" href="/static/css/register.css"><link rel="stylesheet" href="/static/css/account-type.css?v=1"></head>
 <body class="page-auth"><main class="auth-wrap"><a class="back-link" href="/">NamVibe</a><section class="auth-card">
 {% macro field(key, label, kind, autocomplete, attrs='') %}
 <div class="field-group"><label for="{{ key }}">{{ label }}</label>
@@ -28,6 +28,7 @@
 <button class="btn btn-primary" type="submit">Save to profile</button>
 {% else %}
 <input type="hidden" name="flow" value="short">
+{% include "profile/partials/account_choice.html" %}
 {{ field('username','Username','text','username','minlength="3" maxlength="30" autocapitalize="none"') }}
 {{ field('email','Email address','email','email','maxlength="254"') }}
 {{ field('dob','Date of birth','date','bday') }}

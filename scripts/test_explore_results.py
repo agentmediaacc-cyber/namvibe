@@ -37,7 +37,7 @@ def test_member_cards_expose_only_public_labels():
             return self
 
         def fetchall(self):
-            return [(1, True, True, False), (2, False, False, True)]
+            return [(1, True, True, False,'personal',None), (2, False, False, True,'personal',None)]
 
     cards = member_cards(Labels(), [(1,'one','One',None),(2,'two','Two',None)])
     assert cards[0]['member_type'] == 'Support' and not cards[0]['verified']

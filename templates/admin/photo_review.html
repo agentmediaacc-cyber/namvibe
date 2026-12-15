@@ -9,6 +9,8 @@
     <article class="admin-review-card">
       <img src="/admin/review/photos/{{ photo.id }}/image" alt="Private front photo submitted by {{ photo.username }}" loading="lazy">
       <h2>@{{ photo.username }}</h2>
+      {% if photo.business_logo %}<strong>Business logo · {{ photo.business_name }}</strong><p>Review the logo for brand relevance, impersonation and prohibited content. A face is optional.</p>
+      {% else %}<strong>Personal photo</strong><p>Check for one clear, recent portrait.</p>{% endif %}
       <p>{{ photo.city or 'Location not set' }}{% if photo.region %}, {{ photo.region }}{% endif %}</p>
       <p>Status: <strong>{{ photo.review_status|replace('_', ' ')|title }}</strong></p>
       <form method="post" action="/admin/review/photos/{{ photo.id }}/approve">
