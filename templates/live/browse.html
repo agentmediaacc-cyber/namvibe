@@ -1,7 +1,7 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}Live - {{ app_name }}{% endblock %}
 {% block head_extra %}
-  <link rel="stylesheet" href="/static/css/live.css?v=earn15a">
+  <link rel="stylesheet" href="/static/css/live.css?v=rewards16">
 {% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Live{% endblock %}
@@ -10,7 +10,7 @@
 {% endblock %}
 {% block content %}
 <div class="live-browse" data-testid="live-browse-page">
-  <section class="nv-hero"><small>NAMVIBE LIVE</small><h2>Turn your show into earnings</h2><p>Go live, chat and send gifts from one coin. Verified members earn one Live Point per coin received.</p><a href="/live/studio">Start a show</a> <a href="/live/analytics">My earnings →</a></section>
+  <section class="nv-hero"><small>NAMVIBE LIVE</small><h2>Turn your show into earnings</h2><p>Go live, chat and send gifts from one coin. Hosts earn 2 points for 30 minutes with 3+ viewers, plus 1 point every 10 minutes with 100+. Convert 160 points to 40 coins.</p><a href="/live/studio">Start a show</a> <a href="/live/analytics">My earnings →</a></section>
   <section class="live-browse__feed" data-testid="live-feed-featured">
     <h2 class="live-browse__heading">Live now</h2>
     {% if feeds.featured %}
@@ -95,7 +95,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/live.js?v=earn15a"></script>
+<script src="/static/js/live.js?v=rewards16"></script>
 <script>
 window.currentUserId = {{ session.get('user_id')|tojson }};
 window.csrfToken = '{{ csrf_token() }}';

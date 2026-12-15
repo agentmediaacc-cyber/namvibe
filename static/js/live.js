@@ -353,10 +353,10 @@
       if(data.status!=='live'){if(room) room.disconnect();location.replace('/live/'+streamId);return;}
       if(received!==undefined && data.received>received){
         showGiftAnimation({gift:{icon:'🎁'}});
-        by('receipt').textContent='+'+(data.received-received)+' points credited to your wallet';
+        by('receipt').textContent='+'+(data.received-received)+(data.received-received===1?' gift coin':' gift coins')+' credited to your wallet';
       }
       received=data.received;
-      by('earned').textContent=received+' pts';
+      by('earned').textContent=received+(received===1?' coin':' coins');
       const invite=document.getElementById('live-accept-invite'),stageButton=document.getElementById('live-go-stage');
       if(invite) invite.hidden=data.my_status!=='invited';
       if(stageButton){
@@ -716,6 +716,31 @@
     if (!page) return;
     streamId = parseInt(page.getAttribute('data-stream-id'), 10);
     isHost = true;
+    let checking = false;
+    const counter = document.getElementById('nv-audience');
+    async function updateRewards() {
+      if (checking || !counter || room?.state !== 'connected') return;
+      checking = true;
+      try {
+        const response = await fetch('/api/live/'+streamId+'/progress',{
+          method:'POST',headers:{'X-CSRF-Token':csrfToken()}
+        });
+        if(!response.ok) throw Error();
+        const data=await response.json();
+        if(data.unavailable) throw Error();
+        counter.textContent=data.video ? data.audience+(data.audience===1?' active viewer':' active viewers')+' · 160 pts = N$400' : 'Turn on video to earn';
+        document.getElementById('nv-show-points').textContent=data.points+' pts';
+        for(const [name,seconds] of [['small',data.base],['large',data.crowd]]){
+          const meter=document.getElementById('nv-'+name);
+          meter.value=seconds;
+          document.getElementById('nv-'+name+'-time').textContent=seconds===meter.max ?
+            'Earned' : Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / '+meter.max/60+':00';
+        }
+      } catch { counter.textContent='Unable to verify audience. Retrying…'; }
+      finally { checking=false; }
+    }
+    setTimeout(updateRewards,1800);
+    setInterval(updateRewards,10000);
     micMuted = location.hash === '#muted';
     renderMic();
     var cfg = window.livePage || {};

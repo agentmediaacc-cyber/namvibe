@@ -53,6 +53,13 @@ def earnings(db, uid):
 
 
 def issue_credit(db, uid, amount, txn, kind, ref):
+    if kind == "live_reward":
+        claim = db.execute("""UPDATE live_host_conversions SET wallet_tx=%s
+            WHERE id=%s AND host_id=%s AND wallet_tx IS NULL AND points=%s
+            RETURNING id""",(txn,ref,uid,amount*4)).fetchone()
+        if not claim or amount != 40:
+            raise InvalidCoins(uid, "Unrecognized reward conversion")
+        return mint(db, uid, amount, txn, earned=True)
     if kind != "wallet_topup" or not db.execute("""SELECT 1 FROM wallet_topups
         WHERE id=%s AND user_id=%s AND coins=%s AND status='pending' FOR UPDATE""",
         (ref,uid,amount)).fetchone():

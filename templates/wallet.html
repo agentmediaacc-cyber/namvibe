@@ -12,13 +12,13 @@
     </div>
     <p id="fresh" role="status">Loading your wallet…</p>
     <a href="/wallet/top-up" style="color:white;font-weight:700">Load Vibe coins · N$10 each →</a>
-    <a href="/wallet/withdraw" style="color:white;font-weight:700">Withdraw gift earnings →</a>
+    <a href="/wallet/withdraw" style="color:white;font-weight:700">Withdraw earnings →</a>
     <form action="/wallet/lock" method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button>Lock vault</button></form>
   </header>
   <section class="w-box"><h2>Rates and withdrawal rules</h2>{% include 'wallet_terms.html' %}</section>
   <section class="w-box">
     <h2>Send coins</h2>
-    <p>Verified members receive coins immediately. No transfer fee. Transferred coins can be spent, but only paid gifts qualify for withdrawal.</p>
+    <p>Verified members receive coins immediately. No transfer fee. Transferred coins can be spent, but only paid gifts and converted host rewards qualify for withdrawal.</p>
     <button id="send-coins" disabled>Send coins to a member</button>
   </section>
   <p id="wallet-note" role="status" hidden></p>

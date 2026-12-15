@@ -4049,6 +4049,8 @@ def live_analytics_page():
         return redirect(url_for("login", next="/live/analytics"))
     from services.live_stream_service import creator_streams
     with _db() as conn:
+        from services.live_rewards import summary
+        rewards = summary(conn,user_id)
         points = conn.execute("SELECT coalesce(sum(gift_price),0) FROM live_gifts WHERE receiver_id=%s",(user_id,)).fetchone()[0]
         streams = creator_streams(conn, user_id, limit=50)
         from services import wallet_vault
@@ -4056,7 +4058,7 @@ def live_analytics_page():
         if wallet_vault.unlocked(conn,user_id) and wallet_vault.verified(conn,user_id):
             from api_routes.vault_routes import funds
             balance, eligible = funds(conn,user_id)
-    response=app.make_response(render_template("live/analytics.html", streams=streams, points=points, eligible=eligible, balance=balance))
+    response=app.make_response(render_template("live/analytics.html", streams=streams, rewards=rewards, points=points, eligible=eligible, balance=balance))
     response.headers["Cache-Control"]="private, no-store"
     return response
 
@@ -4150,6 +4152,19 @@ def api_live_start():
         return jsonify(result), 400
 
 
+@app.post("/api/live/<int:stream_id>/progress")
+def live_host_progress(stream_id):
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in first"),401
+    from services.live_rewards import sample
+    with _db() as db:
+        state = sample(db,uid,stream_id)
+    if state is None:
+        return jsonify(error="No active broadcast"),403
+    return jsonify(state),200,{"Cache-Control":"private, no-store"}
+
+
 @app.route("/api/live/<int:stream_id>/end", methods=["POST"])
 def api_live_end(stream_id):
     user_id = session.get("user_id")
@@ -4158,6 +4173,10 @@ def api_live_end(stream_id):
     svc = _live_service()
     callbacks = []
     with _db() as conn:
+        from services.live_rewards import sample
+        if conn.execute("SELECT 1 FROM live_host_progress WHERE host_id=%s AND stream_id=%s",
+                        (user_id,stream_id)).fetchone():
+            sample(conn,user_id,stream_id,final=True)
         result = svc.end_stream(conn, user_id, stream_id, after_commit=callbacks)
     for callback in callbacks:
         callback()

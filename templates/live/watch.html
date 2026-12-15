@@ -1,7 +1,7 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}{{ stream.title if stream else 'Live' }} - {{ app_name }}{% endblock %}
 {% block head_extra %}
-  <link rel="stylesheet" href="/static/css/live.css?v=earn15a">
+  <link rel="stylesheet" href="/static/css/live.css?v=rewards16">
 {% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Live{% endblock %}
@@ -32,6 +32,6 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=earn15a"></script>
+<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=rewards16"></script>
 <script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': stream.is_host|default(false), 'my_role': stream.my_role|default('none'), 'my_status': stream.my_status|default('none')}, 'token': token, 'wsUrl': ws_url}|tojson if stream else '{}' }};</script>
 {% endblock %}

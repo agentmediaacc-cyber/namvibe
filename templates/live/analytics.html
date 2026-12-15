@@ -1,11 +1,37 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}Live analytics - {{ app_name }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/css/live.css?v=earn15a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/live.css?v=rewards16">{% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Live analytics{% endblock %}
 {% block content %}
 <section class="live-analytics" data-testid="live-analytics-page">
-  <section class="nv-hero"><small>ALL LIVE ROOMS · LIFETIME</small><h2>{{ points }} Live Points</h2><p>Automatically credited as {{ points }} coins. This total includes gifts already spent or withdrawn. Returned funding cannot be cashed out.</p><p>Verified wallets with more than 20 coins can request at least 2 eligible gift coins. After the 10% fee, each pays N$9. Finance reviews each request.</p>{% if eligible is not none %}<p><strong>Wallet · {{ balance }} coins</strong><br>{{ eligible }} eligible gift coins across NamVibe{% if balance > 20 and eligible >= 2 %} · up to N${{ eligible * 9 }} after fees{% else %} · withdrawal threshold not reached{% endif %}</p>{% endif %}<a href="/wallet/withdraw">Review withdrawal</a> <a href="/wallet">Wallet →</a></section>
+  {% for msg in get_flashed_messages() %}<p class="nv-hero" role="status">{{ msg }}</p>{% endfor %}
+  <section class="nv-hero nv-rewards">
+    <small>NAMVIBE · HOST REWARDS</small>
+    <h2>{{ rewards.available }} Live Points</h2>
+    <strong>N${{ '%.2f'|format(rewards.available * 2.5) }} gross · {{ '%.2f'|format(rewards.available / 4) }} coins</strong>
+    <progress max="160" value="{{ [rewards.available,160]|min }}" aria-label="Progress toward conversion"></progress>
+    {% if rewards.available < 160 %}
+    <p>{{ 160-rewards.available }} more points to reach N$400. Your points carry over between shows.</p>
+    {% elif balance is none %}
+    <a href="/wallet/vault">Verify or unlock your wallet to convert</a>
+    {% else %}
+    <form method="post" action="/wallet/live-rewards">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="used" value="{{ rewards.used }}">
+      <label>Wallet PIN<input type="password" name="pin" autocomplete="off" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
+      <button type="submit">Convert 160 points to 40 coins</button>
+    </form>
+    {% endif %}
+    <p>Each 160 points converts to 40 coins. Withdrawing all 40 by bank transfer pays N$360 after the 10% fee, subject to Finance review.</p>
+    <details><summary>How to earn</summary>
+    <p>Keep your video on. 3+ signed-in viewers for 30 continuous minutes earn 2 points once per show. 100+ earn an extra point every 10 continuous minutes. A drop below a target restarts that timer. Only verified viewing time counts.</p></details>
+    <p>{{ rewards.total }} earned all time · {{ rewards.used }} converted</p>
+  </section>
+  <section class="nv-hero"><small>LIVE GIFTS · ALL TIME</small><h2>{{ points }} gift coins</h2>
+    <p>Gifts go directly to your wallet. This total includes coins already spent or withdrawn.</p>
+    {% if eligible is not none %}<p>Wallet balance · {{ balance }} coins<br>{{ eligible }} eligible earned coins across NamVibe{% if balance > 20 and eligible >= 2 %} · up to N${{ eligible * 9 }} after fees{% else %} · withdrawal threshold not reached{% endif %}</p>{% endif %}
+    <a href="/wallet/withdraw">Review withdrawal</a> <a href="/wallet">Wallet →</a></section>
   <p><a href="/live">Back to Live</a></p>
   <div class="live-analytics__list">
     {% for stream in streams %}
@@ -17,7 +43,7 @@
         <div class="live-analytics-row__stats">
           <span>{{ stream.viewer_count or 0 }} viewers</span>
           <span>{{ stream.like_count or 0 }} likes</span>
-          <span>{{ stream.gift_count or 0 }} room gifts · {{ stream.earnings_coins or 0 }} points to you</span>
+          <span>{{ stream.gift_count or 0 }} room gifts · {{ stream.earnings_coins or 0 }} gift coins to you · {{ rewards.shows.get(stream.id,0) }} host points</span>
         </div>
         {% if stream.replay_available and stream.replay_url %}<a class="live-analytics-row__replay" href="/live/{{ stream.id }}">Watch replay</a>{% endif %}
       </article>

@@ -1087,3 +1087,13 @@
 .live-stage .nv-expand{position:absolute;right:10px;bottom:10px;z-index:8;width:44px;height:44px;border-radius:50%;background:#131126bb;color:white;border:1px solid #ffffff55;font-size:24px;cursor:pointer}
 .live-stage.nv-wide,.live-stage:fullscreen{position:fixed;inset:0;z-index:10000;width:100vw;height:100dvh;max-height:none;border-radius:0}
 .nv-support #nv-activity{color:#e1cdfc}
+.nv-progress{display:grid;gap:7px;flex:none;padding:16px;border-radius:20px;background:linear-gradient(115deg,#241237,#462166);color:#fff;font-size:13px}
+.nv-progress div{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.nv-progress b{background:#ffcee3;color:#421134;padding:4px 10px;border-radius:15px}
+.nv-progress small{font-size:12px;color:#efe2ff}
+.nv-progress progress,.nv-rewards progress{display:block;width:100%;height:9px;accent-color:#fc4b89}
+.nv-rewards progress{margin:14px 0}
+.nv-rewards form{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:14px 0}
+.nv-rewards input,.nv-rewards button{display:block;min-height:44px;padding:10px 14px;border:none;border-radius:14px;background:white;color:#301448;font:inherit;max-width:100%;box-sizing:border-box}
+.nv-rewards button,.nv-rewards summary{cursor:pointer;font-weight:700}
+.nv-rewards button{background:#ffcee3}

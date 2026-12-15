@@ -149,7 +149,7 @@ def create(db, uid, kind, bank):
     coins = int(raw)
     balance, eligible = funds(db, uid)
     if balance <= 20 or not 2 <= coins <= eligible:
-        raise ValueError("You need a balance above 20 coins and enough unspent gift coins.")
+        raise ValueError("You need a balance above 20 coins and enough unspent earned coins.")
     method = "bank" if coins > 10 else "ewallet"
     data = details(form, method == "bank")
     if form.get("quote") != f"{method}:{coins}:{coins*9}":
@@ -198,6 +198,27 @@ def flow(kind):
         return redirect(request.path, 303)
     return render_template("vault.html", mode=kind, bank=bank, methods=METHODS, rows=rows,
                            ongoing=ongoing, earlier=earlier, deadline=deadline, server_now=server_now, balance=balance, eligible=eligible)
+
+
+@bp.post("/wallet/live-rewards")
+def live_rewards():
+    from services.live_rewards import convert
+    from services.coin_registry import InvalidCoins
+    uid = session["user_id"]
+    try:
+        with staff._db() as db:
+            error = vault.authenticate(db,uid,request.form)
+            if error:
+                flash(error,"error")
+            else:
+                expected = request.form.get("used", "")
+                if not re.fullmatch(r"[0-9]{1,12}",expected):
+                    return abort(400)
+                convert(db,uid,int(expected))
+                flash("160 Live Points converted to 40 wallet coins.","success")
+    except (ValueError,InvalidCoins) as exc:
+        flash(str(exc),"error")
+    return redirect("/live/analytics",303)
 
 
 @bp.route("/wallet/withdraw", methods=["GET","POST"])
