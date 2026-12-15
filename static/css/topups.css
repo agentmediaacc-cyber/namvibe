@@ -1,0 +1,13 @@
+#wallet.topups {max-width:620px}
+.topups a {color:inherit;font-weight:700}
+.topups .destination {font-size:clamp(21px,6vw,30px);user-select:all}
+.topups form,.topups .w-box {display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.topups label {font-weight:600;font-size:14px}
+.topups input:not([type=checkbox]),.topups select {
+  display:block;width:100%;min-width:0;max-width:100%;margin-top:6px;padding:11px;
+  background:#faf9ff;color:#201640;border:1px solid #afa6d0;border-radius:12px;font:16px system-ui
+}
+.topups input[type=checkbox] {width:20px;height:20px;vertical-align:middle}
+.topups summary {padding:10px 0;cursor:pointer}
+#wallet.topups .submit {background:#6037c1;color:white;font-weight:700;min-height:48px}
+.topups output:empty {display:none}

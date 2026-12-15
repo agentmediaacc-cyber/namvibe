@@ -1,0 +1,70 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Wallet payments · NamVibe{% endblock %}
+{% block header_title %}{{ 'Review payments' if owner else 'Load Vibe coins' }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/wallet.css?v=1">
+<link rel="stylesheet" href="/static/css/topups.css">
+{% endblock %}
+{% block content %}
+<section id="wallet" class="topups">
+  <a href="{{ '/admin/finance' if owner else '/wallet' }}">← Back to {{ 'Finance' if owner else 'wallet' }}</a>
+  {% for message in get_flashed_messages() %}<strong class="w-box" role="status">{{ message }}</strong>{% endfor %}
+  {% if owner %}
+    <header class="w-summary">
+      <h2>Verify incoming payments</h2>
+      <p>Match each request to a settled payment to +264 81 261 3261 in your own account. Check the sender, time and amount. Use the provider’s unique transaction ID once. Never enter a withdrawal code.</p>
+      <p>Oldest 50 pending requests and 20 recent decisions · Namibia time</p>
+    </header>
+  {% elif not pending %}
+    <header class="w-summary">
+      <h2>1 Vibe coin = N$10</h2>
+      <p>Send a multiple of N$10 outside NamVibe to</p>
+      <strong class="destination">+264 81 261 3261</strong>
+      <p>{{ methods.values()|join(' · ') }}</p>
+      <p>Check the number before sending. N$50 buys 5 coins and N$100 buys 10 coins. Wait for approval before sending another payment.</p>
+    </header>
+    <form class="w-box" method="post">
+      <h2>Report a payment</h2>
+      <p>Submit only after sending. Never share a PIN, OTP or voucher code.</p>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <label>Payment method<select required name="method"><option value="">Choose a method</option>
+        {% for key,name in methods.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+      </select></label>
+      <label>Amount sent (N$)<input name="amount" type="number" min="10" step="10" max="999999990" inputmode="numeric" required></label>
+      <output aria-live="polite"></output>
+      <label>Last 4 digits of sender’s phone number<input name="suffix" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
+      <label>Payment time in Namibia<input type="datetime-local" name="paid" value="{{ now }}" required></label>
+      <button class="submit">Submit for review</button>
+    </form>
+  {% else %}
+    <p role="status">Your payment is being reviewed. Please don’t send it again.</p>
+  {% endif %}
+  <h2>{{ 'Payment requests' if owner else 'Recent requests' }}</h2>
+  {% for id,username,amount,coins,method,suffix,paid,status,reason in rows %}
+  <article class="w-box">
+    <div class="w-row"><strong>#{{ id }} {% if owner %}@{{ username }}{% endif %}</strong><b>{{ status|capitalize }}</b></div>
+    <h2>N${{ amount }} · {{ coins }} Vibe coin{{ 's' if coins != 1 }}</h2>
+    <p>{{ methods[method] }} · •••• {{ suffix }} · {{ paid }}</p>
+    {% if reason %}<p>{{ reason }}</p>{% endif %}
+    {% if owner and status == 'pending' %}
+    <form method="post" action="/admin/finance/topups/{{ id }}" autocomplete="off">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <label>Provider transaction ID<input required name="receipt" minlength="4" maxlength="80"></label>
+      <label>Amount received (N$)<input name="received" required type="number" min="10" step="10"></label>
+      <label><input type="checkbox" name="confirmed" value="yes" required> I verified the sender and received this payment for @{{ username }}.</label>
+      <button class="submit" name="action" value="approve">Credit {{ coins }} coin{{ 's' if coins != 1 }}</button>
+    </form>
+    <details><summary>Reject request</summary>
+      <form method="post" action="/admin/finance/topups/{{ id }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label>Reason visible to member<select name="reason" required><option value="">Choose a reason</option>
+        {% for reason in reasons %}<option>{{ reason }}</option>{% endfor %}</select></label>
+        <button name="action" value="reject">Reject without credit</button>
+      </form>
+    </details>
+    {% endif %}
+  </article>
+  {% else %}<p>No payment requests yet.</p>{% endfor %}
+</section>
+{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/js/topups.js" defer></script>{% endblock %}

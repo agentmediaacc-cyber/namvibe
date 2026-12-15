@@ -4660,6 +4660,8 @@ app.register_blueprint(admin_review_bp)
 from api_routes.guest_editions import bp as editions_bp, public_editions
 app.register_blueprint(editions_bp)
 app.register_blueprint(staff_admin_bp)
+from api_routes.topup_routes import bp as topup_bp
+app.register_blueprint(topup_bp)
 app.register_blueprint(advertising_bp)
 app.register_blueprint(engagement_bp)
 app.register_blueprint(whatsapp_verification_bp)
