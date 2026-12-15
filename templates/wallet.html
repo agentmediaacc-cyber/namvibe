@@ -12,7 +12,10 @@
     </div>
     <p id="fresh" role="status">Loading your wallet…</p>
     <a href="/wallet/top-up" style="color:white;font-weight:700">Load Vibe coins · N$10 each →</a>
+    <a href="/wallet/withdraw" style="color:white;font-weight:700">Withdraw gift earnings →</a>
+    <form action="/wallet/lock" method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button>Lock vault</button></form>
   </header>
+  <section class="w-box"><h2>Rates and withdrawal rules</h2>{% include 'wallet_terms.html' %}</section>
   <p id="wallet-note" role="status" hidden></p>
   <section class="w-box">
     <h2>Send a gift</h2>
@@ -46,6 +49,7 @@
         <textarea id="message" rows="2" maxlength="200"></textarea>
       </fieldset>
       <p id="review" hidden></p>
+      <label id="pin-label" hidden>5-digit wallet PIN<input type="password" id="gift-pin" autocomplete="off" inputmode="numeric" maxlength="5" pattern="[0-9]{5}"></label>
       <p role="status" id="gift-note"></p>
       <button id="confirm" type="submit" disabled>Review gift</button>
       <button id="change" type="button" hidden>Edit gift</button>
@@ -53,4 +57,4 @@
   </dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script defer src="/static/js/wallet.js?v=1"></script>{% endblock %}
+{% block scripts %}<script defer src="/static/js/wallet.js?v=3"></script>{% endblock %}

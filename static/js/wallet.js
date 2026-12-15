@@ -85,6 +85,7 @@
     clearTimeout(timer);seq++;person=null;request=null;
     $('matches').replaceChildren();$('picker').hidden=false;
     $('review').hidden=true;$('change').hidden=true;$('confirm').disabled=true;
+    $('pin-label').hidden=true;$('gift-pin').value='';
     $('confirm').textContent='Review gift';text('gift-note','');
   }
   gifts.forEach(b=>b.onclick=()=>{
@@ -120,7 +121,7 @@
       }catch{if(id===seq)text('gift-note','Search failed. Please try again.');}
     },260);
   };
-  $('change').onclick=()=>{request=null;$('picker').hidden=false;$('review').hidden=true;$('change').hidden=true;$('confirm').textContent='Review gift';};
+  $('change').onclick=()=>{$('pin-label').hidden=true;$('gift-pin').value='';request=null;$('picker').hidden=false;$('review').hidden=true;$('change').hidden=true;$('confirm').textContent='Review gift';};
   $('send-form').onsubmit=async e=>{
     e.preventDefault();
     if(busy||!person)return;
@@ -128,13 +129,16 @@
       request={request_id:crypto.randomUUID(),receiver_id:person.id,username:person.username,gift_id:choice.id,price:Number(choice.price),message:$('message').value.trim()};
       $('picker').hidden=true;$('change').hidden=false;
       text('review','Send '+choice.name+' to @'+person.username+' for '+fmt(request.price)+' coins? Remaining balance '+fmt(balance-request.price)+' coins.'+(request.message?'\n'+request.message:''));
+      $('pin-label').hidden=false;
       $('confirm').textContent='Confirm and send';
       return;
     }
+    if(!/^[0-9]{5}$/.test($('gift-pin').value)){text('gift-note','Enter your wallet PIN.');return;}
     busy=true;$('confirm').disabled=true;$('close').disabled=true;$('change').hidden=true;
     text('gift-note','Sending…');
     try{
-      await api('/gift',request);
+      const pin=$('gift-pin').value;$('gift-pin').value='';
+      await api('/gift',{...request,pin});
       text('wallet-note',choice.name+' sent to @'+person.username+' · '+fmt(choice.price)+' coins.');
       dialog.close();
     }catch(err){

@@ -8,16 +8,15 @@ from flask import Blueprint, abort, flash, make_response, redirect, render_templ
 from psycopg.errors import UniqueViolation
 
 from api_routes import staff_admin_routes as staff
-from services.authz_service import resolve_user_state
 from services.wallet_service import credit_wallet
 
 bp = Blueprint("topups", __name__)
 ZONE = ZoneInfo("Africa/Windhoek")
-METHODS = {"ewallet": "eWallet", "fnb": "FNB Pay to Cell", "blue": "Blue Wallet", "maris": "MTC Maris"}
+METHODS = {"ewallet": "eWallet", "fnb": "FNB Pay to Cell", "blue": "Blue Wallet", "maris": "MTC Maris", "bank": "Bank transfer"}
 REASONS = ("Payment not found", "Amount does not match", "Sender details do not match", "Payment already credited")
 FIELDS = """SELECT t.id,u.username,t.amount_nad,t.coins,t.method,t.sender_suffix,
             to_char(t.paid_at AT TIME ZONE 'Africa/Windhoek','DD Mon YYYY HH24:MI'),
-            t.status,t.reason FROM wallet_topups t JOIN users u ON t.user_id=u.id """
+            t.status,t.reason,t.reviewed_at FROM wallet_topups t JOIN users u ON t.user_id=u.id """
 
 
 def page(**values):
@@ -27,42 +26,10 @@ def page(**values):
     return response
 
 
-def eligible(db, uid):
-    if resolve_user_state(db, uid)["state"] == "RESTRICTED":
-        abort(403)
-
-
 @bp.route("/wallet/top-up", methods=["GET", "POST"])
 def member():
-    uid = session.get("user_id")
-    if not uid:
-        return redirect("/auth/login?next=/wallet/top-up")
-    with staff._db() as db:
-        eligible(db, uid)
-        if db.execute("SELECT 1 FROM staff_accounts WHERE user_id=%s AND is_platform_owner AND status='active'",
-                      (uid,)).fetchone():
-            return redirect("/admin/finance/topups")
-        if request.method == "POST":
-            method = request.form.get("method")
-            suffix = request.form.get("suffix", "")
-            amount = request.form.get("amount", "")
-            try:
-                paid = datetime.strptime(request.form.get("paid", ""), "%Y-%m-%dT%H:%M").replace(tzinfo=ZONE)
-            except ValueError:
-                paid = None
-            if (method not in METHODS or not re.fullmatch("[0-9]{4}", suffix)
-                    or not re.fullmatch("[1-9][0-9]{0,7}0", amount)
-                    or not paid or paid > datetime.now(ZONE)):
-                flash("Check the payment time, method and last four digits. Enter a multiple of N$10.")
-            else:
-                row = db.execute("""INSERT INTO wallet_topups(user_id,method,amount_nad,sender_suffix,paid_at)
-                                    VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
-                                 (uid, method, int(amount), suffix, paid)).fetchone()
-                flash(f"Request #{row[0]} is pending. Your balance will update after approval." if row
-                      else "You already have a pending request. Please wait for review.")
-            return redirect(request.path, 303)
-        rows = db.execute(FIELDS + "WHERE t.user_id=%s ORDER BY t.id DESC LIMIT 30", (uid,)).fetchall()
-    return page(rows=rows, owner=False, pending=bool(rows and rows[0][7] == "pending"))
+    from api_routes.vault_routes import flow
+    return flow("deposit")
 
 
 @bp.get("/admin/finance/topups")
@@ -73,7 +40,14 @@ def queue():
     with staff._db() as db:
         rows = db.execute(FIELDS + "WHERE t.status='pending' ORDER BY t.id LIMIT 50").fetchall()
         rows += db.execute(FIELDS + "WHERE t.status<>'pending' ORDER BY t.reviewed_at DESC LIMIT 20").fetchall()
-    return page(rows=rows, owner=True)
+        from services.wallet_vault import unseal
+        outstanding = db.execute("""SELECT r.ref,u.username,r.coins,r.method,r.created_at FROM wallet_requests r
+            JOIN users u ON u.id=r.user_id WHERE r.state='issued' ORDER BY r.created_at DESC LIMIT 50""").fetchall()
+        pending = {r[0] for r in rows if r[7] == 'pending'}
+        refs = {key: (ref, unseal(ref, blob) if key in pending else None, issued, sent) for key,ref,blob,issued,sent in db.execute(
+            "SELECT topup_id,ref,details,created_at,sent_at FROM wallet_requests WHERE topup_id=ANY(%s)",
+            ([row[0] for row in rows],)).fetchall()}
+    return page(rows=rows, owner=True, refs=refs, outstanding=outstanding)
 
 
 def decide(db, context, key):
@@ -90,7 +64,12 @@ def decide(db, context, key):
     action = request.form.get("action")
     reason = digest = txn = None
     if action == "approve":
-        eligible(db, uid)
+        from services.wallet_vault import verified
+        if not verified(db, uid):
+            return "The member needs current identity verification."
+        issued = db.execute("SELECT ref FROM wallet_requests WHERE topup_id=%s AND state='sent'", (key,)).fetchone()
+        if issued and request.form.get("reference", "").strip().upper() != issued[0]:
+            return "Check the deposit reference against the original request."
         receipt = request.form.get("receipt", "").strip()
         if not re.fullmatch(r"[a-zA-Z0-9 ./_-]{4,80}", receipt):
             return "Enter the transaction ID from your own payment record."

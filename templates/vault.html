@@ -1,0 +1,128 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Wallet vault · NamVibe{% endblock %}
+{% block header_title %}{{ {'verify':'Wallet verification','unlock':'Wallet vault','deposit':'Deposit','withdraw':'Withdraw','admin':'Finance'}[mode] }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/wallet.css?v=1">
+<link rel="stylesheet" href="/static/css/topups.css?v=3">
+{% endblock %}
+{% macro csrf() %}<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro pin(key='pin', title='Wallet PIN') %}
+<label>{{ title }}<input type="password" name="{{ key }}" inputmode="numeric" autocomplete="off" pattern="[0-9]{5}" maxlength="5" required></label>
+{% endmacro %}
+{% macro password() %}<label>NamVibe account password<input name="password" type="password" autocomplete="current-password" required></label>{% endmacro %}
+{% macro bank_fields() %}
+<label>Bank name<input name="bank" maxlength="55" required></label>
+<label>Account number<input name="account" inputmode="numeric" pattern="[0-9]{5,22}" required></label>
+<label>Branch code<input name="branch" inputmode="numeric" pattern="[0-9]{3,10}" required></label>
+<label>Account type<select name="account_type" required><option value="">Select type</option>{% for t in ['Current','Savings','Cheque','Business'] %}<option>{{ t }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% macro destination(d) %}
+{% if d.phone %}<strong class="destination">{{ d.phone }}</strong>{% else %}
+<p>{{ d.name }} · {{ d.bank }}<br>{{ d.account_type }} · {{ d.account }}<br>Branch {{ d.branch }}</p>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<section id="wallet" class="topups">
+{% for message in get_flashed_messages() %}<strong class="w-box" role="status">{{ message }}</strong>{% endfor %}
+{% if mode == 'verify' %}
+<header class="w-summary"><h2>Verify your identity first</h2>
+<p>Only fully verified members with an approved government ID can use the wallet. Complete registration and identity review before setting a PIN.</p>
+<a href="/profile/verification">Check identity verification →</a><a href="/auth/register/status">Registration status →</a></header>
+{% elif mode == 'unlock' %}
+<form method="post" class="w-box">{{ csrf() }}
+<h2>{{ 'Create your 5-digit PIN' if setup else 'Unlock your wallet' }}</h2>
+<p>Keep your PIN private. Your vault locks after 10 minutes. Five failed attempts lock access for 15 minutes.</p>
+{% if setup %}{{ password() }}{% endif %}
+{{ pin() }}{% if setup %}{{ pin('repeat','Repeat PIN') }}{% endif %}
+<button class="submit">{{ 'Create PIN' if setup else 'Unlock' }}</button></form>
+{% else %}
+{% if mode == 'admin' %}
+<a href="/admin/finance/topups">← Review deposits</a>
+<details class="w-box"><summary>Company bank details for new deposits</summary>
+{% if bank %}{{ destination(bank) }}{% else %}<p>Bank deposits are off until you add the company account.</p>{% endif %}
+<form method="post" autocomplete="off">{{ csrf() }}
+<label>Account holder<input name="name" required maxlength="65"></label>
+{{ bank_fields() }}{{ password() }}
+<button name="action" value="configure" class="submit">Save deposit account</button></form>
+{% if bank %}<form method="post">{{ csrf() }}{{ password() }}<button name="action" value="disable">Disable new bank deposits</button></form>{% endif %}
+</details>
+<h2>Withdrawal requests</h2>
+<p>Start a review to see the payment details. Check the recipient against verified records. Pay outside NamVibe once. If interrupted, check your provider record before resuming.</p>
+{% else %}
+<a href="/wallet">← Wallet</a>
+<header class="w-summary">
+{% if mode=='withdraw' %}<h2>{{ eligible }} gift coins · N${{ eligible*9 }} net</h2><p>Wallet balance · {{ balance }} coins</p>
+{% else %}<h2>N$10 buys 1 Vibe coin</h2><p>Create instructions first. Then transfer outside NamVibe and report it here. Wait for owner verification before spending.</p>{% endif %}
+{% include 'wallet_terms.html' %}
+</header>
+{% if not ongoing %}
+{% if mode=='withdraw' and (eligible<2 or balance<=20) %}
+<p>You need more than 20 coins in your wallet and at least 2 available gift coins.</p>
+{% else %}
+<form class="w-box" method="post" id="payment" autocomplete="off">{{ csrf() }}
+{% if mode=='deposit' %}
+<label>Payment channel<select name="method" required><option value="">Select a channel</option>
+{% for k,v in methods.items() %}<option value="{{ k }}" {{ 'disabled' if k=='bank' and not bank }}>{{ v }}{{ ' · unavailable' if k=='bank' and not bank }}</option>{% endfor %}</select></label>
+<label>Deposit amount (N$)<input type="number" name="amount" min="10" step="10" max="999999990" required></label>
+{% else %}
+<label>Gift coins to redeem<input type="number" name="coins" min="2" max="{{ eligible }}" step="1" required></label>
+<input type="hidden" name="quote">
+{% endif %}
+<output aria-live="polite"></output>
+<label>{{ 'Full sender name' if mode=='deposit' else 'Full recipient name as registered' }}<input name="name" maxlength="65" required></label>
+<label id="mobile">Full cellphone number<input type="tel" name="phone" placeholder="+264" required></label>
+{% if mode=='withdraw' %}<fieldset id="bank" hidden disabled>{{ bank_fields() }}</fieldset>{% endif %}
+<label><input type="checkbox" name="terms" value="yes" required> I accept the rate, withdrawal limits and 10% withdrawal fee. {{ 'I am ready to transfer the amount outside NamVibe.' if mode=='deposit' else 'These are my own payout details. Reserve the selected coins for payment.' }}</label>
+{{ pin() }}
+<button class="submit">{{ 'Create deposit instructions' if mode=='deposit' else 'Confirm withdrawal' }}</button>
+</form>
+{% endif %}
+{% endif %}
+{% for key,total,status,checked,reason in earlier %}
+<article class="w-box"><strong>Earlier deposit #{{ key }} · N${{ total }} · {{ status|capitalize }}</strong><p>{{ checked|namtime }} {{ reason or '' }}</p></article>
+{% endfor %}
+<h2>Recent requests</h2>
+{% endif %}
+{% for r in rows %}
+<article class="w-box">
+<strong>{{ r.ref }} · {{ (r.status or r.state)|capitalize }}</strong>
+{% if mode=='admin' %}<b>@{{ r.username }}</b>{% endif %}
+<h2>{{ r.coins }} coins · N${{ r.coins*10 }} · {{ methods[r.method] }}</h2>
+<p>Created {{ r.created_at|namtime }}</p>
+{% if r.sent_at %}<p>Reported sent {{ r.sent_at|namtime }}</p>{% endif %}
+{% if r.checked or r.reviewed_at %}<p>{{ 'Verified' if r.status=='approved' else 'Reviewed' }} {{ (r.checked or r.reviewed_at)|namtime }}</p>{% endif %}
+{% if r.reason %}<p>{{ r.reason }}</p>{% endif %}
+{% if r.kind=='deposit' %}
+{% if r.state=='issued' %}
+<p>Send exactly N${{ r.coins*10 }} once to</p>{{ destination(r.info.destination) }}
+<p>Use {{ r.ref }} as your reference where supported. Never share a PIN or withdrawal code.</p>
+<form method="post" action="/wallet/deposit/{{ r.ref }}">{{ csrf() }}
+<button class="submit" name="action" value="sent">I sent the money</button>
+<button name="action" value="cancel">Cancel unsent deposit</button></form>
+{% endif %}
+<a href="/wallet/deposit/{{ r.ref }}.pdf">Download instructions PDF · Not proof of payment</a>
+{% else %}
+<p>10% fee N${{ r.coins }} · Net payout N${{ r.coins*9 }}</p>
+{% if r.state=='rejected' %}<p>Reserved coins returned. No fee charged.</p>{% endif %}
+{% if mode=='admin' and r.state in ('held','processing') %}
+<form method="post">{{ csrf() }}<input type="hidden" name="ref" value="{{ r.ref }}">
+{% if r.state=='held' %}<button name="action" value="processing">Start review</button>
+{% else %}
+<strong>{{ r.info.name }}</strong>{{ destination(r.info) }}
+<label>Provider payout transaction ID<input name="receipt" required maxlength="80"></label>
+<label>Net amount paid (N$)<input name="net" required type="number"></label>
+<label><input type="checkbox" name="confirmed" value="yes" required> I verified the recipient and completed the external payout.</label>
+<button class="submit" name="action" value="paid">Record completed payment</button>
+{% endif %}</form>
+<details><summary>Reject unpaid request</summary>
+<form method="post">{{ csrf() }}<input type="hidden" name="ref" value="{{ r.ref }}">
+<label><input type="checkbox" name="unpaid" value="yes" required> I confirmed no money was sent.</label>
+<button name="action" value="rejected">Return reserved coins</button></form></details>
+{% endif %}
+{% endif %}
+</article>
+{% else %}<p>No requests yet.</p>{% endfor %}
+{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/js/topups.js?v=3" defer></script>{% endblock %}

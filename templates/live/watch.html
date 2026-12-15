@@ -32,6 +32,6 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js"></script>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=vault1"></script>
 <script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': stream.is_host|default(false), 'my_role': stream.my_role|default('none'), 'my_status': stream.my_status|default('none')}, 'token': token, 'wsUrl': ws_url}|tojson if stream else '{}' }};</script>
 {% endblock %}

@@ -288,7 +288,8 @@ def gifts():
         for (other,) in rows:
             profile=load(conn,other)
             if eligible(profile) and feature_access(conn,other)[0] and not blocked(conn,uid,other): recipients.append((other,profile['display_name']))
-        balance=get_balance(conn,uid)['coins']
+        from services.wallet_vault import unlocked, verified
+        balance=get_balance(conn,uid)['coins'] if unlocked(conn,uid) and verified(conn,uid) else None
         history=conn.execute("SELECT g.sender_id,g.recipient_id,g.gift_key,g.message,g.created_at,p.display_name FROM dating_gift_ledger g JOIN dating_profiles p ON p.user_id=CASE WHEN g.sender_id=%s THEN g.recipient_id ELSE g.sender_id END WHERE g.sender_id=%s OR g.recipient_id=%s ORDER BY g.created_at DESC LIMIT 100",(uid,uid,uid)).fetchall()
     response=make_response(render_template('matches/dating_gifts.html',gifts=GIFTS,recipients=recipients,history=history,catalog=catalog,uid=uid,token=uuid4(),balance=balance))
     response.headers['Cache-Control']='private, no-store'

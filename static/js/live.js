@@ -363,7 +363,16 @@
   }
 
   function sendGift(gift) {
-    api('/api/live/' + streamId + '/gifts', 'POST', { gift_id: gift.id }, function (res) {
+    const dlg = document.createElement('dialog');
+    dlg.innerHTML = '<form method="dialog"><p></p><label>Wallet PIN <input type="password" autocomplete="off" pattern="[0-9]{5}" maxlength="5" inputmode="numeric" required></label><button value="send">Send gift</button><button formnovalidate value="cancel">Cancel</button></form>';
+    dlg.querySelector('p').textContent = gift.name + ' · ' + gift.price + ' coins at N$10 each. Gift earnings incur 10% on withdrawal. Unlock your wallet first.';
+    document.body.append(dlg);
+    dlg.showModal();
+    dlg.onclose = function () {
+      const pin = dlg.querySelector('input').value;
+      dlg.remove();
+      if (dlg.returnValue !== 'send') return;
+      api('/api/live/' + streamId + '/gifts', 'POST', { gift_id: gift.id, pin:pin }, function (res) {
       if (res && res.ok) {
         showGiftAnimation({ gift: gift, sender_username: 'You' });
         var modal = document.getElementById('live-gift-modal');
@@ -371,9 +380,10 @@
         loadWalletBalance();
       } else {
         showToast(res && res.error === 'insufficient_balance'
-          ? 'Not enough coins — top up in your wallet' : 'Could not send gift');
+          ? 'Not enough coins — top up in your wallet' : 'Check wallet verification, unlock and PIN');
       }
     });
+    };
   }
 
   function showGiftAnimation(p) {

@@ -1686,6 +1686,11 @@ def login():
 def logout():
     from services.call_push import revoke
     revoke(request.cookies.get("nv_call_device"))
+    if session.get("vault"):
+        from services.wallet_vault import digest
+        with _db() as db:
+            db.execute("UPDATE wallet_vault SET token_hash=NULL WHERE user_id=%s AND token_hash=%s",
+                       (session.get("user_id"), digest(session["vault"])))
     session.clear()
     return redirect(url_for("homepage"))
 
@@ -4662,6 +4667,8 @@ app.register_blueprint(editions_bp)
 app.register_blueprint(staff_admin_bp)
 from api_routes.topup_routes import bp as topup_bp
 app.register_blueprint(topup_bp)
+from api_routes.vault_routes import bp as vault_bp
+app.register_blueprint(vault_bp)
 app.register_blueprint(advertising_bp)
 app.register_blueprint(engagement_bp)
 app.register_blueprint(whatsapp_verification_bp)

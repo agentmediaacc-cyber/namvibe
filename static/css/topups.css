@@ -11,3 +11,8 @@
 .topups summary {padding:10px 0;cursor:pointer}
 #wallet.topups .submit {background:#6037c1;color:white;font-weight:700;min-height:48px}
 .topups output:empty {display:none}
+.topups fieldset {min-width:0;border:0;padding:0;margin:0;display:grid;gap:14px}
+.topups output:not(:empty) {background:#eee9ff;color:#39226b;border-radius:12px;padding:14px;font-weight:700}
+.topups .w-summary a {color:white}
+.topups details[open] summary {margin-bottom:12px}
+.topups form {min-width:0}
