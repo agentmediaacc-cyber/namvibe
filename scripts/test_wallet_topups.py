@@ -325,3 +325,50 @@ def test_destination_key_integrity(accounts):
     assert result.status_code==409
     with _db() as db:
         assert db.execute("SELECT 1 FROM wallet_incidents WHERE holder=%s",(uid,)).fetchone()
+
+
+def test_deadlines_and_restart(accounts):
+    owner,(uid,other)=accounts
+    c=unlock(uid)
+    a=client(owner)
+    form=dict(CSRF,pin=PIN,terms="yes",method="ewallet",amount="100",name="Example Sender",phone="0810000000")
+    def issue():
+        assert c.post("/wallet/top-up", data=form).status_code==303
+        with _db() as db:
+            return db.execute("SELECT ref FROM wallet_requests WHERE user_id=%s AND state='issued'", (uid,)).fetchone()[0]
+    def age(ref):
+        with _db() as db:
+            db.execute("UPDATE wallet_requests SET created_at=clock_timestamp()-interval '5 minutes' WHERE ref=%s",(ref,))
+    ref=issue()
+    page=c.get("/wallet/top-up")
+    assert b'data-deposit-time' in page.data
+    age(ref)
+    assert c.post("/wallet/deposit/"+ref,data=dict(CSRF,action="sent")).status_code==409
+    assert c.get("/wallet/deposit/"+ref+".pdf").status_code==410
+    second=issue()
+    assert second!=ref
+    assert c.post("/wallet/deposit/"+second,data=dict(CSRF,action="sent")).status_code==303
+    age(second)
+    with _db() as db:
+        key=db.execute("SELECT topup_id FROM wallet_requests WHERE ref=%s",(second,)).fetchone()[0]
+    import psycopg
+    with pytest.raises(psycopg.Error) as caught:
+        with _db() as db:
+            db.execute("UPDATE wallet_topups SET status='rejected',reason='test',reviewed_at=now(),reviewed_by=%s WHERE id=%s",(owner,key))
+    assert caught.value.sqlstate=='NV005'
+    a.post(f'/admin/finance/topups/{key}',data=dict(CSRF,action="approve",reference=second,
+           receipt=uuid.uuid4().hex,received="100",confirmed="yes"))
+    with _db() as db:
+        assert db.execute("SELECT status,transaction_id,reviewed_by FROM wallet_topups WHERE id=%s",(key,)).fetchone()==("cancelled",None,None)
+        assert get_balance(db,uid)["coins"]==0
+    assert issue() not in (ref,second)
+
+
+def test_legacy_expiry_uses_submission_time(accounts):
+    owner,(uid,other)=accounts
+    with _db() as db:
+        db.execute("""INSERT INTO wallet_topups(user_id,method,amount_nad,sender_suffix,paid_at,created_at)
+                   VALUES(%s,'ewallet',100,'0000',now(),now()-interval '6 minutes')""",(uid,))
+        db.execute("SELECT expire_wallet_deposits()")
+        assert db.execute("SELECT status,reviewed_at-created_at=interval '5 minutes',transaction_id FROM wallet_topups WHERE user_id=%s",(uid,)).fetchone()==("cancelled",True,None)
+        assert db.execute("SELECT expire_wallet_deposits()").fetchone()[0]==0

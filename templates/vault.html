@@ -52,7 +52,7 @@
 <a href="/wallet">← Wallet</a>
 <header class="w-summary">
 {% if mode=='withdraw' %}<h2>{{ eligible }} gift coins · N${{ eligible*9 }} net</h2><p>Wallet balance · {{ balance }} coins</p>
-{% else %}<h2>N$10 buys 1 Vibe coin</h2><p>Create instructions first. Then transfer outside NamVibe and report it here. Wait for owner verification before spending.</p>{% endif %}
+{% else %}<h2>N$10 buys 1 Vibe coin</h2><p>Start only when ready to transfer. Finance must confirm receipt within 5 minutes of creating the reference. Reporting a payment does not restart the timer. Unconfirmed requests cancel automatically.</p>{% endif %}
 {% include 'wallet_terms.html' %}
 </header>
 {% if not ongoing %}
@@ -89,8 +89,11 @@
 {% if mode=='admin' %}<b>@{{ r.username }}</b>{% endif %}
 <h2>{{ r.coins }} coins · N${{ r.coins*10 }} · {{ methods[r.method] }}</h2>
 <p>Created {{ r.created_at|namtime }}</p>
+{% if r.kind=='deposit' and (r.state=='issued' or r.status=='pending') %}
+{% with issued=r.created_at %}{% include 'deposit_timer.html' %}{% endwith %}
+{% endif %}
 {% if r.sent_at %}<p>Reported sent {{ r.sent_at|namtime }}</p>{% endif %}
-{% if r.checked or r.reviewed_at %}<p>{{ 'Verified' if r.status=='approved' else 'Reviewed' }} {{ (r.checked or r.reviewed_at)|namtime }}</p>{% endif %}
+{% if r.checked or r.reviewed_at %}<p>{{ 'Verified' if r.status=='approved' else 'Auto-cancelled' if r.status=='cancelled' or r.state=='cancelled' else 'Reviewed' }} {{ (r.checked or r.reviewed_at)|namtime }}</p>{% endif %}
 {% if r.reason %}<p>{{ r.reason }}</p>{% endif %}
 {% if r.kind=='deposit' %}
 {% if r.state=='issued' %}
@@ -99,8 +102,10 @@
 <form method="post" action="/wallet/deposit/{{ r.ref }}">{{ csrf() }}
 <button class="submit" name="action" value="sent">I sent the money</button>
 <button name="action" value="cancel">Cancel unsent deposit</button></form>
-{% endif %}
 <a href="/wallet/deposit/{{ r.ref }}.pdf">Download instructions PDF · Not proof of payment</a>
+{% elif r.status=='pending' %}<p>Awaiting finance confirmation. Do not send money again.</p>
+{% elif r.status=='cancelled' or r.state=='cancelled' %}<p>Start a new request only if you haven’t sent money. If you paid, contact support with this reference first.</p>
+{% endif %}
 {% else %}
 <p>10% fee N${{ r.coins }} · Net payout N${{ r.coins*9 }}</p>
 {% if r.state=='rejected' %}<p>Reserved coins returned. No fee charged.</p>{% endif %}
@@ -132,4 +137,4 @@
 {% endif %}
 </section>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="/static/js/topups.js?v=3" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/js/topups.js?v=5" defer></script>{% endblock %}

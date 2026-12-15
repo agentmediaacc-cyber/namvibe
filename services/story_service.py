@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from services.discovery_policy import public_account_sql, feed_avatar_sql
+from services.discovery_policy import public_account_sql, feed_avatar_sql, HOME_MEMBER_SQL
 
 STORY_PRIVACIES = {"public", "followers", "friends", "close_friends", "private"}
 
@@ -63,7 +63,7 @@ def list_story_rail(conn, viewer_id: int | None, limit: int = 100, *, story_id=N
         JOIN users u ON u.id = s.user_id
         LEFT JOIN social_media_uploads su ON su.id = s.media_id
         WHERE COALESCE(s.expires_at, s.created_at + INTERVAL '24 hours') > NOW()
-          AND u.username <> ''
+          AND u.username <> '' AND {HOME_MEMBER_SQL}
           AND (s.user_id = %s OR ({public_account_sql('u')}
           AND COALESCE((SELECT pp.discoverable FROM profile_privacy pp WHERE pp.user_id=u.id), TRUE)
           AND COALESCE((SELECT pc.profile_status FROM profile_core pc WHERE pc.user_id=u.id),'active')='active'

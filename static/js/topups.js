@@ -26,3 +26,20 @@
   });
   update();
 })();
+
+document.querySelectorAll('[data-deposit-time]').forEach(timer => {
+  const until = performance.now() + Number(timer.dataset.depositTime);
+  function tick() {
+    const seconds = Math.ceil((until - performance.now()) / 1000);
+    if (seconds <= 0) {
+      timer.textContent = 'Time ended. Checking confirmation…';
+      timer.closest('article').querySelectorAll('button').forEach(btn => btn.disabled = true);
+      if (location.pathname === '/wallet/top-up') location.reload();
+      else timer.textContent = 'Time ended. Refresh to see the final status.';
+      return;
+    }
+    timer.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' remaining';
+    setTimeout(tick, 500);
+  }
+  tick();
+});

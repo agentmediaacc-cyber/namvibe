@@ -14,7 +14,7 @@
       <h2>Verify incoming payments</h2>
       <p>Match each request to a settled payment in the designated receiving account. Check the sender, time and amount. Use the provider’s unique transaction ID once. Never enter a withdrawal code.</p>
       <p>The reference and PDF are not payment evidence. The time shown is when the member reported sending.</p>
-      <p>Oldest 50 pending requests and 20 recent decisions · Namibia time</p>
+      <p>Only finance confirmation within 5 minutes credits a deposit. Oldest 50 pending requests and 20 recent decisions · Namibia time</p>
     </header>
     <a href="/admin/finance/payouts">Withdrawals &amp; company bank account →</a>
   {% endif %}
@@ -24,14 +24,15 @@
   </details>
   {% endif %}
   <h2>{{ 'Payment requests' if owner else 'Recent requests' }}</h2>
-  {% for id,username,amount,coins,method,suffix,paid,status,reason,checked in rows %}
+  {% for id,username,amount,coins,method,suffix,paid,status,reason,checked,created_at in rows %}
   <article class="w-box">
     <div class="w-row"><strong>#{{ id }} {% if owner %}@{{ username }}{% endif %}</strong><b>{{ status|capitalize }}</b></div>
     <h2>N${{ amount }} · {{ coins }} Vibe coin{{ 's' if coins != 1 }}</h2>
     <p>{{ methods[method] }} · •••• {{ suffix }} · {{ paid }}</p>
-    {% if checked %}<p>{{ refs[id][0] if id in refs else 'Earlier request' }} · {{ 'Verified' if status=='approved' else 'Reviewed' }} {{ checked|namtime }}</p>{% endif %}
+    {% if checked %}<p>{{ refs[id][0] if id in refs else 'Earlier request' }} · {{ 'Verified' if status=='approved' else 'Auto-cancelled' if status=='cancelled' else 'Reviewed' }} {{ checked|namtime }}</p>{% endif %}
     {% if reason %}<p>{{ reason }}</p>{% endif %}
     {% if owner and status == 'pending' %}
+    {% with issued=refs[id][2] if id in refs else created_at %}{% include 'deposit_timer.html' %}{% endwith %}
     <form method="post" action="/admin/finance/topups/{{ id }}" autocomplete="off">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       {% if id in refs %}
@@ -60,3 +61,4 @@
   {% else %}<p>No payment requests yet.</p>{% endfor %}
 </section>
 {% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/js/topups.js?v=5" defer></script>{% endblock %}

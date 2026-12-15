@@ -4,7 +4,7 @@ import re
 import json
 from datetime import datetime, timezone
 from urllib.parse import urlparse
-from services.discovery_policy import public_account_sql, feed_avatar_sql
+from services.discovery_policy import public_account_sql, feed_avatar_sql, HOME_MEMBER_SQL
 
 logger = logging.getLogger(__name__)
 
@@ -967,7 +967,7 @@ def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, as
 
 def guest_posts_cursor(conn, limit=6, offset=0):
     visibility, params = _collection_visibility_clause(None)
-    return _feed_cursor(conn, None, visibility, params, limit, offset)
+    return _feed_cursor(conn, None, f"({visibility}) AND {HOME_MEMBER_SQL}", params, limit, offset)
 
 
 def _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, *, ascending=False):
@@ -1198,6 +1198,7 @@ def home_stream_page(conn, viewer_id, mode, cursor, newer=False, *, offset=0):
         comparison = ">" if newer else "<"
         where = f"({where}) AND (p.created_at, p.id) {comparison} (%s, %s)"
         params += list(cursor)
+    where = f"({where}) AND {HOME_MEMBER_SQL}"
     return _feed_query(conn, viewer_id, where, params, limit=7, offset=offset, ascending=newer)
 
 

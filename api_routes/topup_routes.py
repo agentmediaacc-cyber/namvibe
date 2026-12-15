@@ -8,6 +8,7 @@ from psycopg.errors import UniqueViolation
 
 from api_routes import staff_admin_routes as staff
 from services.wallet_service import credit_wallet
+from services.deposit_window import expire, deadline, on_timeout
 
 bp = Blueprint("topups", __name__)
 ZONE = ZoneInfo("Africa/Windhoek")
@@ -15,7 +16,7 @@ METHODS = {"ewallet": "eWallet", "fnb": "FNB Pay to Cell", "blue": "Blue Wallet"
 REASONS = ("Payment not found", "Amount does not match", "Sender details do not match", "Payment already credited")
 FIELDS = """SELECT t.id,u.username,t.amount_nad,t.coins,t.method,t.sender_suffix,
             to_char(t.paid_at AT TIME ZONE 'Africa/Windhoek','DD Mon YYYY HH24:MI'),
-            t.status,t.reason,t.reviewed_at FROM wallet_topups t JOIN users u ON t.user_id=u.id """
+            t.status,t.reason,t.reviewed_at,t.created_at FROM wallet_topups t JOIN users u ON t.user_id=u.id """
 
 
 def page(**values):
@@ -37,6 +38,7 @@ def queue():
     if denied:
         return denied
     with staff._db() as db:
+        expire(db)
         rows = db.execute(FIELDS + "WHERE t.status='pending' ORDER BY t.id LIMIT 50").fetchall()
         rows += db.execute(FIELDS + "WHERE t.status<>'pending' ORDER BY t.reviewed_at DESC LIMIT 20").fetchall()
         from services.wallet_vault import unseal
@@ -46,7 +48,8 @@ def queue():
         refs = {key: (ref, unseal(ref, blob) if key in pending else None, issued, sent) for key,ref,blob,issued,sent in db.execute(
             "SELECT topup_id,ref,details,created_at,sent_at FROM wallet_requests WHERE topup_id=ANY(%s)",
             ([row[0] for row in rows],)).fetchall()}
-    return page(rows=rows, owner=True, refs=refs, outstanding=outstanding)
+        server_now = db.execute("SELECT clock_timestamp()").fetchone()[0]
+    return page(rows=rows, owner=True, refs=refs, outstanding=outstanding, deadline=deadline, server_now=server_now)
 
 
 def decide(db, context, key):
@@ -58,6 +61,8 @@ def decide(db, context, key):
     actor = int(context["user_id"])
     if uid == actor:
         abort(403)
+    if status == "cancelled":
+        return "Deposit expired. No coins credited."
     if status != "pending":
         return "Already reviewed. No change made."
     action = request.form.get("action")
@@ -97,12 +102,14 @@ def decide(db, context, key):
 
 
 @bp.post("/admin/finance/topups/<int:key>")
+@on_timeout("/admin/finance/topups")
 def review(key):
     context, denied = staff._require_owner()
     if denied:
         return denied
     try:
         with staff._db() as db:
+            expire(db)
             message = decide(db, context, key)
     except UniqueViolation as exc:
         if exc.diag.constraint_name != "wallet_topups_receipt_hash_key":

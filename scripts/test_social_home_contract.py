@@ -116,3 +116,11 @@ def test_guest_feed_waits_for_pipeline_before_fetching(monkeypatch):
     with mod.app.test_request_context("/api/home/guest-feed"):
         assert 'id="discover-stream"' in mod._guest_feed_html(0)
     conn.cursor.return_value.fetchall.assert_called_once()
+
+
+def test_no_simulations_in_production_home():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    for page in [render_home(),render_home(True),(root/'templates/login.html').read_text(),(root/'api_routes/home_assets.py').read_text()]:
+        for marker in ('guest-tour','guest_tour.html','nv-tour','data-spot-feed','cast/slots','Try a demo'):
+            assert marker not in page

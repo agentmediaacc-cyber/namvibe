@@ -12,6 +12,7 @@ from api_routes import staff_admin_routes as staff
 from api_routes.topup_routes import METHODS
 from services import wallet_vault as vault, wallet_risk as risk
 from services.wallet_service import credit_wallet, debit_wallet
+from services.deposit_window import expire, deadline, on_timeout
 
 bp = Blueprint("vault", __name__)
 PHONE = "+264 81 261 3261"
@@ -138,8 +139,8 @@ def create(db, uid, kind, bank):
             raise ValueError("Please wait for the pending payment review.")
         data = details(form)
         data["destination"] = bank if method == "bank" else {"phone": PHONE}
-        db.execute("""INSERT INTO wallet_requests(ref,user_id,kind,method,coins,details,state)
-            VALUES(%s,%s,'deposit',%s,%s,%s,'issued')""",
+        db.execute("""INSERT INTO wallet_requests(ref,user_id,kind,method,coins,details,state,created_at)
+            VALUES(%s,%s,'deposit',%s,%s,%s,'issued',clock_timestamp())""",
             (ref, uid, method, int(amount)//10, vault.seal(ref, data)))
         return "Deposit instructions ready. Transfer once, then mark your payment sent."
     raw = form.get("coins", "")
@@ -166,6 +167,8 @@ def flow(kind):
     uid = session["user_id"]
     try:
         with staff._db() as db:
+            if kind == "deposit":
+                expire(db)
             bank = destination(db)
             if request.method == "POST":
                 # Serialize requests from multiple sessions before checking limits.
@@ -183,6 +186,7 @@ def flow(kind):
                 WHERE t.user_id=%s AND r.ref IS NULL ORDER BY t.id DESC LIMIT 10""",
                 (uid,)).fetchall() if kind=="deposit" else []
             ongoing = ongoing or any(row[2]=="pending" for row in earlier)
+            server_now = db.execute("SELECT clock_timestamp()").fetchone()[0]
             for row in rows:
                 if row["state"] == "issued":
                     row["info"] = vault.unseal(row["ref"], row["details"])
@@ -193,7 +197,7 @@ def flow(kind):
         flash(str(exc))
         return redirect(request.path, 303)
     return render_template("vault.html", mode=kind, bank=bank, methods=METHODS, rows=rows,
-                           ongoing=ongoing, earlier=earlier, balance=balance, eligible=eligible)
+                           ongoing=ongoing, earlier=earlier, deadline=deadline, server_now=server_now, balance=balance, eligible=eligible)
 
 
 @bp.route("/wallet/withdraw", methods=["GET","POST"])
@@ -202,13 +206,15 @@ def withdraw():
 
 
 @bp.post("/wallet/deposit/<ref>")
+@on_timeout("/wallet/top-up")
 def sent(ref):
     uid = session["user_id"]
     with staff._db() as db:
+        expire(db)
         row = db.execute("""SELECT method,coins,details FROM wallet_requests WHERE user_id=%s
             AND ref=%s AND state='issued' FOR UPDATE""", (uid, ref)).fetchone()
         if not row:
-            abort(409)
+            return "Deposit closed. Check status before making another payment.",409
         method, coins, blob = row
         if request.form.get("action") == "cancel":
             db.execute("UPDATE wallet_requests SET state='cancelled' WHERE ref=%s", (ref,))
@@ -226,11 +232,14 @@ def sent(ref):
 def invoice(ref):
     from services.deposit_pdf import instructions
     with staff._db() as db:
+        expire(db)
         with db.cursor(row_factory=dict_row) as cur:
             row = cur.execute(FIELDS + "WHERE r.ref=%s AND r.user_id=%s AND r.kind='deposit'",
                               (ref, session["user_id"])).fetchone()
     if not row:
         abort(404)
+    if row["state"] != "issued":
+        return "These payment instructions are closed. Check your wallet before sending money.",410
     data = vault.unseal(ref, row["details"])
     return send_file(BytesIO(instructions(row, data, METHODS[row["method"]])),
                      mimetype="application/pdf", as_attachment=True, download_name=f"NamVibe-{ref}.pdf")

@@ -34,7 +34,7 @@ from redis.retry import Retry
 from redis.backoff import NoBackoff
 from scripts.run_migrations import validate_runtime_migration_state
 from extensions import socketio
-from services.discovery_policy import public_account_sql, feed_avatar_sql
+from services.discovery_policy import public_account_sql, feed_avatar_sql, HOME_MEMBER_SQL
 from flask import (
     Flask, render_template, request, redirect, url_for,
     session, jsonify, abort, flash, has_request_context, g, send_file
@@ -1539,7 +1539,7 @@ def homepage():
                             AND u.account_status NOT IN ('suspended','blocked','rejected','deactivated','inactive','deleted')
                             AND (pc.user_id IS NULL OR pc.profile_status='active')
                             AND NOT EXISTS (SELECT 1 FROM profile_blocked pb WHERE (pb.blocker_id=%s AND pb.blocked_id=u.id) OR (pb.blocker_id=u.id AND pb.blocked_id=%s))
-                            AND """ + public_account_sql("u") + """
+                            AND """ + public_account_sql("u") + " AND " + HOME_MEMBER_SQL + """
                             ORDER BY u.created_at DESC LIMIT 20) t))""", (uid,uid,uid,uid,uid))
                     from api_routes.guest_editions import homepage_editions_cursor
                     official = homepage_editions_cursor(conn)

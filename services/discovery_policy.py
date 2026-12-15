@@ -26,6 +26,10 @@ def public_internal_account_sql(alias: str = "u") -> str:
     )
 
 
+# Homepage content must not include disposable QA authors, even with ordinary usernames.
+HOME_MEMBER_SQL = "COALESCE(u.email,'') NOT ILIKE '%%@example.test' AND " + public_internal_account_sql("u")
+
+
 PUBLIC_ACCOUNT_STATUS_SQL = (
     "COALESCE({alias}.account_status, 'active') NOT IN "
     "('suspended', 'blocked', 'rejected', 'deactivated', 'inactive', 'deleted')"

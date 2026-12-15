@@ -1,0 +1,2 @@
+<p>Finance must confirm by <strong>{{ deadline(issued)|namtime }}</strong></p>
+<strong role="timer" data-deposit-time="{{ ((deadline(issued)-server_now).total_seconds()*1000)|int }}">Waiting for finance confirmation</strong>

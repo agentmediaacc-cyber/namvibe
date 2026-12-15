@@ -1,4 +1,5 @@
 from io import BytesIO
+from services.deposit_window import deadline
 from zoneinfo import ZoneInfo
 
 from reportlab.lib.pagesizes import A4
@@ -32,20 +33,21 @@ def instructions(row, data, method):
     c.restoreState()
     line(44,652,f"N${row['coins']*10:,}    /    {row['coins']:,} Vibe coins",22,"#6037c1",True)
     values = [("Issued in Namibia", row["created_at"].astimezone(ZoneInfo("Africa/Windhoek")).strftime("%d %b %Y  %H:%M:%S CAT")),
+              ("Confirm by", deadline(row["created_at"]).astimezone(ZoneInfo("Africa/Windhoek")).strftime("%d %b %Y  %H:%M:%S CAT")),
               ("Member", "@"+row["username"]), ("Sender", data["name"]), ("Mobile",data["phone"]),
               ("Channel",method), ("Rate","N$10 per Vibe coin")]
     labels = dict(name="Beneficiary",phone="Send to",bank="Bank",branch="Branch code",account="Account number",account_type="Account type")
     values.extend((labels[k],v) for k,v in data["destination"].items())
     for i,(label,value) in enumerate(values):
-        y=608-i*26
+        y=608-i*24
         line(44,y,label,10,"#605a75")
         line(195,y,value,12,bold=True)
     line(44,294,"DEPOSIT ONLY   /   NOT A RECEIPT, PAYSLIP OR TAX INVOICE",13,"#9a382b",True)
     rules = [
         "Check that this request is still open in your wallet before sending any money.",
         "Transfer the exact amount once outside NamVibe. Include the reference if supported.",
-        "Mark it sent in your wallet. Only confirmed funds are credited after owner review.",
-        "This document does not confirm a transfer or entitle anyone to a credit or payout.",
+        "Mark it sent immediately. Finance must confirm within 5 minutes or the request cancels.",
+        "If you sent money and this expires, contact support. Do not pay twice.",
         "Deposits cannot be withdrawn. Only remaining paid gift earnings can be redeemed.",
         "Balance must exceed 20 coins. Minimum 2 coins. N$20–100 gross via eWallet, above by bank.",
         "NamVibe deducts 10% for processing and maintenance. You receive N$9 per eligible coin.",
