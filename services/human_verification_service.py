@@ -442,7 +442,15 @@ def submit_human_verification(conn, user_id, provider=None, ip=""):
     if current == HV_PENDING and prov.name == "namvibe_human":
         challenge = _challenge_row(conn, user_id, for_update=True)
         now = _utcnow()
-        if (challenge and challenge["status"] == "pending"
+        # A turn cannot be submitted outside its server timing window.
+        # On resume, replace a timed-out turn instead of returning a dead step.
+        turn_expired = False
+        if challenge and challenge["status"] == "pending" and not challenge.get("pending_evidence_type"):
+            sequence = challenge["challenge_sequence"]
+            index = challenge["current_step"]
+            if index < len(sequence) and sequence[index] in ("TURN_LEFT","TURN_RIGHT"):
+                turn_expired = (_naive(now)-_naive(challenge["step_started_at"])).total_seconds() > 10
+        if (challenge and not turn_expired and challenge["status"] == "pending"
                 and challenge["expires_at"]
                 and _naive(now) <= _naive(challenge["expires_at"])
                 and (reg.get("human_provider_reference") or "")
@@ -786,7 +794,7 @@ def store_namvibe_human_evidence(conn, user_id, evidence_type, challenge_nonce, 
                 "VALUES (%s,%s,%s,%s,%s,%s,%s)",
                 (row["id"], user_id, evidence_type, relative, stored_mime, len(data), digest),
             )
-            cur.execute("UPDATE namvibe_human_challenge SET pending_evidence_type=NULL WHERE id=%s", (row["id"],))
+            cur.execute("UPDATE namvibe_human_challenge SET pending_evidence_type=NULL, step_started_at=clock_timestamp() WHERE id=%s", (row["id"],))
     except Exception:
         try:
             path.unlink(missing_ok=True)

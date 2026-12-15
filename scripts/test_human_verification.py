@@ -513,6 +513,13 @@ class TestAdminApprovalGate:
         _login_session(client, uid, username)
         headers = {"X-CSRF-Token": "test-csrf-token-value"}
         try:
+            # The member gate also requires policy consent and completed onboarding.
+            assert client.post("/api/posts/create",json={"content":"hi"},headers=headers).status_code == 403
+            with _db() as db:
+                assert db.info.dbname.endswith("_test")
+                for key in ("terms","privacy","safety","verification_disclosure"):
+                    db.execute("INSERT INTO registration_consent(user_id,policy_key,policy_version) VALUES(%s,%s,'qa')",(uid,key))
+                db.execute("INSERT INTO profile_onboarding(user_id,completed) VALUES(%s,true)",(uid,))
             resp = client.post("/api/posts/create", json={"content": "hi"}, headers=headers)
             assert resp.status_code != 403
         finally:
@@ -841,8 +848,24 @@ class TestAdminReviewSurface:
 
     ADMIN_HEADERS = {"X-CSRF-Token": "test-csrf-token-value"}
 
-    def _admin_session(self, client, uid, username):
-        _login_session(client, uid, username, role="admin")
+    @pytest.fixture
+    def reviewer(self):
+        uid, name = _funnel_user("verified","passed",provider=FAKE_PROVIDER_NAME,reference=_unique("staff"))
+        try:
+            self._grant_review(uid)
+            yield uid, name
+        finally:
+            _cleanup([uid])
+
+    def _grant_review(self, uid):
+        with _db() as db:
+            assert db.info.dbname.endswith("_test")
+            db.execute("INSERT INTO staff_accounts(user_id,role_code,status) VALUES (%s,'admin','active')",(uid,))
+
+    def test_role_string_is_not_review_authority(self):
+        client = app.test_client()
+        _login_session(client,999999001,"adminuser",role="admin")
+        assert client.get("/admin/review/registrations").status_code == 403
 
     def _approved_target(self):
         return _funnel_user("pending_admin_review", "passed",
@@ -882,10 +905,10 @@ class TestAdminReviewSurface:
         finally:
             _cleanup([uid, target_uid])
 
-    def test_admin_approves_passed_with_reference(self):
+    def test_admin_approves_passed_with_reference(self, reviewer):
         target_uid, _ = self._approved_target()
         client = app.test_client()
-        self._admin_session(client, 999999001, "adminuser")
+        _login_session(client, *reviewer)
         try:
             resp = client.post(f"/admin/review/registrations/{target_uid}/approve",
                                headers=self.ADMIN_HEADERS)
@@ -903,10 +926,10 @@ class TestAdminReviewSurface:
         finally:
             _cleanup([target_uid])
 
-    def test_admin_approval_refused_for_non_passed_states(self):
+    def test_admin_approval_refused_for_non_passed_states(self, reviewer):
         target_uid, _ = _funnel_user("pending_admin_review", "required")
         client = app.test_client()
-        self._admin_session(client, 999999002, "adminuser")
+        _login_session(client, *reviewer)
         try:
             resp = client.post(f"/admin/review/registrations/{target_uid}/approve",
                                headers=self.ADMIN_HEADERS)
@@ -922,7 +945,8 @@ class TestAdminReviewSurface:
     def test_admin_cannot_self_approve(self):
         target_uid, username = self._approved_target()
         client = app.test_client()
-        self._admin_session(client, target_uid, username)
+        self._grant_review(target_uid)
+        _login_session(client, target_uid, username)
         try:
             resp = client.post(f"/admin/review/registrations/{target_uid}/approve",
                                headers=self.ADMIN_HEADERS)
@@ -931,20 +955,20 @@ class TestAdminReviewSurface:
         finally:
             _cleanup([target_uid])
 
-    def test_approve_requires_csrf(self):
+    def test_approve_requires_csrf(self, reviewer):
         target_uid, _ = self._approved_target()
         client = app.test_client()
-        self._admin_session(client, 999999003, "adminuser")
+        _login_session(client, *reviewer)
         try:
             resp = client.post(f"/admin/review/registrations/{target_uid}/approve")
             assert resp.status_code == 403
         finally:
             _cleanup([target_uid])
 
-    def test_queue_lists_only_pending_and_omits_pii(self):
+    def test_queue_lists_only_pending_and_omits_pii(self, reviewer):
         target_uid, _ = self._approved_target()
         client = app.test_client()
-        self._admin_session(client, 999999004, "adminuser")
+        _login_session(client, *reviewer)
         try:
             resp = client.get("/admin/review/registrations")
             assert resp.status_code == 200
@@ -1029,3 +1053,32 @@ class TestPrivacyHardening:
             assert FAKE_SECRET not in resp.get_data(as_text=True)
         finally:
             _cleanup([uid])
+
+def test_first_party_camera_resume_and_turn_timeout(monkeypatch):
+    monkeypatch.setenv("HUMAN_VERIFICATION_PROVIDER","namvibe_human")
+    monkeypatch.setenv("NAMVIBE_HUMAN_ENABLED","1")
+    with _db() as conn:
+        assert conn.info.dbname.endswith("_test")
+    uid,name = _funnel_user("registered","required","namvibe_human")
+    try:
+        c=app.test_client()
+        _login_session(c,uid,name)
+        assert c.get("/auth/verify").status_code==200
+        html=c.get("/auth/verify/human")
+        assert html.status_code==200 and html.data.count(b'id="btn-human-submit"')==1
+        assert b'camera-scanline' not in html.data
+        def start():
+            result=c.post("/auth/register/human/submit",json={},
+                          headers={"X-CSRF-Token":"test-csrf-token-value"})
+            assert result.status_code==200
+            return result.json["challenge"]
+        initial=start()
+        assert initial["step"]=="CENTER"
+        assert start()["challenge_nonce"]==initial["challenge_nonce"]
+        with _db() as conn:
+            conn.execute("""UPDATE namvibe_human_challenge SET current_step=1,
+                step_started_at=now()-interval '20 seconds' WHERE user_id=%s""",(uid,))
+        fresh=start()
+        assert fresh["step"]=="CENTER" and fresh["challenge_nonce"]!=initial["challenge_nonce"]
+    finally:
+        _drop_user(uid)

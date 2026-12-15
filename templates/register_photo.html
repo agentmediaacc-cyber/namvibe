@@ -5,7 +5,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Put a face to your vibe | {{ app_name }}</title>
   <link rel="stylesheet" href="/static/css/app.css">
-  <link rel="stylesheet" href="/static/css/register.css">
+  <link rel="stylesheet" href="/static/css/register.css?v=scan16">
 </head>
 <body class="page-auth page-auth--photo">
   <main class="photo-onboarding" aria-labelledby="photo-title">
@@ -13,20 +13,16 @@
     <div class="photo-onboarding__card">
       <div class="photo-onboarding__eyebrow">One last step to meet your people</div>
       <h1 id="photo-title">Let’s put a face to your vibe</h1>
-      <p class="photo-onboarding__intro">Use a recent, clear photo with just you in the frame. Your first photo is reviewed privately before it appears to other members.</p>
-      <div class="photo-onboarding__notice" role="note">
-        <strong>Your photo stays protected.</strong>
-        <span>It is used for your profile and moderation review — never as a public security document.</span>
-      </div>
+      <p class="photo-onboarding__intro">Choose a recent photo of just you. Your browser checks the photo for a face before upload. Your first photo is reviewed privately before it appears to other members.</p>
       {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
       <form method="post" enctype="multipart/form-data" class="photo-form" id="photo-form">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <label class="photo-dropzone" for="photo-input">
           <span class="photo-dropzone__preview" id="photo-preview" aria-live="polite">
             <span class="photo-dropzone__icon" aria-hidden="true">＋</span>
-            <span>Take a photo or choose one</span>
+            <span>Choose your photo</span>
           </span>
-          <input id="photo-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="user" required>
+          <input id="photo-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
         </label>
         <p class="photo-form__hint">Good light helps. Please remove sunglasses and heavy face coverings where practical.</p>
         <label class="photo-consent"><input type="checkbox" name="photo_ack" value="1" required> <span>I understand this is a private moderation photo and I’m choosing this image for my profile.</span></label>
@@ -36,32 +32,13 @@
         <input type="hidden" name="accept_photo" value="0" id="accept-photo">
         <div class="photo-form__actions">
           <button class="btn btn--primary btn--large" type="submit" id="use-photo" disabled>Use this photo</button>
-          <button class="btn btn--ghost" type="button" onclick="window.history.back()">Back</button>
+
         </div>
       </form>
     </div>
   </main>
-  <script>
-  (function () {
-    const input = document.getElementById('photo-input');
-    const preview = document.getElementById('photo-preview');
-    const submit = document.getElementById('use-photo');
-    const accept = document.getElementById('accept-photo');
-    const form = document.getElementById('photo-form');
-    if (!input) return;
-    input.addEventListener('change', function () {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      preview.innerHTML = '<img src="' + url + '" alt="Selected profile photo preview"><span>Looking good?</span>';
-      submit.disabled = false;
-      accept.value = '1';
-    });
-    form.addEventListener('submit', function () {
-      submit.disabled = true;
-      submit.textContent = 'Saving your profile…';
-    });
-  }());
-  </script>
+  <script src="/static/js/namvibe-landmark-geometry.js" defer></script>
+  <script src="/static/js/namvibe-local-landmarker.js?v=scan16" defer></script>
+  <script src="/static/js/register-photo.js?v=scan16" defer></script>
 </body>
 </html>

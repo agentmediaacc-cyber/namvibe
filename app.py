@@ -915,7 +915,7 @@ def _set_security_headers(resp):
     # bundle contains optional utilization telemetry code. The page still
     # permits local WASM compilation and camera preview, but cannot establish
     # third-party fetch/XHR/WebSocket/EventSource/beacon connections.
-    if request.path == "/auth/verify/human":
+    if request.path in ("/auth/verify/human", "/auth/register/photo"):
         resp.headers.setdefault(
             "Content-Security-Policy",
             "; ".join([

@@ -18,7 +18,7 @@
 
   function initialize() {
     if (state.promise) return state.promise;
-    state.promise = import(PACKAGE_PATH).then(function (visionApi) {
+    var active = state.promise = import(PACKAGE_PATH).then(function (visionApi) {
       return visionApi.FilesetResolver.forVisionTasks(WASM_PATH).then(function (vision) {
         state.vision = vision;
         return visionApi.FaceLandmarker.createFromOptions(vision, {
@@ -33,9 +33,14 @@
         });
       });
     }).then(function (landmarker) {
+      if (state.promise !== active) {
+        landmarker.close();
+        throw new Error("Camera stopped");
+      }
       state.landmarker = landmarker;
       return true;
     }).catch(function (error) {
+      if (state.promise !== active) throw error;
       state.promise = null;
       state.landmarker = null;
       throw error;

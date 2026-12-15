@@ -621,7 +621,7 @@ def registration_human_start():
         pipe = get_pipeline_status(conn, uid)
         if pipe["human_passed"]:
             conn.rollback()
-            return redirect(url_for("registration_bp.registration_whatsapp_page"))
+            return redirect(url_for("registration_bp.registration_verify"))
         from services.human_verification_service import begin_human_verification, get_provider
         if not get_provider().is_configured():
             conn.rollback()
@@ -653,7 +653,7 @@ def registration_verify_human():
         from services.human_verification_service import get_provider
         human_configured = bool(get_provider().is_configured())
     if pipeline["human_passed"]:
-        return redirect(url_for("registration_bp.registration_whatsapp_page"))
+        return redirect(url_for("registration_bp.registration_verify"))
     return render_template(
         "verify_camera.html",
         pipeline=pipeline,

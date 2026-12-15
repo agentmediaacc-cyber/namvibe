@@ -11,10 +11,10 @@
   var evidenceConsent = document.getElementById("human-evidence-consent");
   var progressBar = document.getElementById("challenge-progress-bar");
   var progress = document.getElementById("challenge-progress");
-  var stream = null, running = false, challenge = null, objectSent = false;
-  var streak = 0, streakStep = null, lastInference = 0, latestPose = null;
+  var stream = null, running = false, challenge = null;
+  var streak = 0;
   var baseline = null, movementStarted = 0, peakDelta = 0, maxSupport = 0, sampleCount = 0;
-  var REQUIRED_CENTER_FRAMES = 5, REQUIRED_MOTION_FRAMES = 4, MIN_CONFIDENCE = 0.6;
+  var MIN_CONFIDENCE = 0.70;
 
   function csrfToken() { var el = document.querySelector('meta[name="csrf-token"]'); return el ? el.getAttribute("content") : ""; }
   function status(text, kind) {
@@ -23,85 +23,129 @@
     statusEl.classList.remove("is-error", "is-ok");
     if (kind) statusEl.classList.add("is-" + kind);
   }
-  function stopCamera() {
+  function resetMotion() { streak=movementStarted=peakDelta=maxSupport=sampleCount=0; }
+  const stage = video.closest('.camera-stage');
+  const stopBtn = document.getElementById('btn-camera-stop');
+  const consentRow = evidenceConsent.closest('label');
+  let generation = 0, lastVideoTime = -1, changedAt = 0, turnStarted = 0;
+  let requestController;
+  function release() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+    stage.classList.remove('detected');
+    stopBtn.hidden = true;
+    window.NamVibeLocalLandmarker?.dispose();
+  }
+  function halt(message) {
+    generation++;
     running = false;
-    if (stream) { stream.getTracks().forEach(function (track) { track.stop(); }); stream = null; }
-    baseline = null; latestPose = null;
-    if (window.NamVibeLocalLandmarker && window.NamVibeLocalLandmarker.dispose) window.NamVibeLocalLandmarker.dispose();
+    requestController?.abort();
+    release();
+    resetMotion();
+    challenge = baseline = null;
+    evidenceConsent.checked = false;
+    consentRow.hidden = false;
+    objectGrid.hidden = true;
+    retryBtn.hidden = false;
+    retryBtn.disabled = true;
+    submitBtn.hidden = true;
+    progress.textContent = 'Confirm the photo notice to try again.';
+    status(message, 'error');
   }
-  function resetMotion() { streak = 0; streakStep = null; movementStarted = 0; peakDelta = 0; maxSupport = 0; sampleCount = 0; }
-  function postEvidence(action, evidence) {
-    return fetch("/auth/register/human/challenge", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
-      credentials: "same-origin",
-      body: JSON.stringify({ action: action, challenge_nonce: challenge.challenge_nonce,
-        step_index: challenge.step_index, evidence: evidence || {} })
-    }).then(function (res) { return res.json().then(function (body) { return { status: res.status, body: body }; }); });
+  function syncControls() {
+    submitBtn.disabled = retryBtn.disabled = running || !evidenceConsent.checked;
   }
-  function uploadCenterSnapshot() {
-    var canvas = document.createElement("canvas");
-    canvas.width = 640; canvas.height = 480;
-    var ctx = canvas.getContext("2d", { alpha: false }); ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return new Promise(function (resolve, reject) {
-      canvas.toBlob(function (blob) {
-        if (!blob) { reject(new Error("Could not capture the private security photo.")); return; }
-        var data = new FormData(); data.append("evidence_type", "center");
-        data.append("challenge_nonce", challenge.challenge_nonce); data.append("snapshot", blob, "center.jpg");
-        fetch("/auth/register/human/evidence", { method: "POST", headers: { "X-CSRF-Token": csrfToken() },
-          credentials: "same-origin", body: data
-        }).then(function (res) { return res.json().then(function (body) { return { status: res.status, body: body }; }); })
-          .then(function (result) { if (result.body.ok) resolve(result.body); else reject(new Error(result.body.error || "Security photo upload failed.")); })
-          .catch(reject);
-      }, "image/jpeg", 0.84);
-    });
+  async function send(path, body) {
+    const headers = {'X-CSRF-Token':csrfToken()};
+    if (!(body instanceof FormData)) {
+      headers['Content-Type']='application/json';
+      body=JSON.stringify(body);
+    }
+    const controller = requestController = new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),20000);
+    try {
+      const res=await fetch('/auth/register/human/'+path,{method:'POST',headers,body,
+        credentials:'same-origin',signal:controller.signal});
+      const data=await res.json();
+      if(!res.ok || !data.ok) throw new Error(data.error || 'Check interrupted. Please retry.');
+      return data;
+    } catch(e) {
+      if (e instanceof TypeError || e.name==='AbortError' || e instanceof SyntaxError)
+        throw new Error('Connection interrupted. Check your signal and retry.');
+      throw e;
+    } finally { clearTimeout(timeout); }
   }
-  function applyActionResult(result) {
-    if (result.body.ok && result.body.pending_evidence_type === "center") {
-      status("Face locked — capturing private security photo…", "ok");
-      uploadCenterSnapshot().then(function () {
-        status("Front security photo captured ✓", "ok");
-        setTimeout(function () { applyChallenge(result.body); }, 350);
-      }).catch(function (err) { status(err.message || "Security photo upload failed. Please retry.", "error"); });
+  function postEvidence(action,evidence) {
+    return send('challenge',{action,evidence,challenge_nonce:challenge.challenge_nonce,step_index:challenge.step_index});
+  }
+  function capture() {
+    const c=document.createElement('canvas');
+    const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+    c.width=Math.round(video.videoWidth*scale);
+    c.height=Math.round(video.videoHeight*scale);
+    c.getContext('2d',{alpha:false}).drawImage(video,0,0,c.width,c.height);
+    return new Promise(resolve=>c.toBlob(resolve,'image/jpeg',0.84));
+  }
+  async function upload(blob) {
+    if (!blob) throw new Error('No photo captured. Please try again.');
+    const data=new FormData();
+    data.append('challenge_nonce',challenge.challenge_nonce);
+    data.append('evidence_type','center');
+    data.append('snapshot',blob,'center.jpg');
+    await send('evidence',data);
+  }
+  function applyChallenge(next,run) {
+    challenge=next;
+    resetMotion();
+    stage.classList.remove('detected');
+    if(next.human_passed || next.status==='passed'){
+      running=false;
+      release();
+      objectGrid.hidden=true;
+      status('Camera check complete','ok');
+      progress.textContent='Opening account review…';
+      progressBar.style.width='100%';
+      setTimeout(()=>location.replace('/auth/verify'),500);
       return;
     }
-    if (result.body.ok) applyChallenge(result.body);
-    else { resetMotion(); status(result.body.error || "The challenge step was rejected.", "error"); }
+    if(next.status!=='pending'||!next.step) throw new Error('This attempt ended. Please retry.');
+    progress.textContent='Step '+(next.step_index+1)+' of '+next.step_count;
+    progressBar.style.width=(next.step_index/next.step_count*100)+'%';
+    turnStarted=performance.now();
+    status(next.step==='TURN_LEFT'?'Turn your head right →':next.step==='TURN_RIGHT'?'← Turn your head left':next.instruction,'');
+    if(next.step!=='OBJECT') return;
+    release();
+    objectGrid.replaceChildren();
+    objectGrid.hidden=false;
+    stage.classList.add('shapes');
+    let sent=false;
+    for(const shape of ['circle','triangle','square','star','diamond','heart','hexagon','pentagon'].sort(()=>Math.random()-.5)) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='shape-target shape-target--'+shape;
+      button.setAttribute('aria-label','Tap the '+shape);
+      button.onclick=async()=>{
+        if(sent || generation!==run)return;
+        sent=true;
+        try {
+          const result=await postEvidence('OBJECT',{detector:'local_landmarker',object:shape});
+          if(run===generation)applyChallenge(result,run);
+        } catch(e) {
+          if(run!==generation)return;
+          if(e.message.includes('did not satisfy')){
+            sent=false;
+            status('Try again. '+challenge.instruction,'error');
+          } else halt(e.message);
+        }
+      };
+      objectGrid.appendChild(button);
+    }
+    objectGrid.scrollIntoView({block:'center'});
   }
   function validFace(pose) {
     return pose && pose.faceCount === 1 && pose.landmarksPresent === true &&
       pose.leftEyeVisible === true && pose.rightEyeVisible === true && pose.confidence >= MIN_CONFIDENCE;
-  }
-  function drawObjectChallenge() {
-    if (!objectGrid || !challenge || challenge.step !== "OBJECT") return;
-    objectGrid.innerHTML = ""; objectGrid.hidden = false;
-    ["circle", "triangle", "square", "star", "diamond", "heart", "hexagon", "pentagon"].sort(function () { return Math.random() - 0.5; }).forEach(function (shape) {
-      var button = document.createElement("button"); button.type = "button";
-      button.className = "shape-target shape-target--" + shape; button.setAttribute("aria-label", "Tap the " + shape);
-      button.addEventListener("click", function () {
-        if (objectSent) return; objectSent = true;
-        postEvidence("OBJECT", { detector: "local_landmarker", object: shape }).then(function (result) {
-          if (result.body.ok) applyChallenge(result.body);
-          else { objectSent = false; status(result.body.error || "That was not the requested shape. Try again.", "error"); }
-        }).catch(function () { objectSent = false; status("Could not submit the challenge.", "error"); });
-      });
-      objectGrid.appendChild(button);
-    });
-  }
-  function applyChallenge(next) {
-    challenge = next; resetMotion();
-    if (progress && challenge.step_count) {
-      progress.textContent = "Step " + Math.min(challenge.step_index + 1, challenge.step_count) + " of " + challenge.step_count;
-      if (progressBar) progressBar.style.width = Math.min(100, (challenge.step_index / challenge.step_count) * 100) + "%";
-    }
-    if (challenge.human_passed || challenge.status === "passed") {
-      status("Human verified ✓", "ok"); stopCamera();
-      setTimeout(function () { window.location.href = "/auth/verify"; }, 700); return;
-    }
-    if (challenge.status !== "pending") { status("This verification attempt has ended. Please retry.", "error"); stopCamera(); return; }
-    if (challenge.step === "RECENTER") status("Return to the center and hold still.", "");
-    else if (challenge.step === "TURN_LEFT" || challenge.step === "TURN_RIGHT") status(challenge.instruction + " — tracking movement…", "");
-    else status(challenge.instruction || "Follow the instruction on screen.", "");
-    objectSent = false; drawObjectChallenge();
   }
   function evidenceFor(step, pose, movement) {
     if (step === "CENTER") return { detector: "local_landmarker", face_count: 1, centered: pose.centered,
@@ -114,60 +158,124 @@
       valid_frame_count: sampleCount, duration_ms: Math.max(0, Math.min(2500, performance.now() - movementStarted)),
       landmarks_present: pose.landmarksPresent, confidence: pose.confidence };
   }
-  async function loop() {
-    if (!running || !challenge || challenge.step === "OBJECT") return;
-    var now = performance.now();
-    if (now - lastInference < 80) { window.setTimeout(loop, 30); return; }
-    lastInference = now;
-    var pose;
-    try { pose = window.NamVibeLocalLandmarker.analyze(video, Math.floor(now)); }
-    catch (e) { status("Local human verification stopped. Please retry.", "error"); stopCamera(); return; }
-    latestPose = pose;
-    if (pose.faceCount === 0) { resetMotion(); status("Position your face inside the frame.", ""); }
-    else if (pose.faceCount > 1) { resetMotion(); status("Only one person can be in the camera.", "error"); }
-    else if (!validFace(pose)) { resetMotion(); status("Keep your eyes and face visible in the frame.", ""); }
-    else {
-      var movement = baseline ? window.NamVibeLandmarkGeometry.compareToBaseline(pose, baseline) : null;
-      var qualifies = false;
-      if (challenge.step === "CENTER") qualifies = pose.centered && Math.abs(pose.yaw) <= 0.14;
-      else if (challenge.step === "RECENTER") qualifies = pose.centered && movement && Math.abs(movement.deltaYaw) <= 0.14 && movement.continuity;
-      else if (challenge.step === "TURN_LEFT" || challenge.step === "TURN_RIGHT") {
-        qualifies = movement && movement.continuity && movement.direction === challenge.step.replace("TURN_", "") && movement.supportingSignals >= 2;
-        if (qualifies) { peakDelta = movement.deltaYaw; maxSupport = Math.max(maxSupport, movement.supportingSignals); sampleCount++; if (!movementStarted) movementStarted = performance.now(); }
-        else { streak = 0; sampleCount = 0; movementStarted = 0; peakDelta = 0; maxSupport = 0; }
+  function guidance(pose) {
+    if (!pose.faceCount) return 'No face detected. Look at the camera in good light.';
+    if (pose.faceCount>1) return 'Only one face should be visible.';
+    if (!validFace(pose)) return 'Keep your eyes and face visible.';
+    if (pose.faceSizeRatio<0.22) return 'Face detected. Move closer.';
+    if (pose.faceSizeRatio>0.86) return 'Face detected. Move back slightly.';
+    if (!pose.centered) return 'Move your face into the oval.';
+    return '';
+  }
+  async function scan(run) {
+    while (generation===run && running && challenge.step!=='OBJECT') {
+      await new Promise(resolve=>setTimeout(resolve,95));
+      if(run!==generation)return;
+      const now=performance.now();
+      if (video.readyState<2 || video.currentTime===lastVideoTime) {
+        if(now-changedAt>5500) throw new Error('Camera paused. Reopen this page in Safari or Chrome.');
+        continue;
       }
-      if (streakStep !== challenge.step) { streakStep = challenge.step; streak = 0; }
-      if (qualifies) streak++; else if (challenge.step !== "TURN_LEFT" && challenge.step !== "TURN_RIGHT") streak = 0;
-      status(qualifies ? (challenge.step === "CENTER" ? "Hold still — scanning…" : "Hold…") : (challenge.instruction || "Follow the instruction."), qualifies ? "ok" : "");
-      var needed = challenge.step === "CENTER" ? REQUIRED_CENTER_FRAMES : REQUIRED_MOTION_FRAMES;
-      if (streak >= needed) {
-        if (challenge.step === "CENTER") baseline = pose;
-        var result = await postEvidence(challenge.step, evidenceFor(challenge.step, pose, movement || { deltaYaw: 0 }));
-        applyActionResult(result);
+      changedAt=now;
+      lastVideoTime=video.currentTime;
+      stage.classList.toggle('portrait',video.videoHeight>video.videoWidth);
+      const pose=window.NamVibeLocalLandmarker.analyze(video,Math.floor(now));
+      const hint=guidance(pose);
+      stage.classList.toggle('detected',!hint);
+      const step=challenge.step;
+      const turning=step==='TURN_LEFT'||step==='TURN_RIGHT';
+      const pending=challenge.pending_evidence_type==='center';
+      if (turning && !pending && now-turnStarted>10500)
+        throw new Error('Turn timed out. Retry and follow the arrow as soon as it appears.');
+      if (hint) { resetMotion();status(hint,'');continue; }
+      if (step==='CENTER'||pending||!baseline) {
+        if(Math.abs(pose.yaw)>0.14){resetMotion();status('Look straight ahead.','');continue;}
+        status('Face detected · Hold still','ok');
+        if(++streak<5)continue;
+        baseline=pose;
+        if (step!=='CENTER'&&!pending){resetMotion();continue;}
+        status('Saving your private photo…','ok');
+        const blob=await capture();
+        if(run!==generation)return;
+        const next=pending ? challenge : await postEvidence('CENTER',evidenceFor('CENTER',pose,null));
+        if(run!==generation)return;
+        if(next.pending_evidence_type!=='center')throw new Error('Unexpected photo step. Retry.');
+        await upload(blob);
+        if(run!==generation)return;
+        applyChallenge({...next,pending_evidence_type:null},run);
+        continue;
       }
+      const movement=window.NamVibeLandmarkGeometry.compareToBaseline(pose,baseline);
+      if(step==='RECENTER'){
+        if(!movement.continuity||Math.abs(movement.deltaYaw)>0.14){
+          resetMotion();status('Return to the center.','');continue;
+        }
+        status('Centered · Hold still','ok');
+        if(++streak<4)continue;
+      } else if(turning) {
+        // Video is mirrored. Raw image-left appears on the right of the preview.
+        const expected=step.slice(5);
+        if(!movement.continuity || movement.direction!==expected || movement.supportingSignals<2){
+          resetMotion();
+          status(expected==='LEFT'?'Turn your head right →':'← Turn your head left','');
+          continue;
+        }
+        if(!movementStarted)movementStarted=now;
+        if(now-movementStarted>2500){resetMotion();continue;}
+        if(Math.abs(movement.deltaYaw)>Math.abs(peakDelta))peakDelta=movement.deltaYaw;
+        maxSupport=Math.max(maxSupport,movement.supportingSignals);
+        status('Turn detected · Hold still','ok');
+        if(++sampleCount<4 || now-movementStarted<250) continue;
+      } else throw new Error('Unknown step. Retry.');
+      const result=await postEvidence(step,evidenceFor(step,pose,movement));
+      if(run!==generation)return;
+      applyChallenge(result,run);
     }
-    window.setTimeout(loop, 30);
   }
-  function getCamera() { return navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false }).then(function (s) { stream = s; video.srcObject = s; }); }
-  function initialize() {
-    submitBtn.disabled = true; retryBtn.hidden = true; status("Initializing secure scan…", "");
-    if (!window.NamVibeLocalLandmarker || !window.NamVibeLocalLandmarker.initialize) throw new Error("Local face-landmark engine is not available.");
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Camera is not supported on this browser.");
-    return Promise.all([window.NamVibeLocalLandmarker.initialize(), getCamera()]).then(function () {
-      status("Camera ready — approve the private snapshot notice to begin.", "ok");
-      submitBtn.disabled = !evidenceConsent || !evidenceConsent.checked;
-    });
+  async function start() {
+    if(running || !evidenceConsent.checked)return;
+    const run=++generation;
+    running=true;
+    stage.classList.remove('shapes','detected');
+    objectGrid.hidden=submitBtn.hidden=retryBtn.hidden=consentRow.hidden=true;
+    stopBtn.hidden=false;
+    progress.textContent='Preparing the camera…';
+    progressBar.style.width='0%';
+    stage.scrollIntoView({block:'center'});
+    status('Allow access to the front camera.','');
+    try {
+      if(!navigator.mediaDevices?.getUserMedia)throw new Error('Open this page directly in Safari or Chrome.');
+      const source=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+      if(run!==generation){source.getTracks().forEach(t=>t.stop());return;}
+      stream=source;
+      video.srcObject=source;
+      video.muted=true;
+      source.getVideoTracks()[0].onended=()=>{if(run===generation&&stream===source)halt('Camera disconnected.');};
+      await Promise.race([video.play(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Camera did not start. Close other camera apps and retry.')),12000))]);
+      if(run!==generation)return;
+      status('Loading face detection…','');
+      progress.textContent='The first load can take a moment.';
+      try {await Promise.race([window.NamVibeLocalLandmarker.initialize(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Timeout')),60000))]);}
+      catch {throw new Error('Face detection could not load. Check your connection and retry.');}
+      if(run!==generation)return;
+      status('Starting check…','');
+      const data=await send('submit',{});
+      if(run!==generation)return;
+      if(data.state==='passed'){location.replace('/auth/verify');return;}
+      if(!data.challenge)throw new Error('Camera check unavailable. Please retry.');
+      applyChallenge(data.challenge,run);
+      lastVideoTime=-1;
+      changedAt=performance.now();
+      await scan(run);
+    } catch(e) {
+      if(run===generation)halt(e.name==='NotAllowedError'?'Allow camera access in browser settings and retry.':
+        e.name==='NotReadableError'?'Close other camera apps and retry.':e.message||'Camera interrupted. Retry.');
+    }
   }
-  function startChallenge() {
-    submitBtn.disabled = true; status("Starting secure human challenge…", "");
-    fetch("/auth/register/human/submit", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() }, credentials: "same-origin", body: "{}" })
-      .then(function (res) { return res.json(); }).then(function (body) { if (!body.ok || !body.challenge) throw new Error(body.error || "Challenge unavailable"); running = true; applyChallenge(body.challenge); loop(); })
-      .catch(function (err) { status(err.message || "Could not start human verification.", "error"); submitBtn.disabled = false; });
-  }
-  function retry() { stopCamera(); initialize().catch(function (err) { status(err.message, "error"); retryBtn.hidden = false; }); }
-  if (submitBtn) submitBtn.addEventListener("click", startChallenge);
-  if (evidenceConsent) evidenceConsent.addEventListener("change", function () { submitBtn.disabled = !evidenceConsent.checked; });
-  if (retryBtn) retryBtn.addEventListener("click", retry);
-  initialize().catch(function (err) { status(err.message || "Human verification could not start. Please retry.", "error"); retryBtn.hidden = false; });
-  window.addEventListener("pagehide", stopCamera); window.addEventListener("beforeunload", stopCamera);
+  evidenceConsent.onchange=syncControls;
+  retryBtn.onclick=submitBtn.onclick=start;
+  stopBtn.onclick=()=>halt('Camera stopped.');
+  window.addEventListener('pagehide',()=>{if(running)halt('Camera stopped.');});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && running && stream)halt('Camera paused while away.');});
+  syncControls();
 })();

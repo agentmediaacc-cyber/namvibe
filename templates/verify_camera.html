@@ -6,15 +6,14 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Live-camera verification | {{ app_name }}</title>
   <link rel="stylesheet" href="/static/css/app.css">
-  <link rel="stylesheet" href="/static/css/register.css">
+  <link rel="stylesheet" href="/static/css/register.css?v=scan16">
 </head>
 <body class="page-auth page-camera">
   <div class="auth-wrap auth-wrap--wizard">
     <a href="/" class="back-link">← Back to {{ app_name }}</a>
     <div class="auth-card auth-card--camera">
-      <h1 class="auth-title">Live-camera human verification</h1>
-      <p class="auth-subtitle">Complete a short, professional NamVibe human check. NamVibe analyzes your camera locally on this device. One clean, straight-on private security photo is captured after the frontal baseline succeeds; it is not a profile photo and is never shared with members.</p>
-
+      <h1 class="auth-title">Camera check</h1>
+      <p class="auth-subtitle">Face the light, center your face and follow the prompts.</p>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           {% for category, message in messages %}
@@ -55,36 +54,19 @@
           <div class="camera-stage">
             <video id="camera-view" autoplay playsinline muted aria-label="Your live camera view"></video>
             <div class="camera-guide" aria-hidden="true"></div>
-            <div class="camera-scanline" aria-hidden="true"></div>
+
             <div class="camera-corners" aria-hidden="true"></div>
-            <div class="camera-status" id="camera-status" role="status" aria-live="polite">Waiting for camera…</div>
+            <div class="camera-status" id="camera-status" role="status" aria-live="polite">Camera off</div>
           </div>
 
-          <div class="verify-progress-wrap"><div class="verify-progress-bar"><span id="challenge-progress-bar"></span></div><p class="verify-progress" id="challenge-progress" role="status" aria-live="polite">Preparing challenge…</p></div>
-          <ol class="verify-checklist" start="1">
-            <li>Allow camera access when your browser asks.</li>
-            <li>Only one face may be visible and it must be large enough to read.</li>
-            <li>Follow the randomized head-movement instructions and return to center when asked.</li>
-            <li>Tap the requested shape using the keyboard or touch.</li>
-          </ol>
-
+          <div class="verify-progress-wrap"><div class="verify-progress-bar"><span id="challenge-progress-bar"></span></div><p class="verify-progress" id="challenge-progress" role="status" aria-live="polite"></p></div>
           <div id="object-grid" class="object-grid" hidden aria-label="Shape challenge"></div>
-
-          <div class="camera-accessory-notice">
-            <strong>Before you begin</strong>
-            <p>For the best security check, remove sunglasses, a cap or hat, and anything covering your eyes or face. Clear prescription glasses may remain if your eyes and landmarks are visible.</p>
-          </div>
-          <label class="privacy-consent"><input type="checkbox" id="human-evidence-consent"> <span>I understand that one private straight-on security photo may be captured for account security and moderation review. It is not a profile photo and other members cannot view it.</span></label>
-          <button type="button" class="btn btn-primary btn-full" id="btn-human-submit" disabled>
-            I'm ready — start my review
-          </button>
-          <button type="button" class="btn btn-full" id="btn-camera-retry" hidden>Retry camera setup</button>
-          <p class="field-hint" id="human-hint">
-            Camera analysis stays on this device. NamVibe does not retain continuous video,
-            face landmarks, templates or embeddings. Only the successful straight-on
-            security photo is retained privately for authorized security review; head-turn
-            measurements remain temporary in browser memory.
-          </p>
+          <label class="privacy-consent"><input type="checkbox" id="human-evidence-consent">
+            <span>I agree to send one private front-facing photo per attempt for security review, along with movement measurements. Video stays on my device.</span>
+          </label>
+          <button type="button" class="btn btn-primary btn-full" id="btn-human-submit" disabled>Start camera check</button>
+          <button type="button" class="btn btn-full" id="btn-camera-retry" hidden>Try again</button>
+          <button type="button" class="btn btn-full" id="btn-camera-stop" hidden>Stop camera</button>
         </section>
       {% endif %}
 
@@ -96,9 +78,8 @@
   </div>
   {% if configured and not pipeline.human_passed %}
   <script src="/static/js/namvibe-landmark-geometry.js" defer></script>
-  <script src="/static/js/namvibe-local-landmarker.js" defer></script>
-  <script src="/static/js/namvibe-accessory-detector.js" defer></script>
-  <script src="/static/js/verify_camera.js" defer></script>
+  <script src="/static/js/namvibe-local-landmarker.js?v=scan16" defer></script>
+  <script src="/static/js/verify_camera.js?v=scan16" defer></script>
   {% endif %}
 </body>
 </html>

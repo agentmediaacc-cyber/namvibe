@@ -34,6 +34,8 @@ def settings():
         from services.dating_policy import adult
         dob = registered_birth_date(conn,uid)
         if not adult(dob): abort(403)
+        from api_routes.identity_routes import identity_status
+        badge = identity_status(conn,uid)
         profile = load(conn,uid)
         profile["birth_date"] = dob
         if not profile.get("display_name") and session.get("dating_join_uid") != uid:
@@ -53,14 +55,14 @@ def settings():
                 for key in ('interested_in','interests'):
                     profile[key] = [v.strip() for v in form.get(key,'').split(',') if v.strip()]
                 profile['active'] = form.get('active') == '1'
-                response=make_response(render_template('matches/dating_settings.html',profile=profile,photos=photos,visibility=VISIBILITY),400)
+                response=make_response(render_template('matches/dating_settings.html',badge=badge,profile=profile,photos=photos,visibility=VISIBILITY),400)
                 response.headers['Cache-Control']='private, no-store'
                 return response
             save(conn,uid,data)
             session.pop('dating_join_uid',None)
             flash('Dating settings saved.','success')
             return redirect(url_for('dating_bp.discover' if eligible(data) else 'dating_bp.settings'), code=303)
-    response=make_response(render_template('matches/dating_settings.html',profile=profile,photos=photos,visibility=VISIBILITY))
+    response=make_response(render_template('matches/dating_settings.html',badge=badge,profile=profile,photos=photos,visibility=VISIBILITY))
     response.headers['Cache-Control']='private, no-store'
     return response
 
@@ -190,7 +192,7 @@ def verify():
     from app import _db
     with _db() as conn:
         if not eligible(load(conn,uid)): return redirect(url_for('dating_landing'))
-    response=make_response(render_template('matches/dating_verify.html'))
+    response=redirect('/profile/verification')
     response.headers['Cache-Control']='private, no-store'
     return response
 
