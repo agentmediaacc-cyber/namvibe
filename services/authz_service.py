@@ -107,3 +107,11 @@ def member_access_all(conn, user_ids):
     for uid in user_ids:
         allowed[uid] = member_access(conn, uid)
     return allowed
+
+
+def communication_access(conn, user_id):
+    """Direct communication does not require completing optional profile fields."""
+    allowed, reason = member_access(conn, user_id)
+    if reason == "onboarding_required":
+        return True, None
+    return allowed, reason

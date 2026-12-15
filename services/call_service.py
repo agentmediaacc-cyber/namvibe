@@ -69,6 +69,13 @@ def _user_can_call(conn, caller_id, callee_id):
         )
         if cur.fetchone():
             return False, "blocked"
+    from services.authz_service import communication_access
+    from services.profile_service import is_account_active, get_privacy
+    for uid in (caller_id, callee_id):
+        if not communication_access(conn, uid)[0] or not is_account_active(conn, uid):
+            return False, "restricted"
+    if get_privacy(conn, callee_id).get("allow_messages") == "nobody":
+        return False, "restricted"
     return True, ""
 
 

@@ -20,9 +20,12 @@ WITH allowed AS (
    AND s.account_status NOT IN ('blocked','suspended','rejected','deactivated','inactive','deleted')
    AND r.account_status NOT IN ('blocked','suspended','rejected','deactivated','inactive','deleted')
    AND (NOT EXISTS (SELECT FROM registration_account WHERE user_id=s.id)
-        OR (s.account_status='verified' AND EXISTS (
-            SELECT FROM profile_onboarding WHERE user_id=s.id AND completed)
+        OR (s.account_status='verified'
             AND (SELECT count(*) FROM registration_consent WHERE user_id=s.id
+                 AND policy_key IN ('terms','privacy','safety','verification_disclosure'))>=4))
+   AND (NOT EXISTS (SELECT FROM registration_account WHERE user_id=r.id)
+        OR (r.account_status='verified'
+            AND (SELECT count(*) FROM registration_consent WHERE user_id=r.id
                  AND policy_key IN ('terms','privacy','safety','verification_disclosure'))>=4))
    AND NOT EXISTS (SELECT FROM profile_moderation WHERE user_id IN (s.id,r.id)
                    AND NOT coalesce(account_status IN ('active','under_review'),false))

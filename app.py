@@ -779,6 +779,8 @@ def protect_post():
         return None
     # Profile media direct uploads bypass the general 16 MB JSON/form cap;
     # the media route applies the documented per-type limits after CSRF.
+    if request.path == "/profile/verification":
+        request.max_content_length = 9 * 1024 * 1024
     if request.path == "/profile/media/upload":
         request.max_content_length = 51 * 1024 * 1024
     if request.method in ("POST", "DELETE", "PUT"):
@@ -863,6 +865,8 @@ def enforce_member_access():
     if request.endpoint == "profile_bp.profile_view" and state.get("state") != "RESTRICTED":
         return None
     onboarding_required = state.get("state") == "ONBOARDING_REQUIRED"
+    if onboarding_required and request.blueprint == "messages_bp" and not request.path.startswith("/messages/groups"):
+        return None
     if not allowed and onboarding_required and not _is_onboarding_gated_zone(request.path):
         # Onboarding is a scoped feature gate: the setup flow and other
         # account-management surfaces must remain usable so the member can
@@ -4472,6 +4476,8 @@ from api_routes.advertising_routes import advertising_bp
 from api_routes.engagement_routes import engagement_bp
 from api_routes.whatsapp_verification_routes import whatsapp_verification_bp
 app.register_blueprint(profile_bp)
+from api_routes.identity_routes import identity_bp
+app.register_blueprint(identity_bp)
 app.register_blueprint(media_bp)
 app.register_blueprint(matching_bp)
 from api_routes.dating_routes import dating_bp

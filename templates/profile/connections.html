@@ -26,7 +26,7 @@
 
 {% block head_extra %}
 <style>.communication-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.communication-tools a,.communication-tools button{display:inline-flex;align-items:center;gap:6px}.communication-check{margin:12px 0;padding:12px;border:1px solid #8885;border-radius:12px}.communication-check p{margin:8px 0}</style>
-<script defer src="/static/js/friend-communication.js?v=20261208"></script>
+<script defer src="/static/js/friend-communication.js?v=20261208b"></script>
 {% endblock %}
 {% block content %}
 <div class="profile-page-section profile-connections" data-testid="profile-connections">
@@ -121,8 +121,9 @@
         <div class="connection-row__actions">
           {% if active_tab == 'friends' %}
             <a class="btn btn--outline btn--sm" href="/profile/@{{ item.username }}">View profile</a>
-            {% if item.message_allowed %}<a class="btn btn--outline btn--sm" href="/messages/{{ item.username }}">{{ icon('message-circle',16) }} Message</a>{% endif %}
+            {% if item.message_allowed %}<a class="btn btn--outline btn--sm" href="/messages/{{ item.username }}">{{ icon('message-circle',16) }} Message</a>
             <button type="button" class="btn btn--primary btn--sm" data-friend-call="{{ item.id }}">{{ icon('phone',16) }} Audio call</button>
+            <button type="button" class="btn btn--outline btn--sm" data-friend-call="{{ item.id }}" data-call-type="video">{{ icon('video',16) }} Video call</button>{% endif %}
             <button type="button" class="btn btn--outline btn--sm" data-connection-action="remove-friend" data-friend-id="{{ item.id }}">Remove</button>
           {% elif active_tab == 'followers' %}
             {% if item.follow_state == 'requested' %}

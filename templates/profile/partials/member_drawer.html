@@ -16,7 +16,7 @@
       <section class="profile-command__group"><a href="/profile#setup-menu">Profile setup and progress</a></section>
       {% endif %}
       <section class="profile-command__group"><h3>Explore</h3>
-        {% for path, label in [('/feed','Discover'),('/matches','Dating'),('/games','Games'),('/reels','Reels'),('/live','Live'),('/calls','Calls'),('/events','Events'),('/safety','Safety')] %}
+        {% for path, label in [('/feed','Discover'),('/dating','Dating'),('/games','Games'),('/reels','Reels'),('/live','Live'),('/calls','Calls'),('/events','Events'),('/safety','Safety')] %}
           <a href="{{ path }}">{{ label }}</a>
         {% endfor %}
       </section>
@@ -25,6 +25,6 @@
       <section class="profile-command__group"><h3>Messages</h3><a href="/messages">{{ icon('message-circle', 18) }} Inbox</a><a href="/help">{{ icon('flag', 18) }} Support</a></section>
       <section class="profile-command__group"><h3>Social</h3><a href="/communities">{{ icon('users', 18) }} Communities</a><a href="/matches/preferences">{{ icon('sliders', 18) }} Matching preferences</a></section>
       <section class="profile-command__group"><h3>Money</h3><a href="/wallet">{{ icon('wallet', 18) }} Wallet &amp; coins</a></section>
-      <section class="profile-command__group"><h3>Account</h3>{% if setup_has_registration|default(false) %}<a href="/auth/verify">{{ icon('shield', 18) }} Account verification</a>{% endif %}<a href="/profile/security">{{ icon('key', 18) }} Security &amp; active sessions</a><a href="/profile/settings">{{ icon('settings', 18) }} Settings</a><form method="POST" action="/auth/logout" class="profile-hero__menu-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">{{ icon('log-out', 18) }} Sign out</button></form></section>
+      <section class="profile-command__group"><h3>Account</h3>{% if setup_has_registration|default(false) %}<a href="/auth/verify">{{ icon('shield', 18) }} Account checks</a>{% endif %}<a href="/profile/security">{{ icon('key', 18) }} Security &amp; active sessions</a><a href="/profile/settings">{{ icon('settings', 18) }} Settings</a><form method="POST" action="/auth/logout" class="profile-hero__menu-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">{{ icon('log-out', 18) }} Sign out</button></form></section>
     </div>
   </aside>

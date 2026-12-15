@@ -1,0 +1,45 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Profile verification · NamVibe{% endblock %}
+{% block header_title %}{{ 'Document review' if reviews is defined else 'Profile verification' }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/social-profile.css?v=1">{% endblock %}
+{% block content %}
+{% if reviews is defined %}
+  {% for rid, name, created in reviews %}
+    <article class="nv-review">
+      <h2>@{{ name }}</h2>
+      <p>Submitted {{ created.strftime('%d %b %Y') }}</p>
+      <details><summary>Review document</summary>
+        <img loading="lazy" src="{{ url_for('identity.review',rid=rid) }}" alt="Submitted ID for {{ name }}">
+        <form method="post" action="{{ url_for('identity.review',rid=rid) }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <label>Feedback if declined (omit personal details)<input name="reason" maxlength="240"></label>
+          <button class="btn btn--primary" name="decision" value="approved">Approve ID</button>
+          <button class="btn btn--outline" name="decision" value="rejected">Request new photo</button>
+        </form>
+      </details>
+    </article>
+  {% else %}<div class="nv-review">No documents waiting for your review.</div>{% endfor %}
+{% else %}
+  <article class="nv-review">
+    <h2>{{ {'pending':'In review','approved':'Identity verified','rejected':'Please try again','expired':'Renew your badge'}.get(status,'Get a verified badge') }}</h2>
+    {% if status == 'approved' %}
+      <p>An admin approved your document. You can manage your badge in <a href="/profile/privacy">Privacy</a>.</p>
+    {% elif status == 'pending' %}
+      <p>Your photo is waiting for an admin. Check back here for the result.</p>
+      <form method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn--outline" name="withdraw" value="{{ record[0] }}">Withdraw and delete photo</button>
+      </form>
+    {% else %}
+      {% if status == 'rejected' %}<p>{{ record[1] or 'Please send a clear photo of your valid ID.' }}</p>{% endif %}
+      <p>Optional for chats and calls. A NamVibe admin will check your ID before a blue check appears on your profile.</p>
+      <p>Your photo stays private and is deleted after review or withdrawal.</p>
+      <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label>Photo of a government ID or passport (JPG, PNG or WebP, up to 8 MB)
+          <input type="file" name="document" accept="image/jpeg,image/png,image/webp" required></label>
+        <button class="btn btn--primary">Send for review</button>
+      </form>
+    {% endif %}
+  </article>
+{% endif %}
+{% endblock %}

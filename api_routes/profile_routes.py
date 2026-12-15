@@ -253,6 +253,8 @@ def profile_view():
                                   for friend in friend_preview))
         for friend, avatar in zip(friend_preview, avatars):
             friend["avatar"] = avatar or ""
+        from api_routes.identity_routes import identity_status
+        profile["identity_status"] = identity_status(conn, uid)
     return render_template("profile/view.html",
         profile=profile, core=core, photos=photos, prompts=prompts,
         interests=interests, goals=goals, privacy=privacy, privacy_v2=privacy_v2,
@@ -787,7 +789,7 @@ def profile_connections():
                 member.update(follow_state=state, follow_policy=policy)
         if friends:
             # These rows are confirmed friends and already passed the visibility/block checks.
-            from services.authz_service import member_access
+            from services.authz_service import communication_access as member_access
             sender_ok, active = together(conn, lambda db:member_access(db,uid),
                                         lambda db:is_account_active(db,uid))
             disabled = {row[0] for row in conn.execute(
@@ -1020,6 +1022,8 @@ def profile_public(username):
         for post in posts:
             post["display_name"] = display_name
             post["avatar"] = profile.get("avatar") or ""
+        from api_routes.identity_routes import identity_status
+        profile["identity_status"] = identity_status(conn, target_id)
     live_stream = None
     replays = []
     live_stats = {}

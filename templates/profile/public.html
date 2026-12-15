@@ -3,12 +3,8 @@
 {% block title %}{{ (profile.core.display_name if profile.core is defined and profile.core.display_name else profile.username) }} – {{ app_name }}{% endblock %}
 {% block body_class %}profile-social {% if is_own %}member-app{% endif %}{% endblock %}
 {% block profile_shell_header %}{% if is_own %}{% include 'profile/partials/member_toolbar.html' %}{% else %}<header class="member-toolbar"><div><a href="/" aria-label="Home">{{ icon('home',20) }}</a><span>Profile</span><a href="/matches" aria-label="Discover">{{ icon('compass',20) }}</a></div></header>{% endif %}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile-premium.css') }}?v=tidy4"><link rel="stylesheet" href="/static/css/posts.css?v=profile-v2"><script defer src="/static/js/friend-communication.js?v=20261208b"></script><style>.visitor-communication{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.visitor-communication .btn{display:flex;justify-content:center;align-items:center;gap:5px;min-width:0;font-size:13px;padding:10px 4px;white-space:normal}</style>{% endblock %}
-{% block header_actions %}
-  {% if not is_own and viewer_id and message_allowed|default(false) %}
-    <a href="/messages/{{ profile.username }}" title="Message" aria-label="Message">{{ icon('message-circle') }}</a>
-  {% endif %}
-{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile-premium.css') }}?v=tidy4"><link rel="stylesheet" href="/static/css/posts.css?v=profile-v2"><script defer src="/static/js/friend-communication.js?v=20261208b"></script><link rel="stylesheet" href="/static/css/social-profile.css?v=1"><style>.visitor-communication{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.visitor-communication .btn{display:flex;justify-content:center;align-items:center;gap:5px;min-width:0;font-size:13px;padding:10px 4px;white-space:normal}</style>{% endblock %}
+
 
 {% block content %}
   {% with messages = get_flashed_messages(with_categories=true) %}
@@ -41,10 +37,10 @@
       </div>
 
       <div class="profile-hero__text">
-        <h1 class="profile-hero__name">{{ display_name }}</h1>
-        <p class="profile-hero__username" data-testid="profile-username">@{{ profile.username }}</p>{% if is_own %}{% endif %}
+        <h1 class="profile-hero__name">{{ display_name }}{% if profile.identity_status == 'approved' and privacy.show_verified_badge|default(true) %}
+          <svg class="nv-check" width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Verified identity"><title>Identity verified by NamVibe</title><path fill="#1475eb" d="M12 0l3 2 4 .4 1.5 3.5L24 9l-1 4 0 4-4 2-2 4-5-1-5 1-2-4-4-2v-4L0 9l3.5-3.1L5 2.4 9 2Z"/><path d="m7 12 3.5 3.5L17 9" stroke="white" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endif %}</h1>
+        <p class="profile-hero__username" data-testid="profile-username">@{{ profile.username }}</p>
         <div class="profile-badges profile-hero__badges" aria-label="Profile badges">
-          {% if privacy.show_verified_badge|default(true) and profile.verified %}<span class="profile-badges__badge profile-hero__badge profile-hero__badge--verified">{{ icon('shield-check', 16) }} Verified</span>{% endif %}
           {% if privacy.show_premium_badge|default(true) and profile.premium %}<span class="profile-badges__badge profile-hero__badge profile-hero__badge--premium">{{ icon('star', 16) }} Premium</span>{% endif %}
 
         </div>
@@ -57,6 +53,9 @@
       </div>
     </div>
 
+    {% if is_own %}
+    <a class="nv-verify" href="/profile/verification">{{ icon('shield',16) }} {{ {'approved':'Verified identity','pending':'ID in review','rejected':'Review feedback','expired':'Renew verification'}.get(profile.identity_status, 'Verify profile') }} →</a>
+    {% endif %}
     <div class="profile-hero__stats" data-testid="profile-stats">
       {{ stat_metric('image', media_items|length, 'Media', '#media') }}
       {{ stat_metric('users', follow_counts.followers|default(0, true), 'Followers', '/profile/connections?tab=followers' if is_own else none) }}
@@ -93,7 +92,7 @@
         <button type="button" class="btn btn--outline" data-friend-call="{{ profile.id }}" data-call-type="voice" {% if not call_allowed %}disabled{% endif %}>{{ icon('phone',16) }} Audio call</button>
         <button type="button" class="btn btn--outline" data-friend-call="{{ profile.id }}" data-call-type="video" {% if not call_allowed %}disabled{% endif %}>{{ icon('video',16) }} Video call</button>
       </div>
-      {% if not message_allowed %}<p class="profile-hero__meta">Communication is restricted by this member's privacy settings. Following alone may not grant access; an accepted friendship may be required.</p>{% endif %}
+      {% if not message_allowed %}<p class="profile-hero__meta">Chat and calls are unavailable. Check your friendship and account status.</p>{% endif %}
     {% else %}<div class="profile-hero__guest-cta"><p>Like {{ display_name }}? Join {{ app_name }} to connect.</p><a href="/auth/register" class="btn btn--primary btn--sm">Sign up free</a><a href="/auth/login" class="btn btn--outline btn--sm">Log in</a></div>{% endif %}
   </section>
 
@@ -109,7 +108,7 @@
   <div class="profile-nav-sentinel"></div>
 
   <div class="profile-content">
-    <section id="posts" data-section="posts" class="profile-group" data-testid="profile-section-posts"><div class="section-card"><div class="section-card__header"><h2>{{ icon('message-circle', 18) }} Posts</h2></div>{% if posts %}<div class="profile-post-list">{% for post in posts %}{% include 'profile/partials/_post_card.html' %}{% endfor %}</div>{% else %}<div class="profile-empty-state"><span class="member-empty-icon">{{ icon("edit",24) }}</span><strong>No posts yet.</strong>{% if is_own %}<span>Share a photo, a thought or a moment from your day.</span><a class="member-empty-action" href="/posts/composer">Create your first post</a>{% else %}<span>{{ display_name }} hasn't posted yet.</span>{% endif %}</div>{% endif %}</div></section>
+    <section id="posts" data-section="posts" class="profile-group" data-testid="profile-section-posts"><div class="section-card"><div class="section-card__header"><h2>{{ icon('message-circle', 18) }} Posts</h2>{% if is_own and posts %}<a href="/posts/composer">+ New post</a>{% endif %}</div>{% if posts %}<div class="profile-post-list">{% for post in posts %}{% include 'profile/partials/_post_card.html' %}{% endfor %}</div>{% else %}<div class="profile-empty-state"><span class="member-empty-icon">{{ icon("edit",24) }}</span><strong>No posts yet.</strong>{% if is_own %}<span>Share a photo, a thought or a moment from your day.</span><a class="member-empty-action" href="/posts/composer">Create your first post</a>{% else %}<span>{{ display_name }} hasn't posted yet.</span>{% endif %}</div>{% endif %}</div></section>
 
     <section id="media" data-section="media" class="profile-group" data-testid="profile-section-media">{% call section_card('media', 'image', 'Media', '/profile/media' if is_own else None) %}{% if media_items %}<div class="gallery-grid profile-media-grid" data-testid="profile-media-grid">{% for item in media_items %}<div class="gallery-item profile-media-item" data-testid="profile-media-item">{% if item.media_type in ('video', 'video_intro', 'reel') %}<video controls preload="metadata" poster="{{ item.thumb_url or '' }}" aria-label="{{ display_name }} video"><source src="{{ item.file_url }}" type="video/mp4"></video>{% elif item.media_type in ('voice', 'voice_intro') %}<audio controls preload="metadata" aria-label="{{ display_name }} voice introduction"><source src="{{ item.file_url }}"></audio>{% else %}<img src="{{ item.thumb_url or item.file_url }}" data-full-src="{{ item.file_url }}" loading="lazy" alt="{{ display_name }}'s photo">{% endif %}</div>{% endfor %}</div>{% else %}<div class="profile-empty-state"><strong>No public media yet.</strong>{% if is_own %}<a href="/profile/media">Add your first photo</a>{% endif %}</div>{% endif %}{% endcall %}</section>
 

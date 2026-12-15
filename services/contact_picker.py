@@ -1,6 +1,6 @@
 from flask import request
 
-from services.authz_service import member_access
+from services.authz_service import communication_access as member_access
 from services.profile_service import is_account_active
 
 
@@ -17,6 +17,10 @@ def friend_contacts(conn, user_id):
               LEFT JOIN profile_moderation m ON m.user_id = u.id
               LEFT JOIN profile_privacy p ON p.user_id = u.id
              WHERE (f.user_one = %s OR f.user_two = %s) AND u.id <> %s
+               AND u.account_status NOT IN ('blocked','suspended','rejected','deactivated','inactive','deleted')
+               AND (NOT EXISTS (SELECT FROM registration_account WHERE user_id=u.id)
+                    OR (u.account_status='verified' AND (SELECT count(*) FROM registration_consent
+                        WHERE user_id=u.id AND policy_key IN ('terms','privacy','safety','verification_disclosure'))>=4))
                AND (m.user_id IS NULL OR m.account_status IN ('active', 'under_review'))
                AND COALESCE(p.allow_messages, 'matches') <> 'nobody'
                AND NOT EXISTS (

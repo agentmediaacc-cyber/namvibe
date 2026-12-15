@@ -28,7 +28,6 @@
     <div class="info-grid">
       <p><strong>Completion:</strong> {{ completion }}%</p>
       <p><strong>Profile:</strong> {{ profile.username if profile else '' }}</p>
-      <p><strong>Verified badges:</strong> {{ badges|length if badges else 0 }}</p>
       <p><strong>Active sessions:</strong> {{ sessions|length if sessions else 0 }}</p>
     </div>
   </section>
@@ -115,11 +114,7 @@
   <section class="form-section">
     <h2 class="section-heading">{{ icon('shield-check') }} Safety</h2>
     <p class="text-muted">Review privacy, security, and verification before sharing your profile publicly.</p>
-    {% if verification %}
-      <p class="text-muted">You have {{ verification|length }} verification record{{ 's' if verification|length != 1 else '' }} on file.</p>
-    {% else %}
-      <p class="text-muted">No verification records are currently available.</p>
-    {% endif %}
+    <a href="/profile/verification">Identity verification and badge</a>
   </section>
 
   <div class="form-actions">

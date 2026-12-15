@@ -149,9 +149,9 @@ def _user_can_message(conn, sender_id: int, recipient_id: int):
     # H2: users.account_status is authoritative. Funnel accounts that are not
     # yet verified (or blocked/rejected/suspended) can neither send nor
     # receive messages over any transport.
-    from services.authz_service import member_access
+    from services.authz_service import communication_access as member_access
     sender_ok, _sr = member_access(conn, sender_id)
-    if not sender_ok:
+    if not sender_ok or not member_access(conn, recipient_id)[0]:
         return False, "Messaging is unavailable."
     from services.read_group import together
     # Only batch the independent lookups after the member gate passes.

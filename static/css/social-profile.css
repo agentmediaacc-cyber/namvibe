@@ -1,0 +1,33 @@
+body.profile-page.profile-social{background:#f4f5fc;color:#212442}
+body.profile-page.profile-social .profile-hero,body.profile-page.profile-social .section-card,.nv-review{
+  background:white;border-radius:22px;border:1px solid #e7e9f5;box-shadow:0 6px 26px #23235309
+}
+body.profile-page.profile-social .profile-hero__cover-placeholder{
+  background:radial-gradient(ellipse at 12% 110%,#ffd18c,transparent 50%),
+    radial-gradient(ellipse at 90% 10%,#74e4e6,transparent 53%),linear-gradient(120deg,#ff7787,#824be8 55%,#25368b)
+}
+body.profile-page.profile-social .profile-hero__avatar{box-shadow:0 0 0 4px white,0 8px 22px #18114322;border-radius:50%}
+.profile-social .profile-hero__name{overflow-wrap:anywhere;letter-spacing:-.035em}
+.profile-social .profile-hero__name .nv-check{display:inline-block;vertical-align:middle;width:1em;height:1em}
+body.profile-page.profile-social .nv-verify{display:flex;align-items:center;gap:6px;width:fit-content;margin:10px auto;padding:7px 14px;color:#4342b6;background:#f0efff;border-radius:22px;font-size:13px;font-weight:650;text-decoration:none}
+body.profile-page.profile-social .visitor-communication .btn{min-height:46px;border-radius:16px;font-weight:650}
+body.profile-page.profile-social .visitor-communication .btn--primary,.nv-review .btn--primary{background:linear-gradient(110deg,#5641da,#7537ba);color:#fff}
+body.profile-page.profile-social .visitor-communication .btn--outline{background:#eff2ff;color:#37379c;border:0}
+.profile-social .visitor-communication .btn:disabled{opacity:.6}
+body.profile-page.profile-social .profile-hero__stats{background:#f8f9ff;border-radius:16px;padding:10px 0}
+body.profile-page.profile-social .profile-nav__inner{gap:4px;overflow-x:auto}
+.nv-review{max-width:580px;margin:18px auto;padding:clamp(16px,4vw,32px);line-height:1.55;overflow-wrap:anywhere;color:#232541}
+.nv-review h2,.nv-review p{margin:16px 0}
+.nv-review input{display:block;width:100%;box-sizing:border-box;padding:12px 8px;background:#f5f6fc;border:1px solid #d8daf0;border-radius:12px;margin:10px 0 18px}
+.nv-review summary{cursor:pointer;color:#483abc}
+.nv-review img{display:block;width:100%;margin:12px 0}
+@media(max-width:480px){
+  body.profile-page.profile-social .visitor-communication .btn{flex-direction:column;gap:4px;font-size:12px;padding:8px 2px}
+  body.profile-page.profile-social .profile-hero__actions .btn{padding:9px 6px;font-size:12px;min-height:42px}
+}
+
+body.profile-page.profile-social .profile-hero__cover{border-radius:21px 21px 0 0}
+body.profile-page.profile-social .visitor-communication{padding-inline:16px}
+body.profile-page.profile-social .profile-hero__stats{margin-inline:16px}
+body.profile-page.profile-social .profile-hero__avatar-placeholder{background:#f3efff;color:#5439bf}
+body.profile-page.profile-social .profile-nav__tab.active{background:#eeecff;color:#5031ae;border-radius:12px}
