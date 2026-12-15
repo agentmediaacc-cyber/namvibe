@@ -40,3 +40,15 @@ def device():
     response.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="Lax",
                         max_age=365*86400)
     return response
+
+
+@push_bp.post("/api/calls/push/test")
+def test_device():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in first"), 401
+    if not _rate_check("push_test", 2, 60):
+        return jsonify(error="Wait a minute before testing again."), 429
+    if not call_push.schedule_test(uid, request.cookies.get(COOKIE)):
+        return jsonify(error="Enable alerts on this device and try again."), 409
+    return jsonify(delay=15), 202

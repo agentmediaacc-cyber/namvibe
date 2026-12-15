@@ -73,3 +73,50 @@ def test_encryption_expiration_and_pruning(monkeypatch, device):
     call_push._deliver(18, 45, expiry)
     assert received == [{"call":45, "expires":expiry}]
     assert not call_push.enabled(18, "device")
+
+
+def test_device_test_targets_only_current_phone(monkeypatch, device):
+    from app import app
+    from scripts.test_social_identity import client_for
+
+    uid = _ensure_test_user("pushfixture")
+    client = client_for(app, uid, "pushfixture")
+    path = "/api/calls/push"
+    assert app.test_client().post(path + "/test").status_code in (401, 403)
+    assert client.post(path, json=device[2]).status_code == 200
+    other = dict(device[2], endpoint=device[2]["endpoint"] + "-second")
+    call_push.enroll(uid, "other-device", other)
+    scheduled = []
+    sent = []
+
+    class Clock:
+        def __init__(self, delay, fn):
+            assert delay == 15
+            self.fn = fn
+
+        def start(self):
+            scheduled.append(self.fn)
+
+    monkeypatch.setattr(call_push, "Timer", Clock)
+    monkeypatch.setattr(call_push, "_send_device", lambda *args: sent.append(args))
+    assert client.post(path + "/test").status_code == 202
+    assert not sent
+    scheduled[0]()
+    assert len(sent) == 1
+    assert sent[0][:3] == (uid, call_push.fingerprint(client.get_cookie("nv_call_device").value), None)
+
+
+def test_multiple_phones_do_not_wait_for_each_other(monkeypatch, device):
+    from threading import Barrier
+    barrier = Barrier(2, timeout=4)
+    devices = set()
+
+    def send(uid, token, call, expires):
+        barrier.wait()
+        devices.add(token)
+
+    monkeypatch.setattr(call_push, "_send_device", send)
+    for name in ["one", "two"]:
+        call_push.enroll(93, name, dict(device[2], endpoint=device[2]["endpoint"] + name))
+    call_push._deliver(93, 17, time.time() + 45)
+    assert devices == {call_push.fingerprint(n) for n in ["one", "two"]}

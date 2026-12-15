@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Timer
 from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
@@ -123,7 +123,14 @@ def enabled(uid, token):
         return bool(db.execute("SELECT 1 FROM devices WHERE uid=? AND token=?", (uid, fingerprint(token))).fetchone())
 
 
-def _deliver(uid, call_id, expires):
+def _send_device(uid, token, call_id, expires):
+    # Resolve the current subscription at send time so logout cancels pending tests.
+    with storage() as db:
+        row = db.execute("SELECT endpoint,p256dh,auth FROM devices WHERE uid=? AND token=?",
+                         (uid, token)).fetchone()
+    if not row or expires <= time.time():
+        return
+    endpoint, public, auth = row
     load_lib()
     from pywebpush import webpush, WebPushException
     import requests
@@ -133,29 +140,65 @@ def _deliver(uid, call_id, expires):
             kwargs["allow_redirects"] = False
             return super().request(*args, **kwargs)
 
+    ttl = min(45, int(expires - time.time()))
+    if ttl <= 0:
+        return
+    payload = {"test": True} if call_id is None else {"call": call_id}
+    payload["expires"] = expires
+    topic = "nv-device-test" if call_id is None else "nv-call-" + str(call_id)
+    try:
+        with ProviderSession() as client:
+            response = webpush(subscription_info={"endpoint": endpoint, "keys": {"p256dh": public, "auth": auth}},
+                data=json.dumps(payload), ttl=ttl, timeout=5,
+                vapid_private_key=keys()["private"], vapid_claims={"sub": "https://namvibe.com"},
+                headers={"Urgency": "high", "Topic": topic}, requests_session=client)
+            if not 200 <= response.status_code < 300:
+                log.warning("Call push declined (%s)", response.status_code)
+    except WebPushException as error:
+        status = getattr(error.response, "status_code", None)
+        if status in (404, 410):
+            with storage() as db:
+                db.execute("DELETE FROM devices WHERE token=? AND endpoint=? AND uid=?", (token, endpoint, uid))
+        else:
+            log.warning("Call push declined (%s)", status)
+    except Exception as exc:
+        log.warning("Call notification failed (%s)", type(exc).__name__)
+
+
+def _deliver(uid, call_id, expires):
     with storage() as db:
-        rows = db.execute("SELECT token,endpoint,p256dh,auth FROM devices WHERE uid=?", (uid,)).fetchall()
-    for token, endpoint, public, auth in rows:
-        ttl = min(45, int(expires - time.time()))
-        if ttl <= 0:
-            return
+        tokens = db.execute("SELECT token FROM devices WHERE uid=? ORDER BY updated DESC", (uid,)).fetchall()
+    if len(tokens) < 2:
+        if tokens:
+            _send_device(uid, tokens[0][0], call_id, expires)
+        return
+    # Separate from the dispatch pool so a slow provider cannot stall other devices.
+    jobs = [_devices.submit(_send_device, uid, token, call_id, expires) for (token,) in tokens]
+    for job in jobs:
+        job.result()
+
+
+_devices = ThreadPoolExecutor(max_workers=8, thread_name_prefix="call-device")
+_test_slots = BoundedSemaphore(12)
+
+
+def schedule_test(uid, token):
+    if not enabled(uid, token) or not _test_slots.acquire(blocking=False):
+        return False
+    device = fingerprint(token)
+
+    def send():
         try:
-            with ProviderSession() as client:
-                response = webpush(subscription_info={"endpoint": endpoint, "keys": {"p256dh": public, "auth": auth}},
-                    data=json.dumps({"call": call_id, "expires": expires}), ttl=ttl, timeout=5,
-                    vapid_private_key=keys()["private"], vapid_claims={"sub": "https://namvibe.com"},
-                    headers={"Urgency": "high", "Topic": "nv-call-" + str(call_id)}, requests_session=client)
-                if not 200 <= response.status_code < 300:
-                    log.warning("Call push declined (%s)", response.status_code)
-        except WebPushException as error:
-            status = getattr(error.response, "status_code", None)
-            if status in (404, 410):
-                with storage() as db:
-                    db.execute("DELETE FROM devices WHERE token=? AND endpoint=?", (token, endpoint))
-            else:
-                log.warning("Call push declined (%s)", status)
+            _send_device(uid, device, None, int(time.time()) + 45)
         except Exception as exc:
-            log.warning("Call notification failed (%s)", type(exc).__name__)
+            log.warning("Device test unavailable (%s)", type(exc).__name__)
+        finally:
+            _test_slots.release()
+
+    timer = Timer(15, send)
+    timer.daemon = True
+    timer.start()
+    return True
 
 
 def notify(uid, call_id):

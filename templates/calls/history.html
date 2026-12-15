@@ -12,9 +12,17 @@
   <section class="section-card" id="call-alerts" style="padding:16px;margin:12px 0">
     <h2 class="call-history__heading">Calls when NamVibe is closed</h2>
     <p id="push-status" role="status" style="margin:8px 0 12px">Checking notification support…</p>
+    <button hidden type="button" class="btn btn--primary" id="push-test" style="min-height:44px;margin:4px 0">Test in 15 seconds</button>
     <button hidden type="button" class="btn btn--primary" id="push-toggle" style="min-height:44px">Enable call alerts</button>
+    <details style="margin-top:12px;line-height:1.5">
+      <summary>Alert arrived without sound?</summary>
+      <p>Turn up notification volume and check Do Not Disturb or Focus.</p>
+      <p>Android · Allow notifications for NamVibe in your browser and select Alerting in Android notification settings.</p>
+      <p>iPhone · Add NamVibe to the Home Screen, open it there and enable alerts. In Settings → Notifications → NamVibe, allow Sounds and Lock Screen.</p>
+      <p>The phone controls the sound. A web alert may play only once.</p>
+    </details>
   </section>
-  <script defer src="/static/js/call-opt-in.js?v=1"></script>
+  <script defer src="/static/js/call-opt-in.js?v=ring23"></script>
   {% include 'profile/partials/friend_contacts.html' %}
   {% if missed %}
   <section class="call-history__section" data-testid="call-missed-section">
