@@ -1,1 +1,1 @@
-{% if session.get('user_id') %}<link rel="stylesheet" href="/static/css/call-alert-social.css?v=20"><script defer src="/static/js/incoming-call.js?v=ring20" data-call-csrf="{{ csrf_token() }}" data-alert-user="{{ session.get('user_id') }}"></script>{% endif %}
+{% if session.get('user_id') %}<link rel="stylesheet" href="/static/css/call-alert-social.css?v=20"><script defer src="/static/js/incoming-call.js?v=push22" data-call-csrf="{{ csrf_token() }}" data-alert-user="{{ session.get('user_id') }}"></script>{% endif %}

@@ -245,7 +245,7 @@ def upsert_core_profile(conn, user_id, data):
     return True
 
 
-def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy_privacy=None):
+def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy_privacy=None, _display_out=None):
     from services.privacy_service import can_view_profile, get_profile_field_access
     from services.media_service import get_visible_media, get_profile_avatar_url
     from services.read_group import together
@@ -254,11 +254,12 @@ def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy
          "photos", "videos", "voice_intro", "stories", "social_links", "timeline", "travel"])
     if not field_access["profile"]:
         return None
-    profile, core, collections, media = together(conn,
+    profile, core, collections, media, legacy = together(conn,
         lambda db:get_full_profile(db,user_id),
         lambda db:get_core_profile(db,user_id),
         lambda db:_get_public_profile_collections(db,user_id),
-        lambda db:get_visible_media(db, user_id, viewer_id, _field_access=field_access))
+        lambda db:get_visible_media(db, user_id, viewer_id, _field_access=field_access),
+        lambda db: get_privacy(db, user_id) if _legacy_privacy is None and viewer_id != user_id else _legacy_privacy)
     if not profile:
         return None
     profile.pop("email", None)
@@ -284,7 +285,8 @@ def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy
         profile["avatar"] = ""
     if viewer_id != user_id:
         fields = field_access
-        legacy = _legacy_privacy if _legacy_privacy is not None else get_privacy(conn, user_id)
+        if _display_out is not None:
+            _display_out.update(legacy)
         for name, field, toggle in [
             ("age", "age", "show_age"), ("location", "distance", "show_location"),
             ("is_online", "online_status", "show_online_status"),
@@ -305,9 +307,12 @@ def get_public_profile(conn, user_id, viewer_id=None, relationship=None, _legacy
     profile["human_verified"] = collections["human_verified"]
     if viewer_id and viewer_id != user_id:
         if relationship is None:
-            profile["is_following"] = is_following(conn, viewer_id, user_id)
-            profile["is_blocked_by_viewer"] = is_blocked(conn, user_id, viewer_id)
-            profile["viewer_blocked"] = is_blocked(conn, viewer_id, user_id)
+            profile["is_following"], profile["is_blocked_by_viewer"], profile["viewer_blocked"] = together(conn,
+                lambda db: is_following(db, viewer_id, user_id),
+                lambda db: is_blocked(db, user_id, viewer_id),
+                lambda db: is_blocked(db, viewer_id, user_id))
+            if profile["viewer_blocked"] or profile["is_blocked_by_viewer"]:
+                return None
         else:
             profile["is_following"] = bool(relationship.get("is_following", False))
             profile["is_blocked_by_viewer"] = bool(relationship.get("is_blocked_by_viewer", False))

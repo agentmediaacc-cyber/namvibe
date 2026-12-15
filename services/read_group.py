@@ -1,5 +1,6 @@
 """Group independent psycopg SELECT helpers on one request-local connection."""
 from contextvars import copy_context
+from contextlib import nullcontext
 
 import psycopg
 from greenlet import greenlet, getcurrent
@@ -31,13 +32,16 @@ def together(conn, *reads):
     Use only for side-effect-free reads. Writes and dependent decisions belong
     outside the group. Exceptions propagate to the enclosing transaction.
     """
-    if (len(reads) < 2 or not isinstance(conn, psycopg.Connection)
-            or not psycopg.Pipeline.is_supported() or conn.pgconn.pipeline_status):
+    nested = isinstance(conn, _Reads)
+    if len(reads) < 2 or (not nested and (not isinstance(conn, psycopg.Connection)
+            or not psycopg.Pipeline.is_supported() or conn.pgconn.pipeline_status)):
         return tuple(read(conn) for read in reads)
-    proxy = _Reads(conn)
+    proxy = conn if nested else _Reads(conn)
     tasks = [greenlet(fn) for fn in reads]
     results = [None] * len(tasks)
-    with conn.pipeline() as pipe:
+    # Nested groups share their caller's pipeline. Yield one complete batch
+    # to the parent scheduler before resuming any child that needs results.
+    with (nullcontext() if nested else conn.pipeline()) as pipe:
         waiting = []
         try:
             for i, job in enumerate(tasks):
@@ -46,7 +50,10 @@ def together(conn, *reads):
                 if not job.dead:
                     waiting.append(i)
             while waiting:
-                pipe.sync()
+                if nested:
+                    getcurrent().parent.switch()
+                else:
+                    pipe.sync()
                 current, waiting = waiting, []
                 for i in current:
                     results[i] = tasks[i].switch()

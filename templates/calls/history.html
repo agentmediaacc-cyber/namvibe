@@ -9,6 +9,12 @@
 {% block content %}
 <div class="call-history" data-testid="call-history-page">
   <script defer src="/static/js/friend-communication.js?v=20261208b"></script>
+  <section class="section-card" id="call-alerts" style="padding:16px;margin:12px 0">
+    <h2 class="call-history__heading">Calls when NamVibe is closed</h2>
+    <p id="push-status" role="status" style="margin:8px 0 12px">Checking notification support…</p>
+    <button hidden type="button" class="btn btn--primary" id="push-toggle" style="min-height:44px">Enable call alerts</button>
+  </section>
+  <script defer src="/static/js/call-opt-in.js?v=1"></script>
   {% include 'profile/partials/friend_contacts.html' %}
   {% if missed %}
   <section class="call-history__section" data-testid="call-missed-section">

@@ -54,6 +54,7 @@
     </div>
 
     {% if is_own %}
+    <a class="nv-verify" href="/calls#call-alerts">{{ icon('phone',16) }} Call alerts →</a>
     <a class="nv-verify" href="/profile/verification">{{ icon('shield',16) }} {{ {'approved':'Verified identity','pending':'ID in review','rejected':'Review feedback','expired':'Renew verification'}.get(profile.identity_status, 'Verify profile') }} →</a>
     {% endif %}
     <div class="profile-hero__stats" data-testid="profile-stats">

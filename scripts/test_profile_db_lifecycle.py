@@ -82,7 +82,7 @@ def test_public_profile_uses_one_connection_and_skips_unused_streams(monkeypatch
     monkeypatch.setattr(routes, "is_account_active", lambda conn, user_id: True)
     monkeypatch.setattr(routes, "get_privacy", lambda conn, user_id: {"discoverable": True})
     monkeypatch.setattr(routes, "get_privacy_v2", lambda conn, user_id: {})
-    monkeypatch.setattr(routes, "get_public_profile", lambda conn, user_id, viewer_id, relationship=None, _legacy_privacy=None: {
+    monkeypatch.setattr(routes, "get_public_profile", lambda conn, user_id, viewer_id, relationship=None, _legacy_privacy=None, _display_out=None: {
         "_authorized_field_access": {"social_links": True, "timeline": True, "travel": True},
         "username": "fixture-user"
     })

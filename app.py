@@ -1649,6 +1649,8 @@ def login():
 
 @app.route("/auth/logout", methods=["POST"])
 def logout():
+    from services.call_push import revoke
+    revoke(request.cookies.get("nv_call_device"))
     session.clear()
     return redirect(url_for("homepage"))
 
@@ -3160,7 +3162,9 @@ def api_call_create():
     if result["ok"]:
         # Invite only after commit so the first ring check can see the call.
         from services.call_service import _emit
+        from services.call_push import notify
         for uid in set(map(int, callee_ids)):
+            notify(uid, result["call_id"])
             _emit(f"user:{uid}", "call:incoming", {"call_id": result["call_id"],
                 "call_type": data.get("call_type", "voice"), "caller_id": user_id})
         return jsonify(result), 201
@@ -4486,6 +4490,8 @@ from api_routes.whatsapp_verification_routes import whatsapp_verification_bp
 app.register_blueprint(profile_bp)
 from api_routes.identity_routes import identity_bp
 app.register_blueprint(identity_bp)
+from api_routes.call_push_routes import push_bp
+app.register_blueprint(push_bp)
 app.register_blueprint(media_bp)
 app.register_blueprint(matching_bp)
 from api_routes.dating_routes import dating_bp

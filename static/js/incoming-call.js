@@ -95,6 +95,9 @@
     const id = call ? String(call.id) : null;
     if (call) lastConfirmed = Date.now();
     if (id === ringingId) return;
+    if (ringingId && navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({dismissCall: Number(ringingId)});
+    }
     stopSound();
     banner?.remove();
     banner = null;

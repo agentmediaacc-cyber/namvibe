@@ -1,0 +1,55 @@
+(async () => {
+  const button = document.querySelector('#push-toggle');
+  const info = document.querySelector('#push-status');
+  if (!button || !info) return;
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (apple && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+    info.textContent = 'On iPhone or iPad, open Share → Add to Home Screen. Open NamVibe from that icon and enable alerts in Calls.';
+    return;
+  }
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    info.textContent = 'This browser supports calls while NamVibe is open. Use a browser with push support for background alerts.';
+    return;
+  }
+  const api = async (method, sub) => {
+    const r = await fetch('/api/calls/push', {method, cache:'no-store',
+      headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},
+      body:sub ? JSON.stringify(sub) : undefined});
+    if (!r.ok || r.redirected) throw Error();
+    return r.json();
+  };
+  let enabled = false;
+  function draw(value) {
+    enabled = value;
+    button.hidden = false;
+    button.textContent = value ? 'Turn off alerts' : 'Enable call alerts';
+    info.textContent = value ? 'Call alerts are on for this device. Tap a notification to answer or decline.' :
+      'Get a notification on this device when someone calls, even with NamVibe closed.';
+  }
+  try {
+    const [state, reg] = await Promise.all([api('GET'),navigator.serviceWorker.register('/call-worker.js',{scope:'/'})]);
+    await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(state.key.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0));
+    draw(state.enabled && Notification.permission === 'granted' && !!(await reg.pushManager.getSubscription()));
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        if (enabled) {
+          await api('DELETE');
+          draw(false);
+          await (await reg.pushManager.getSubscription())?.unsubscribe();
+        } else {
+          if (await Notification.requestPermission() !== 'granted') {
+            info.textContent = 'Allow notifications in your device or browser settings, then try again.';
+            return;
+          }
+          const sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key});
+          draw((await api('POST',sub)).enabled);
+        }
+      } catch {
+        info.textContent = 'Could not update alerts. Check your connection and notification permissions, then try again.';
+      } finally { button.disabled = false; }
+    });
+  } catch { info.textContent = 'Call alert setup is unavailable. Reload to retry.'; }
+})();

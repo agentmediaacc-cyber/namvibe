@@ -4,6 +4,7 @@ All required page routes, action routes, and API endpoints.
 CSRF via app.before_request, rate limiting via in-memory buckets.
 """
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 from flask import (
     Blueprint, render_template, request, redirect, url_for,
@@ -125,6 +126,21 @@ def _db():
     return _get_app()._db()
 
 
+@contextmanager
+def _profile_connection(read_only):
+    """Avoid BEGIN and COMMIT round trips on display-only requests."""
+    with _db() as conn:
+        if not read_only or not hasattr(conn, "autocommit") or conn.autocommit:
+            yield conn
+            return
+        conn.autocommit = True
+        try:
+            yield conn
+        finally:
+            if not conn.closed:
+                conn.autocommit = False
+
+
 def _is_registration_profile(conn, user_id):
     """Return true for accounts that already completed the signup funnel."""
     with conn.cursor() as cur:
@@ -198,7 +214,7 @@ def profile_view():
     uid, err = _require_auth()
     if err:
         return err
-    with _db() as conn:
+    with _profile_connection(True) as conn:
         from services.media_service import get_profile_avatar_url, get_profile_cover_media, get_albums_for_viewer
         from services.post_service import user_posts
         from services.read_group import together
@@ -249,12 +265,13 @@ def profile_view():
         for post in posts:
             post["display_name"] = display_name
             post["avatar"] = profile.get("avatar") or ""
-        avatars = together(conn, *(lambda db, mid=friend["id"]: get_profile_avatar_url(db, mid, viewer_id=uid)
+        from api_routes.identity_routes import identity_status
+        badge, *avatars = together(conn, lambda db: identity_status(db, uid),
+                                  *(lambda db, mid=friend["id"]: get_profile_avatar_url(db, mid, viewer_id=uid)
                                   for friend in friend_preview))
         for friend, avatar in zip(friend_preview, avatars):
             friend["avatar"] = avatar or ""
-        from api_routes.identity_routes import identity_status
-        profile["identity_status"] = identity_status(conn, uid)
+        profile["identity_status"] = badge
     return render_template("profile/view.html",
         profile=profile, core=core, photos=photos, prompts=prompts,
         interests=interests, goals=goals, privacy=privacy, privacy_v2=privacy_v2,
@@ -839,42 +856,24 @@ def profile_album_detail(album_id):
 def profile_public(username):
     viewer_id = session.get("user_id")
     normalized = _normalize_username(username)
-    with _db() as conn:
+    with _profile_connection(viewer_id is None) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM users WHERE LOWER(username) = %s", (normalized,))
             row = cur.fetchone()
         if not row:
             abort(404)
         target_id = row[0]
-        if viewer_id != target_id and not is_profile_visible_to(conn, target_id, viewer_id):
-            abort(404)
         from services.read_group import together
-        public_relationship = None
-        if viewer_id and viewer_id != target_id:
-            blocked_by_viewer, viewer_blocked, following, privacy, active = together(conn,
-                lambda db: is_blocked(db, target_id, viewer_id),
-                lambda db: is_blocked(db, viewer_id, target_id),
-                lambda db: is_following(db, viewer_id, target_id),
-                lambda db: get_privacy(db, target_id),
-                lambda db: is_account_active(db, target_id))
-            if blocked_by_viewer or not active or viewer_blocked:
-                abort(404)
-            public_relationship = {
-                "is_following": following,
-                "is_blocked_by_viewer": blocked_by_viewer,
-                "viewer_blocked": viewer_blocked,
-            }
-        else:
-            privacy, active = together(conn, lambda db: get_privacy(db, target_id),
-                                       lambda db: is_account_active(db, target_id))
-            if not active:
-                abort(404)
-        # Discoverability controls search listings, not direct authorized profile links.
-        profile = get_public_profile(
-            conn, target_id, viewer_id, relationship=public_relationship, _legacy_privacy=privacy
-        )
-        if not profile:
+        # The public reader resolves the full profile audience, including blocks,
+        # before fetching any media. Reuse its field decisions in this request only.
+        privacy = {}
+        def read_profile(db):
+            return get_public_profile(db, target_id, viewer_id, _display_out=privacy)
+        profile, active = together(conn, read_profile, lambda db: is_account_active(db, target_id))
+        if not profile or not active:
             abort(404)
+        if not privacy:
+            privacy = get_privacy(conn, target_id)
         authorized_field_access = profile.pop("_authorized_field_access", None)
         from services.media_service import get_profile_avatar_url, get_profile_cover_media
         photos = profile.get("photos") or []
@@ -935,7 +934,11 @@ def profile_public(username):
         location_allowed = viewer_id == target_id or (
             privacy.get("show_location", True)
             and bool((authorized_field_access or {}).get("distance", False)))
-        follow_counts, extras, posts, albums, badge, follow_policy, target_location = together(conn,
+        visiting = bool(viewer_id and viewer_id != target_id)
+        from services.friend_service import get_friend_status, get_friend_request_id
+        from services.messaging_service import _user_can_message
+        (follow_counts, extras, posts, albums, badge, follow_policy, target_location,
+         viewer_liked, follow_state, friend_status, message_allowed) = together(conn,
             lambda db: get_follow_counts(db,target_id),
             lambda db: get_public_profile_extras(db,target_id),
             lambda db: user_posts(db,target_id,viewer_id,limit=6),
@@ -943,7 +946,11 @@ def profile_public(username):
                 _field_access=authorized_field_access, _authorized_media=photos),
             lambda db: identity_status(db, target_id),
             lambda db: get_follow_policy(db,target_id) if viewer_id and viewer_id != target_id else None,
-            lambda db: get_current_location(db, target_id) if location_allowed else None)
+            lambda db: get_current_location(db, target_id) if location_allowed else None,
+            lambda db: is_liked(db, viewer_id, target_id) if visiting else False,
+            lambda db: get_follow_state(db, viewer_id, target_id) if visiting else "none",
+            lambda db: get_friend_status(db, viewer_id, target_id) if visiting else "none",
+            lambda db: _user_can_message(db, viewer_id, target_id)[0] if visiting else False)
         profile["identity_status"] = badge
         from services.privacy_service import get_profile_field_access
         extra_access = authorized_field_access if authorized_field_access is not None else get_profile_field_access(conn, target_id, viewer_id, ["social_links", "timeline", "travel"])
@@ -965,24 +972,10 @@ def profile_public(username):
             viewer_distance = get_distance_between(
                 conn, viewer_id, target_id, known_location_b=target_location
             )
-        viewer_liked = False
-        viewer_following = False
-        follow_state = "none"
-        friend_status = "none"
+        viewer_following = bool(profile.get("is_following", False))
         pending_request_id = None
-        message_allowed = False
-        call_allowed = False
-        if viewer_id and viewer_id != target_id:
-            viewer_following = bool(profile.get("is_following", False))
-            from services.friend_service import get_friend_status, get_friend_request_id
-            viewer_liked, follow_state, friend_status = together(conn,
-                lambda db:is_liked(db,viewer_id,target_id),
-                lambda db:get_follow_state(db,viewer_id,target_id),
-                lambda db:get_friend_status(db,viewer_id,target_id))
-            from services.messaging_service import _user_can_message
-            message_allowed = _user_can_message(conn, viewer_id, target_id)[0]
-            # Dialing rechecks permissions. The chat policy already covers call requirements.
-            call_allowed = message_allowed
+        call_allowed = message_allowed
+        if visiting:
             if friend_status == "request_sent":
                 pending_request_id = get_friend_request_id(conn, viewer_id, target_id)
             elif friend_status == "request_received":

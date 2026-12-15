@@ -682,9 +682,7 @@
     initSwipe();
     initFlash();
 
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/static/sw.js').catch(function () {});
-    }
+
   }
 
   if (document.readyState === 'loading') {
