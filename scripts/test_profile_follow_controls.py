@@ -276,7 +276,7 @@ def test_browser_report_opens_closes_and_keeps_keyboard_focus_without_submission
     expect(more).to_be_focused()
 
 
-def test_legacy_requester_is_visible_and_approvable_but_unverified_signup_is_denied(network):
+def test_legacy_and_short_signup_can_request_but_cannot_bypass_approval(network):
     from app import app, _db
     from services.follow_service import get_follow_requests, request_follow
 
@@ -302,12 +302,10 @@ def test_legacy_requester_is_visible_and_approvable_but_unverified_signup_is_den
         "VALUES (%s,DATE '2000-01-01',26)", (unverified,)
     )
     with app.app_context(), _db() as conn:
-        assert request_follow(conn, unverified, owner) == (False, "unavailable")
-        assert not any(item["id"] == unverified for item in get_follow_requests(conn, owner))
-    assert not network["query"](
-        "SELECT id FROM profile_follow_requests WHERE follower_id=%s AND following_id=%s",
-        (unverified, owner),
-    )
+        from services.authz_service import member_access
+        assert not member_access(conn, unverified)[0]
+        assert request_follow(conn, unverified, owner) == (True, "requested")
+        assert any(item["id"] == unverified for item in get_follow_requests(conn, owner))
     assert not network["query"](
         "SELECT id FROM profile_follows WHERE follower_id=%s AND following_id=%s",
         (unverified, owner),

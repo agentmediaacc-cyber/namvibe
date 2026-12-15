@@ -129,6 +129,7 @@ def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
     with conn.cursor() as cur:
         # Serialize concurrent submissions from the same account across workers.
         cur.execute("SELECT pg_advisory_xact_lock(71845, %s)", (caller_id,))
+        _expire_ringing(conn, caller_id)
         cur.execute(
             "SELECT 1 FROM calls WHERE caller_id = %s AND status = 'ringing'",
             (caller_id,),
@@ -647,16 +648,17 @@ def _delete_orphan_call_room(conn, room_name):
         return False
 
 
-def cleanup_expired_rooms(conn):
-    """Mark ringing calls that timed out as missed and destroy their rooms,
-    plus destroy LiveKit rooms that are no longer attached to active calls."""
-    expired_at = _utcnow() - timedelta(seconds=RING_TIMEOUT_SECONDS)
+def _expire_ringing(conn, caller_id=None, *, clean_rooms=False):
+    """Record missed invitations once without blocking redial on the room provider."""
+    scope = "AND caller_id = %s" if caller_id is not None else ""
+    args = (RING_TIMEOUT_SECONDS,) if caller_id is None else (RING_TIMEOUT_SECONDS, caller_id)
     cleaned = 0
     with conn.cursor() as cur:
-        cur.execute("""
+        cur.execute(f"""
             SELECT id, room_name, caller_id, call_type FROM calls
-            WHERE status = 'ringing' AND created_at < %s FOR UPDATE SKIP LOCKED
-        """, (expired_at,))
+            WHERE status = 'ringing' AND created_at <= clock_timestamp() - (%s * interval '1 second')
+              {scope} FOR UPDATE SKIP LOCKED
+        """, args)
         expired = cur.fetchall()
         for call_id, room_name, caller_id, call_type in expired:
             cur.execute("""
@@ -675,9 +677,17 @@ def cleanup_expired_rooms(conn):
                         "Missed call", message="You missed a call",
                         actor_id=caller_id, link_url="/calls/history", call_id=call_id)
             _log_event(conn, call_id, caller_id, "call_missed", {})
-            _delete_orphan_call_room(conn, room_name)
+            if clean_rooms:
+                _delete_orphan_call_room(conn, room_name)
             cleaned += 1
 
+    return cleaned
+
+
+def cleanup_expired_rooms(conn):
+    """Mark ringing calls that timed out as missed and destroy their rooms,
+    plus destroy LiveKit rooms that are no longer attached to active calls."""
+    cleaned = _expire_ringing(conn, clean_rooms=True)
     try:
         from services.livekit_service import list_rooms, delete_room
         open_rooms = set(list_rooms())

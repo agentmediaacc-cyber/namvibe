@@ -79,7 +79,12 @@
   <aside class="mobile-drawer" id="mobileDrawer" inert role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
     <div class="drawer-header"><strong>{{ app_name }}</strong><button class="drawer-close" id="drawerClose" type="button" aria-label="Close menu">×</button></div>
     <nav class="drawer-nav" aria-label="Mobile navigation"><ul class="drawer-links" id="drawerLinks">
-      {% if logged_in %}{% for group,links in [('Your account',[('/','Home','home'),('/profile','Profile','user'),('/profile/connections','Friends','users'),('/messages','Chats','message-circle'),('/wallet','Wallet','wallet'),('/profile/settings','Settings','settings')]),('Explore NamVibe',[('/explore','Explore','search'),('/dating','Dating','heart'),('/spotlight','Spotlight · Promotions','star'),('/reels','Reels','play'),('/games','Games','gamepad'),('/live','Live','video'),('/communities','Communities','users'),('/events','Events','calendar'),('/calls','Calls','phone')]),('Support',[('/safety','Safety Center','shield')])] %}<li class="nv-menu-group">{{ group }}</li>{% for path,label,glyph in links %}<li><a href="{{ path }}">{{ icon(glyph,20) }}<span>{{ label }}</span></a></li>{% endfor %}{% endfor %}{% else %}
+      {% if logged_in %}{% for group,links in [('Your account',[('/','Home','home'),('/profile','Profile','user'),('/profile/connections','Friends','users'),('/messages','Chats','message-circle'),('/wallet','Wallet','wallet'),('/profile/settings','Settings','settings')]),('Explore NamVibe',[('/explore','Explore','search'),('/dating','Dating','heart'),('/spotlight','Spotlight · Promotions','star'),('/reels','Reels','play'),('/games','Games','gamepad'),('/live','Live','video'),('/communities','Communities','users'),('/events','Events','calendar'),('/calls','Calls','phone')]),('Support',[('/safety','Safety Center','shield')])] %}<li class="nv-menu-group">{{ group }}</li>{% for path,label,glyph in links %}<li><a href="{{ path }}">{{ icon(glyph,20) }}<span>{{ label }}</span></a></li>{% endfor %}{% endfor %}
+      <li><form method="post" action="/auth/logout">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="home-button home-button--quiet">Log out</button>
+      </form></li>
+      {% else %}
       <li class="guest-menu-title">Explore NamVibe</li>
       {% for path, label in [('/', 'Discover'), ('/dating', 'Dating'), ('/spotlight', 'Spotlight · Promotions'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/safety', 'Safety Center')] %}
       <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>

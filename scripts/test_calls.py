@@ -30,6 +30,21 @@ class TestCalls:
         assert result["ok"], result
         return result["call_id"]
 
+    def test_redial_expires_only_old_invitations(self):
+        from app import _db
+        from services.call_service import create_call, get_call
+        a, b = self._u("retry_call_a"), self._u("retry_call_b")
+        with _db() as conn:
+            self._clean(conn, a, b)
+            old = self._make(conn, a, b)
+            assert create_call(conn, a, [b])["error"] == "already_ringing"
+            conn.execute("UPDATE calls SET created_at=now()-interval '61 seconds' WHERE id=%s", (old,))
+            new = self._make(conn, a, b)
+            assert get_call(conn, old, a)["status"] == "missed"
+            assert get_call(conn, new, a)["status"] == "ringing"
+            assert conn.execute("SELECT count(*) FROM missed_calls WHERE call_id=%s AND user_id=%s", (old,b)).fetchone()[0] == 1
+            self._clean(conn, a, b)
+
     def test_create_voice_call(self):
         from app import app, _db
         from services.call_service import create_call, get_call

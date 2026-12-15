@@ -10,29 +10,9 @@ SS_DIR = os.path.join(os.path.dirname(__file__), "..", "screenshots", "homepage-
 os.makedirs(SS_DIR, exist_ok=True)
 
 def _get_auth_cookie():
-    """Get a signed session cookie for a test user via Flask test client."""
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-    from app import app
-    with app.test_client() as client:
-        with app.app_context():
-            from app import _execute
-            try:
-                _execute("INSERT INTO users (username, email, password_hash) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
-                         ("testuser", "test@namvibe.local", "testpass123"))
-            except Exception:
-                pass
-        with client.session_transaction() as sess:
-            sess["user_id"] = 99999
-            sess["username"] = "testuser"
-            sess["avatar"] = ""
-        r = client.get("/")
-        cookies = {}
-        for c in r.headers.getlist("Set-Cookie"):
-            parts = c.split(";")[0].split("=", 1)
-            if len(parts) == 2:
-                cookies[parts[0].strip()] = parts[1].strip()
-        return cookies
+    from conftest import _get_profile_cookies
+    return _get_profile_cookies()
+
 
 class TestAuthenticatedHomepage:
     def test_auth_homepage_200(self, pw):
@@ -53,7 +33,7 @@ class TestAuthenticatedHomepage:
         page = ctx.new_page()
         ctx.add_cookies([{"name": k, "value": v, "domain": "127.0.0.1", "path": "/"} for k, v in cookies.items()])
         page.goto(BASE + "/", wait_until="domcontentloaded")
-        assert page.locator(".nav-avatar-letter").count() >= 1
+        assert page.locator("a.home-avatar[href='/profile']").count() >= 1
         ctx.close(); b.close()
 
     def test_auth_no_guest_ctas(self, pw):

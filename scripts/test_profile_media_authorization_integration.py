@@ -139,7 +139,12 @@ def test_admin_photo_approval_preserves_selected_audience(isolated_accounts, mon
     import api_routes.admin_review_routes as reviews
 
     conn, owner, reviewer, item = isolated_accounts
-    conn.execute("INSERT INTO staff_accounts(user_id,role_code,status,is_platform_owner) VALUES(%s,'super_admin','active',true)", (reviewer,))
+    # Use the existing disposable owner if this local test database is seeded.
+    existing = conn.execute("SELECT user_id FROM staff_accounts WHERE is_platform_owner").fetchone()
+    if existing:
+        reviewer = existing[0]
+    else:
+        conn.execute("INSERT INTO staff_accounts(user_id,role_code,status,is_platform_owner) VALUES(%s,'super_admin','active',true)", (reviewer,))
     conn.execute("UPDATE profile_media SET media_type='profile_photo',review_status='pending',moderation_status='pending',visibility_level=%s WHERE id=%s", (audience, item))
 
     class RollbackOnlyConnection:
