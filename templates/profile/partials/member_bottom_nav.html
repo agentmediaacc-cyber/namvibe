@@ -1,5 +1,5 @@
 {% from 'profile/partials/_icons.html' import icon %}
 <nav class="member-bottom-nav" aria-label="Main navigation">
-{% for path,label,glyph in [('/','Home','home'),('/feed','Discover','compass'),('/posts/composer','Create','plus'),('/messages','Chats','message-circle'),('/profile','Profile','user')] %}
+{% for path,label,glyph in [('/','Home','home'),('/explore','Discover','compass'),('/posts/composer','Create','plus'),('/messages','Chats','message-circle'),('/profile','Profile','user')] %}
 <a href="{{ path }}"{% if request.path == path or (path != '/' and request.path.startswith(path + '/')) %} aria-current="page"{% endif %}>{{ icon(glyph,22) }}<span>{{ label }}</span></a>
 {% endfor %}</nav>

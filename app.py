@@ -1722,7 +1722,14 @@ def events_page():
 
 @app.route("/communities")
 def communities_page():
-    data = load_communities()
+    selected = request.args.get("id", type=int)
+    if selected is None:
+        data = load_communities()
+    else:
+        with _db() as conn:
+            data = conn.execute("SELECT id,name,description,member_count,category FROM communities WHERE id=%s", (selected,)).fetchall()
+        if not data:
+            abort(404)
     return render_template("communities.html", communities=data)
 
 @app.route("/live")
@@ -3657,20 +3664,63 @@ def api_friend_find():
     from services.follow_service import get_follow_state, _eligible, get_follow_policy
     q = request.args.get("q", "").strip().lstrip("@")[:60]
     with _db() as conn:
-        rows = conn.execute(f"""SELECT u.id,u.username,u.first_name,{feed_avatar_sql()} FROM users u
-          WHERE u.id<>%s AND u.username<>'' AND COALESCE((SELECT pc.profile_status FROM profile_core pc WHERE pc.user_id=u.id),'active')='active'
-          AND NOT EXISTS (SELECT 1 FROM profile_privacy pp WHERE pp.user_id=u.id AND (pp.searchable=false OR pp.discoverable=false))
-          AND COALESCE((SELECT pv.profile_visibility FROM profile_privacy_v2 pv WHERE pv.user_id=u.id),'public') IN ('members','public') AND {public_account_sql('u')}
-          AND NOT EXISTS (SELECT 1 FROM profile_blocked b WHERE
-          (b.blocker_id=%s AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=%s))
-          AND (strpos(lower(u.username),lower(%s))>0 OR strpos(lower(coalesce(u.first_name,'')),lower(%s))>0 OR %s='')
-          ORDER BY (lower(u.username)=lower(%s)) DESC,u.username LIMIT 20""",(uid,uid,uid,q,q,q,q)).fetchall()
+        rows = _find_people(conn,uid,q)
         people=[]
         for mid,username,name,avatar in rows:
             state=get_friend_status(conn,uid,mid)
             rid=get_friend_request_id(conn,mid,uid) if state=="request_received" else None
             people.append(dict(id=mid,username=username,avatar=avatar,name=name or username,status=state,request_id=rid,follow=get_follow_state(conn,uid,mid),can_follow=_eligible(conn,uid,mid)[0] and get_follow_policy(conn,mid)!="nobody"))
     return jsonify({"people":people})
+
+
+def _find_people(conn,uid,q,limit=20,offset=0):
+    return conn.execute(f"""SELECT u.id,u.username,u.first_name,{feed_avatar_sql()} FROM users u
+          WHERE u.id<>%s AND u.username<>'' AND COALESCE((SELECT pc.profile_status FROM profile_core pc WHERE pc.user_id=u.id),'active')='active'
+          AND NOT EXISTS (SELECT 1 FROM profile_privacy pp WHERE pp.user_id=u.id AND (pp.searchable=false OR pp.discoverable=false))
+          AND COALESCE((SELECT pv.profile_visibility FROM profile_privacy_v2 pv WHERE pv.user_id=u.id),'public') IN ('members','public') AND {public_account_sql('u')}
+          AND NOT EXISTS (SELECT 1 FROM profile_blocked b WHERE
+          (b.blocker_id=%s AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=%s))
+          AND (strpos(lower(u.username),lower(%s))>0 OR strpos(lower(coalesce(u.first_name,'')),lower(%s))>0 OR %s='')
+          ORDER BY (lower(u.username)=lower(%s)) DESC,u.username LIMIT %s OFFSET %s""",(uid,uid,uid,q,q,q,q,limit,offset)).fetchall()
+
+
+def _explore_allowed(uid):
+    return _member_access_for(uid)[0]
+
+
+@app.get("/api/explore/results")
+def explore_results():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in required"), 401
+    if not _explore_allowed(uid):
+        return jsonify(error="Finish account setup"), 403
+    kind = request.args.get("type", "posts")
+    term = request.args.get("q", "").strip()[:80]
+    mode = request.args.get("sort", "latest")
+    offset = request.args.get("offset", 0, type=int)
+    if not 0 <= offset <= 10000 or mode not in ("latest", "popular", "photo", "video"):
+        abort(400)
+    with _db() as conn:
+        if kind == "people":
+            rows = _find_people(conn, uid, term.lstrip("@")[:60], 21, offset)
+            items = [dict(id=r[0], username=r[1], name=r[2]) for r in rows]
+        elif kind == "communities":
+            rows = conn.execute("""SELECT id,name,description,category,member_count
+                FROM communities WHERE strpos(lower(concat_ws(' ',name,description,category)),lower(%s))>0
+                ORDER BY member_count DESC,id LIMIT 21 OFFSET %s""", (term,offset)).fetchall()
+            items = [dict(id=r[0], name=r[1], description=r[2], category=r[3], members=r[4]) for r in rows]
+        elif kind == "reels":
+            from services.explore_service import explore_reels
+            items = explore_reels(conn,uid,term,offset)
+        elif kind in ("posts", "hashtags"):
+            from services.explore_service import explore_posts
+            items = explore_posts(conn,uid,term,kind,mode,offset)
+        else:
+            abort(400)
+    response = jsonify(items=items[:20], more=len(items)>20 and offset<10000)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.route("/api/explore/communities")
@@ -3693,10 +3743,11 @@ def explore_page():
     uid=session.get("user_id")
     if not uid:
         return redirect("/auth/login")
-    from services.authz_service import member_access
-    with _db() as conn:
-        if not member_access(conn,uid)[0]:
+    if not _explore_allowed(uid):
+        state = _member_access_for(uid)[2]
+        if state.get("state") == "RESTRICTED":
             abort(403)
+        return redirect(state.get("next_path") or "/profile")
     return render_template("explore.html")
 
 
