@@ -961,6 +961,16 @@ def unlike_comment(conn, user_id, comment_id):
 
 
 def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, ascending=False):
+    cur = _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, ascending=ascending)
+    return read_feed_posts(cur)
+
+
+def guest_posts_cursor(conn, limit=6, offset=0):
+    visibility, params = _collection_visibility_clause(None)
+    return _feed_cursor(conn, None, visibility, params, limit, offset)
+
+
+def _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, *, ascending=False):
     order = "ASC" if ascending else "DESC"
     # Keep the bounded primary feed selection intact, then aggregate each
     # one-to-many source independently before joining it back to those posts.
@@ -1054,8 +1064,17 @@ def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, as
         ORDER BY fp.created_at {order}, fp.id {order}
     """
     all_params = [viewer_id, viewer_id, viewer_id] + params + [limit, offset, viewer_id]
-    with conn.cursor() as cur:
+    cur = conn.cursor()
+    try:
         cur.execute(sql, all_params)
+        return cur
+    except Exception:
+        cur.close()
+        raise
+
+
+def read_feed_posts(cur):
+    with cur:
         posts = _rows_to_dicts(cur)
     for post in posts:
         post['media'] = post.pop('media', None) or []

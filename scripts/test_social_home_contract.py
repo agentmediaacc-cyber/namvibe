@@ -88,3 +88,31 @@ def test_guest_does_not_render_presence_or_private_fields():
                "is_online": "private-presence-marker"}
     page = render_home(data={"nearby_users": [private], "active_members": [private]})
     assert all(value not in page for value in private.values())
+
+
+def test_guest_feed_waits_for_pipeline_before_fetching(monkeypatch):
+    """Fetching an unfinished result forces another remote database trip."""
+    from contextlib import contextmanager
+    from unittest.mock import MagicMock
+    import app as mod
+
+    conn = MagicMock()
+    synced = False
+
+    @contextmanager
+    def pipeline():
+        nonlocal synced
+        yield
+        synced = True
+
+    def rows():
+        assert synced
+        return []
+
+    conn.pipeline = pipeline
+    conn.cursor.return_value.fetchall.side_effect = rows
+    conn.execute.return_value.fetchall.side_effect = rows
+    monkeypatch.setattr(mod, "_feed_read", lambda operation: operation(conn))
+    with mod.app.test_request_context("/api/home/guest-feed"):
+        assert 'id="discover-stream"' in mod._guest_feed_html(0)
+    conn.cursor.return_value.fetchall.assert_called_once()

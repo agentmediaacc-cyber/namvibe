@@ -36,7 +36,7 @@
       <div class="post-card__media">
         {% for media in post.media %}
           {% if media.media_type in ('image', 'gif') %}
-            <img src="{{ media.media_url or media.storage_path }}" alt="" class="post-card__img" loading="lazy" decoding="async">
+            <img src="{{ media.media_url or media.storage_path }}" alt="" class="post-card__img" {% if lead_guest_post|default(false) and loop.first %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
           {% elif media.media_type == 'video' %}
             <video muted loop controlslist="nodownload" src="{{ media.media_url or media.storage_path }}" class="post-card__video" controls playsinline preload="none" data-feed-video></video>
           {% endif %}

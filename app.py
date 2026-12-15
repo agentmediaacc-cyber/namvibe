@@ -1426,7 +1426,7 @@ def _group_home_posts(posts):
 def _guest_feed_html(offset):
     from api_routes.guest_editions import homepage_editions_cursor, read_homepage_editions
     from services.advertising_service import eligible_ads_cursor, read_eligible_ads
-    from services.post_service import discover_posts
+    from services.post_service import guest_posts_cursor, read_feed_posts
     def read_guest(conn):
         # _feed_read uses autocommit. PostgreSQL groups these reads until
         # the pipeline sync. Keep the timeout local to that implicit transaction.
@@ -1434,7 +1434,9 @@ def _guest_feed_html(offset):
             conn.execute("SELECT set_config('statement_timeout','4000ms',true)")
             edition_cursor = homepage_editions_cursor(conn)
             ad_cursor = eligible_ads_cursor(conn, "guest_home", limit=1)
-            posts = discover_posts(conn, None, limit=6, offset=offset)
+            post_cursor = guest_posts_cursor(conn, limit=6, offset=offset)
+        # Fetch only after pipeline exit, so all reads share one sync.
+        posts = read_feed_posts(post_cursor)
         editions, cover = read_homepage_editions(edition_cursor)
         ads = read_eligible_ads(ad_cursor)
         return editions, cover, ads, posts

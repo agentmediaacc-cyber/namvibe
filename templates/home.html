@@ -30,12 +30,12 @@
       }).catch(function () {return null;});
   </script>
   {% endif %}
+  {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
+  <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',priority:'high',signal:window.nvGuestController.signal}).catch(()=>null);</script>
+  {% endif %}
   {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
   {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
   <meta name="theme-color" content="#ff6b6b">
-  {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
-  <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',signal:window.nvGuestController.signal}).catch(()=>null);</script>
-  {% endif %}
   <title>{{ app_name }} — Where vibes become connections</title>
   {% if logged_in %}  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
