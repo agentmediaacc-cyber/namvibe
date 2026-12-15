@@ -42,16 +42,93 @@
     if (!r.ok || r.redirected) throw Error(String(r.redirected ? 401 : r.status));
     return r.json();
   }
+  const rail = el('people'), slides = el('slides'), prev = el('prev'), next = el('next');
+  let preview;
+  function updateArrows() {
+    const max = slides.scrollWidth - slides.clientWidth;
+    prev.hidden = next.hidden = max <= 2;
+    prev.disabled = slides.scrollLeft <= 2;
+    next.disabled = slides.scrollLeft >= max - 2;
+  }
+  function move(direction) {
+    const width = (slides.firstElementChild?.offsetWidth || 150) + 12;
+    const step = Math.max(1, Math.floor(slides.clientWidth / width));
+    slides.scrollBy({left:direction * step * width,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  }
+  prev.onclick = () => move(-1);
+  next.onclick = () => move(1);
+  el('all').onclick = () => start('people','');
+  slides.onscroll = updateArrows;
+  slides.onkeydown = e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      move(e.key === 'ArrowRight' ? 1 : -1);
+    }
+  };
+  new ResizeObserver(updateArrows).observe(slides);
+  function person(p) {
+    const a = document.createElement('a');
+    a.href = '/profile/@' + encodeURIComponent(p.username);
+    a.className = 'explore-card member-slide';
+    const portrait = document.createElement('div');
+    portrait.className = 'member-portrait';
+    portrait.setAttribute('aria-hidden','true');
+    portrait.textContent = Array.from((p.name || '').trim() || p.username || '?')[0].toUpperCase();
+    if (p.avatar) {
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.onload = () => img.classList.add('ready');
+      img.onerror = () => img.remove();
+      img.src = p.avatar;
+      portrait.append(img);
+    }
+    const title = document.createElement('strong'), name = document.createElement('b');
+    name.textContent = p.name || p.username;
+    title.append(name);
+    if (p.verified === true) {
+      const badge = document.createElement('i');
+      badge.className = 'member-verified';
+      badge.title = 'Identity verified by NamVibe';
+      badge.setAttribute('role','img');
+      badge.setAttribute('aria-label','Verified identity');
+      badge.textContent = '✓';
+      title.append(badge);
+    }
+    const handle = document.createElement('span'), label = document.createElement('small');
+    handle.textContent = '@' + p.username;
+    label.textContent = p.member_type === 'Support' ? 'Support' : 'Public';
+    label.className = p.member_type === 'Support' ? 'member-support' : 'member-public';
+    a.append(portrait,title,handle,label);
+    return a;
+  }
+  function showPeople() {
+    preview?.abort();
+    slides.replaceChildren();
+    slides.scrollLeft = 0;
+    const active = type === 'people';
+    rail.hidden = !active;
+    el('all').hidden = active;
+    (active ? el('page') : el('normal')).append(status, results, more);
+    results.hidden = active;
+    updateArrows();
+    if (type !== 'posts' || term) return;
+    const controller = preview = new AbortController();
+    get('/api/explore/results?type=people',controller.signal).then(data => {
+      if (controller.signal.aborted || !data.items.length) return;
+      slides.replaceChildren(...data.items.slice(0,8).map(person));
+      rail.hidden = false;
+      updateArrows();
+    }).catch(() => {});
+  }
+
   function card(p) {
     if (p.tag) return button('#' + p.tag + ' · ' + p.posts, () => start('hashtags', '#' + p.tag, true));
     const a = document.createElement('a'), title = document.createElement('strong');
     const desc = document.createElement('span'), meta = document.createElement('small');
     a.className = 'explore-card';
-    if (type === 'people') {
-      a.href = '/profile/@' + encodeURIComponent(p.username);
-      title.textContent = p.name || p.username;
-      desc.textContent = '@' + p.username;
-    } else if (type === 'communities') {
+    if (type === 'communities') {
       a.href = '/communities?id=' + p.id;
       title.textContent = p.name;
       desc.textContent = p.description || '';
@@ -76,9 +153,14 @@
     try {
       const data = await get('/api/explore/results?' + new URLSearchParams({type,q:term,sort:sort.value,offset}),controller.signal);
       if (controller !== request) return;
+      const firstNew = slides.childElementCount;
       for (const row of data.items) {
         const id = row.tag || row.id;
-        if (!seen.has(id)) { results.append(card(row)); seen.add(id); }
+        if (!seen.has(id)) { if (type === 'people') slides.append(person(row)); else results.append(card(row)); seen.add(id); }
+      }
+      if (type === 'people') {
+        updateArrows();
+        if (offset && slides.children[firstNew]) slides.scrollLeft = slides.children[firstNew].offsetLeft;
       }
       offset += data.items.length;
       more.hidden = !data.more;
@@ -123,6 +205,7 @@
     offset = 0;
     seen = new Set();
     results.replaceChildren();
+    showPeople();
     load();
   }
   el('search').onsubmit = e => { e.preventDefault(); start(type,input.value,true); };

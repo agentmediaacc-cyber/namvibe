@@ -3688,6 +3688,28 @@ def _explore_allowed(uid):
     return _member_access_for(uid)[0]
 
 
+@app.get("/api/explore/avatar/<int:target_id>")
+def explore_avatar(target_id):
+    """Resolve the current photo only when a card comes into view."""
+    from services.media_service import get_profile_avatar_url
+    from services.privacy_service import can_view_profile
+    uid = session.get("user_id")
+    if not uid or not _explore_allowed(uid):
+        abort(403)
+    with _db() as conn:
+        if not can_view_profile(conn, target_id, uid):
+            abort(404)
+        url = get_profile_avatar_url(conn, target_id, viewer_id=uid)
+    storage = os.getenv("SUPABASE_URL", "").rstrip("/")
+    hosted = storage.startswith("https://") and (url or "").startswith(storage + "/storage/v1/")
+    if not hosted and not (url or "").startswith(("/profile/photo/", "/profile/media/file/", "/static/")):
+        return "", 204, {"Cache-Control":"private, no-store"}
+    response = redirect(url)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 @app.get("/api/explore/results")
 def explore_results():
     uid = session.get("user_id")
@@ -3704,7 +3726,8 @@ def explore_results():
     with _db() as conn:
         if kind == "people":
             rows = _find_people(conn, uid, term.lstrip("@")[:60], 21, offset)
-            items = [dict(id=r[0], username=r[1], name=r[2]) for r in rows]
+            from services.explore_service import member_cards
+            items = member_cards(conn, rows)
         elif kind == "communities":
             rows = conn.execute("""SELECT id,name,description,category,member_count
                 FROM communities WHERE strpos(lower(concat_ws(' ',name,description,category)),lower(%s))>0

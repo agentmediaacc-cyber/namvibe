@@ -54,3 +54,30 @@ def explore_reels(conn, uid, term, offset):
         ORDER BY r.created_at DESC,r.id DESC LIMIT 21 OFFSET %s""",
         [*params,query,query,offset]).fetchall()
     return [dict(id=r[0],username=r[1],caption=r[2]) for r in rows]
+
+
+def member_cards(conn, rows):
+    """Use the same ID approval, expiry and privacy rules as public profiles."""
+    if not rows:
+        return []
+    flags = conn.execute("""
+        SELECT u.id,
+          (NULLIF(u.avatar,'') IS NOT NULL OR EXISTS (
+              SELECT FROM profile_media m WHERE m.user_id=u.id
+              AND m.media_type='profile_photo' AND m.is_primary AND m.is_visible
+              AND m.moderation_status='approved' AND m.visibility_level NOT IN ('nobody','private')
+              AND (m.storage_bucket IS DISTINCT FROM 'namvibe_private' OR m.review_status='approved'))),
+          EXISTS (SELECT FROM staff_accounts s WHERE s.user_id=u.id
+                  AND s.status='active' AND s.role_code='support'),
+          COALESCE(pp.show_verified_badge,true) AND EXISTS (
+              SELECT FROM profile_verification v WHERE v.user_id=u.id
+              AND v.verification_type='government_id' AND v.provider='namvibe_admin'
+              AND v.status='approved' AND v.reviewed_by<>v.user_id
+              AND v.reviewed_at IS NOT NULL AND (v.expires_at IS NULL OR v.expires_at>now()))
+        FROM users u LEFT JOIN profile_privacy pp ON pp.user_id=u.id
+        WHERE u.id=ANY(%s)""", ([r[0] for r in rows],)).fetchall()
+    labels = {uid: ('Support' if support else 'Public', verified, has_photo)
+              for uid, has_photo, support, verified in flags}
+    return [dict(id=uid, username=username, name=name, member_type=labels[uid][0],
+                 verified=labels[uid][1], avatar=f'/api/explore/avatar/{uid}' if labels[uid][2] else None)
+            for uid, username, name, _ in rows if uid in labels]
