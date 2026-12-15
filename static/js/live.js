@@ -29,10 +29,6 @@
       .then(function (r) { return r.json(); })
       .then(function (data) { if (cb) cb(data); })
       .catch(function () {
-        if(url==='/api/live/start'){
-          const form=document.getElementById('live-studio-form');
-          form.querySelector('[type="submit"]').disabled=false;
-        }
         showToast('Connection interrupted. Check your connection.');
       });
   }
@@ -194,14 +190,18 @@
     room.connect(wsUrl,token).then(()=>{
       if(!isHost)joinViewer();
       if(publish){
-        room.localParticipant.setMicrophoneEnabled(true).catch(()=>showToast('Allow microphone access for sound.'));
+        if (!micMuted) setMic(true);
         enableCamera();
       }
     }).catch(()=>mediaError('Connection failed. Refresh to retry.'));
   }
   async function enableCamera(){
     try {
-      const pub=await room.localParticipant.setCameraEnabled(true);
+      let device;
+      if(isHost) {
+        try { device=sessionStorage.getItem('nv-camera-'+streamId);sessionStorage.removeItem('nv-camera-'+streamId); } catch {}
+      }
+      const pub=await room.localParticipant.setCameraEnabled(true,device ? {deviceId:{exact:device}} : undefined);
       const el=pub.track.attach();el.muted=true;el.autoplay=true;el.playsInline=true;
       const target=document.getElementById('live-broadcast-video');
       if(target){target.replaceChildren(el);document.getElementById('live-broadcast-placeholder').style.display='none'}
@@ -716,6 +716,8 @@
     if (!page) return;
     streamId = parseInt(page.getAttribute('data-stream-id'), 10);
     isHost = true;
+    micMuted = location.hash === '#muted';
+    renderMic();
     var cfg = window.livePage || {};
 
     if (cfg.token && cfg.wsUrl) {
@@ -733,11 +735,33 @@
     document.getElementById('live-broadcast-end').addEventListener('click', endStream);
   }
 
+  function renderMic() {
+    const btn = document.getElementById('live-broadcast-mic');
+    if(!btn) return;
+    btn.textContent = micMuted ? 'Unmute' : 'Mute';
+    btn.classList.toggle('live-control--active',micMuted);
+    btn.setAttribute('aria-pressed',String(micMuted));
+  }
+  async function setMic(enabled) {
+    const btn = document.getElementById('live-broadcast-mic');
+    if(btn) btn.disabled=true;
+    try {
+      await room.localParticipant.setMicrophoneEnabled(enabled);
+      micMuted = !enabled;
+    } catch {
+      micMuted = !room.localParticipant.isMicrophoneEnabled;
+      showToast('Check microphone access and retry.');
+    } finally {
+      if(btn) {
+        btn.disabled=false;
+        renderMic();
+        history.replaceState(null,'',location.pathname+location.search+(micMuted?'#muted':''));
+      }
+    }
+  }
   function toggleMic() {
-    micMuted = !micMuted;
-    if (room && room.localParticipant) room.localParticipant.setMicrophoneEnabled(!micMuted);
-    var btn = document.getElementById('live-broadcast-mic');
-    if (btn) btn.classList.toggle('live-control--active', micMuted);
+    if (room?.state === 'connected') setMic(micMuted);
+    else showToast('Waiting for connection…');
   }
 
   async function toggleCam(){
@@ -770,53 +794,9 @@
   }
 
   /* ---------------------------------------------------------------- */
-  /* Studio page                                                       */
-  /* ---------------------------------------------------------------- */
-  function initStudio() {
-    var form = document.getElementById('live-studio-form');
-    if (!form) return;
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var err = document.querySelector('[data-testid="live-studio-error"]');
-      var payload = {
-        title: document.getElementById('live-title').value.trim(),
-        category: document.getElementById('live-category').value,
-        description: document.getElementById('live-description').value.trim(),
-        tags: document.getElementById('live-tags').value.trim(),
-        allow_requests: document.getElementById('live-allow-requests').checked,
-        chat_enabled: document.getElementById('live-chat-enabled').checked,
-        mature: document.getElementById('live-mature').checked,
-        slow_mode_seconds: parseInt(document.getElementById('live-slow-mode').value, 10) || 0
-      };
-      if (!payload.title) {
-        if (err) { err.hidden = false; err.textContent = 'A title is required.'; }
-        return;
-      }
-      const submit=form.querySelector('[type="submit"]');
-      if(submit.disabled)return;
-      submit.disabled=true;err.hidden=true;
-      const begin=()=>api('/api/live/start', 'POST', payload, function (res) {
-        submit.disabled=false;
-        if (res && (res.ok || (res.error==='already_live' && res.stream_id))) {
-          window.location.href = '/live/' + res.stream_id + '/broadcast';
-        } else if (err) {
-          err.hidden = false;
-          err.textContent = res && res.error === 'already_live'
-            ? 'You already have a live stream running.' : 'Could not start the stream.';
-        }
-      });
-      Promise.resolve().then(()=>navigator.mediaDevices.getUserMedia({video:true,audio:true}))
-        .then(preview=>{preview.getTracks().forEach(t=>t.stop());begin()})
-        .catch(()=>{submit.disabled=false;err.hidden=false;err.textContent='Allow camera and microphone access before going live.'});
-
-    });
-  }
-
-  /* ---------------------------------------------------------------- */
   /* Init                                                              */
   /* ---------------------------------------------------------------- */
   function init() {
-    if (document.querySelector('[data-testid="live-studio-page"]')) initStudio();
     if (document.querySelector('[data-testid="live-watch-page"]')) initWatch();
     if (document.querySelector('[data-testid="live-broadcast-page"]')) {
       initBroadcast();

@@ -1,78 +1,69 @@
-{% extends 'profile/base_profile.html' %}
-{% block title %}Go Live - {{ app_name }}{% endblock %}
-{% block head_extra %}
-  <link rel="stylesheet" href="/static/css/live.css?v=earn15a">
-{% endblock %}
-{% block body_class %}live-page live-studio-page{% endblock %}
-{% block header_title %}Go Live{% endblock %}
-{% block header_actions %}
-  <a href="/live" class="btn btn--outline btn--small">Back to Live</a>
-{% endblock %}
-{% block content %}
-<main class="live-studio" data-testid="live-studio-page">
-  <section class="live-studio__card" aria-labelledby="live-studio-heading">
-    <h2 id="live-studio-heading">Start a live stream</h2>
-    <p class="live-studio__hint">Set up your stream first. Your camera and microphone are requested only after you choose Start Live.</p>
-
-    <p>Allow camera and microphone access. Verified wallets can receive gifts while live.</p><form id="live-studio-form" class="live-studio__form" novalidate>
-      <label class="form-field" for="live-title">
-        <span>Title</span>
-        <input id="live-title" name="title" type="text" maxlength="120" required autocomplete="off">
-      </label>
-
-      <label class="form-field" for="live-category">
-        <span>Category</span>
-        <select id="live-category" name="category">
-          <option value="chat">Chat</option>
-          <option value="lifestyle">Lifestyle</option>
-          <option value="gaming">Gaming</option>
-          <option value="music">Music</option>
-          <option value="dance">Dance</option>
-          <option value="fitness">Fitness</option>
-          <option value="cooking">Cooking</option>
-          <option value="travel">Travel</option>
-          <option value="education">Education</option>
-          <option value="other">Other</option>
-        </select>
-      </label>
-
-      <label class="form-field" for="live-description">
-        <span>Description</span>
-        <textarea id="live-description" name="description" maxlength="500" rows="4"></textarea>
-      </label>
-
-      <label class="form-field" for="live-tags">
-        <span>Tags</span>
-        <input id="live-tags" name="tags" type="text" maxlength="200" autocomplete="off" placeholder="Optional">
-      </label>
-
-      <label class="form-field" for="live-slow-mode">
-        <span>Chat slow mode</span>
-        <select id="live-slow-mode" name="slow_mode_seconds">
-          <option value="0">Off</option>
-          <option value="5">5 seconds</option>
-          <option value="10">10 seconds</option>
-          <option value="30">30 seconds</option>
-          <option value="60">60 seconds</option>
-        </select>
-      </label>
-
-      <div class="live-studio__options">
-        <label><input id="live-allow-requests" type="checkbox" checked> Allow guest requests</label>
-        <label><input id="live-chat-enabled" type="checkbox" checked> Enable chat</label>
-        <label><input id="live-mature" type="checkbox"> Mature content</label>
-      </div>
-
-      <p class="live-studio__error" data-testid="live-studio-error" role="alert" hidden></p>
-      <button class="btn btn--action" type="submit">Start Live</button>
-    </form>
-  </section>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0c0914">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>Go Live · NamVibe</title>
+<link rel="stylesheet" href="/static/css/studio.css?v=studio16">
+<script defer src="/static/js/studio.js?v=studio16"></script>
+</head>
+<body>
+{% macro icon(name) %}<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+<svg hidden aria-hidden="true"><defs>
+<path id="i-close" d="M6 6l12 12M6 18L18 6"/>
+<path id="i-wave" d="M2 10v4m5-9v14m5-17v20m5-15v10m5-7v4"/>
+<path id="i-video" d="M5 6h8q2 0 2 2v8q0 2-2 2H5q-2 0-2-2V8q0-2 2-2M15 10l6-4v12l-6-4"/>
+<path id="i-flip" d="M3 11a9 9 0 0 1 16-5l2 3m0-5v5h-5M21 13A9 9 0 0 1 5 18l-2-3m0 5v-5h5"/>
+<path id="i-mic" d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>
+<path id="i-settings" d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/>
+<path id="i-down" d="M7 10l5 5 5-5"/>
+<path id="i-gift" d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8Q10 0 6 3T12 8Q14 0 18 3T12 8"/>
+</defs></svg>
+<main data-testid="live-studio-page">
+<header><a href="/live" aria-label="Back to Live">{{ icon('close') }}</a><h1>{{ icon('wave') }} NamVibe <b>LIVE</b></h1><a href="/live/analytics" aria-label="Live earnings">{{ icon('gift') }}</a></header>
+<section class="stage" aria-label="Camera preview">
+<video playsinline muted autoplay disablepictureinpicture></video>
+<div class="status" role="status">Not live</div>
+<div class="intro">
+<div class="orb">{{ icon('wave') }}</div>
+<h2>Your stage</h2><p>Only you can see the preview.</p>
+<button type="button" id="preview">{{ icon('video') }} Preview camera</button>
+</div>
+<div class="tools">
+<button id="flip" type="button">{{ icon('flip') }}Flip</button>
+<button id="sound" type="button" aria-pressed="false">{{ icon('mic') }}<span>Mic on</span></button>
+<button id="stop" type="button" hidden>{{ icon('close') }}Stop</button>
+</div>
+</section>
+<form id="live-studio-form" novalidate>
+<h2>Go live</h2>
+<label for="live-title" class="title">Stream title</label>
+<input id="live-title" maxlength="120" required autocomplete="off" placeholder="What’s your live about?">
+<div class="choices">
+<label class="chip"><span id="category">Chat</span>{{ icon('down') }}
+<select id="live-category" aria-label="Category">
+{% for category in ['Chat','Lifestyle','Gaming','Music','Dance','Fitness','Cooking','Travel','Education','Other'] %}
+<option value="{{ category|lower }}">{{ category }}</option>
+{% endfor %}
+</select></label>
+<button type="button" id="edit" aria-haspopup="dialog">{{ icon('settings') }} Settings</button>
+</div>
+<dialog aria-labelledby="heading">
+<div class="bar"><h2 id="heading">Live settings</h2><button id="done" type="button">Done</button></div>
+<label>Description<textarea id="live-description" maxlength="500" rows="2" placeholder="Tell viewers what to expect"></textarea></label>
+<label>Tags<input id="live-tags" maxlength="200" autocomplete="off" placeholder="Music, Windhoek, nightlife"></label>
+<label class="row">Allow guest requests<input id="live-allow-requests" type="checkbox" checked></label>
+<label class="row">Enable chat<input id="live-chat-enabled" type="checkbox" checked></label>
+<label class="row">Chat slow mode<select id="live-slow-mode"><option value="0">Off</option>
+{% for s in [5,10,30,60] %}<option value="{{s}}">{{s}} seconds</option>{% endfor %}
+</select></label>
+<label class="row">Mature content<input id="live-mature" type="checkbox"></label>
+<p>Verified wallets can receive live gifts.</p>
+</dialog>
+<p data-testid="live-studio-error" role="alert" hidden></p>
+<button type="submit">{{ icon('wave') }}<span>Go Live</span></button>
+</form>
 </main>
-{% endblock %}
-{% block scripts %}
-<script src="/static/js/live.js?v=earn15a"></script>
-<script>
-window.currentUserId = {{ session.get('user_id')|tojson }};
-window.csrfToken = '{{ csrf_token() }}';
-</script>
-{% endblock %}
+</body></html>
