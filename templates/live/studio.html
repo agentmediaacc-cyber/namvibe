@@ -1,7 +1,7 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}Go Live - {{ app_name }}{% endblock %}
 {% block head_extra %}
-  <link rel="stylesheet" href="/static/css/live.css">
+  <link rel="stylesheet" href="/static/css/live.css?v=earn15a">
 {% endblock %}
 {% block body_class %}live-page live-studio-page{% endblock %}
 {% block header_title %}Go Live{% endblock %}
@@ -14,7 +14,7 @@
     <h2 id="live-studio-heading">Start a live stream</h2>
     <p class="live-studio__hint">Set up your stream first. Your camera and microphone are requested only after you choose Start Live.</p>
 
-    <form id="live-studio-form" class="live-studio__form" novalidate>
+    <p>Allow camera and microphone access. Verified wallets can receive gifts while live.</p><form id="live-studio-form" class="live-studio__form" novalidate>
       <label class="form-field" for="live-title">
         <span>Title</span>
         <input id="live-title" name="title" type="text" maxlength="120" required autocomplete="off">
@@ -70,7 +70,7 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/live.js?v=serial2"></script>
+<script src="/static/js/live.js?v=earn15a"></script>
 <script>
 window.currentUserId = {{ session.get('user_id')|tojson }};
 window.csrfToken = '{{ csrf_token() }}';

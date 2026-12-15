@@ -1,7 +1,7 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}{{ stream.title if stream else 'Live' }} - {{ app_name }}{% endblock %}
 {% block head_extra %}
-  <link rel="stylesheet" href="/static/css/live.css">
+  <link rel="stylesheet" href="/static/css/live.css?v=earn15a">
 {% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Live{% endblock %}
@@ -9,7 +9,7 @@
 {% if not stream %}
 <section class="live-studio"><div class="live-studio__card"><h2>Live unavailable</h2><p>This stream is no longer available.</p><a class="btn btn--outline" href="/live">Back to Live</a></div></section>
 {% else %}
-<main class="live-watch" data-testid="live-watch-page" data-stream-id="{{ stream.id }}">
+<main class="live-watch" data-testid="live-watch-page" data-stream-id="{{ stream.id }}" data-host="{{ stream.username }}" data-start="{{ stream.started_at.isoformat() if stream.started_at else '' }}">
   <section class="live-stage-wrap">
     <div class="live-stage {% if stream.status != 'live' %}live-stage--idle{% endif %}">
       <div class="live-stage__grid"><div class="live-stage__tile">
@@ -19,19 +19,19 @@
       <div class="live-stage__top"><a class="live-host-chip" href="/profile/@{{ stream.username }}"><span class="live-host-chip__name">{{ stream.first_name or stream.username }}</span><span class="live-host-chip__viewers" data-testid="live-viewer-count">{{ stream.viewer_count or 0 }}</span></a><span id="live-broadcast-timer">00:00:00</span></div>
       {% if stream.is_banned %}<div class="live-stage__banned" data-testid="live-banned-banner">You cannot join this live.</div>{% endif %}
     </div>
-    <div class="live-gift-bar"><button id="live-like-btn" class="live-icon-btn" type="button">♡ <span id="live-like-count">{{ stream.like_count or 0 }}</span></button><button id="live-share-btn" class="live-icon-btn" type="button">Share</button><button id="live-report-btn" class="live-icon-btn" type="button">Report</button></div>
-    {% if stream.allow_requests and not stream.is_host and stream.my_status == 'none' %}<button id="live-request-guest" class="btn btn--outline live-request-guest" type="button">Request to join</button>{% endif %}
-  </section>
+    {% if stream.status=="live" %}<div class="live-gift-bar"><button id="live-like-btn" class="live-icon-btn" type="button">♡ <span id="live-like-count">{{ stream.like_count or 0 }}</span></button><button id="live-share-btn" class="live-icon-btn" type="button">Share</button><button id="live-report-btn" class="live-icon-btn" type="button">Report</button></div>
+    {% if stream.allow_requests and not stream.is_host and stream.status == 'live' and stream.my_status in ('none','joined','left') and stream.my_role not in ('guest','cohost') %}<button id="live-request-guest" class="btn btn--outline live-request-guest" type="button">Request to join</button>{% endif %}
+  <button type="button" id="live-accept-invite" class="btn btn--action" hidden>Accept invitation</button>
+  <button type="button" id="live-go-stage" class="btn btn--action" hidden>Join on camera</button>
+  {% endif %}</section>
   <aside class="live-side">
-    <section class="live-chat-panel"><header class="live-chat-panel__header"><span class="live-chat-panel__title">Live chat</span><span class="live-chat-panel__meta"><span data-testid="live-chat-count">{{ messages|length }}</span> messages</span></header><div id="live-chat-list" class="live-chat-list">{% for message in messages %}<div class="live-chat-msg"><span class="live-chat-msg__name">{{ message.username }}</span><span class="live-chat-msg__text">{{ message.message }}</span></div>{% endfor %}</div><form id="live-chat-form" class="live-chat-composer"><input id="live-chat-input" class="live-chat-composer__input" maxlength="500" placeholder="Say something" aria-label="Chat message"><button class="live-chat-composer__send" type="submit">Send</button></form></section>
-    <button id="live-gift-btn" class="btn btn--action" type="button">Send a gift</button><span id="live-wallet-balance" class="live-gift-bar__balance"></span>
+    {% include 'live/partials/support.html' %}
   </aside>
 </main>
-<div id="live-gift-modal" class="live-modal" hidden><div class="live-modal__card"><header class="live-modal__header"><span>Choose a gift</span><button id="live-gift-modal-close" class="live-modal__close" type="button">×</button></header><div id="live-gift-grid" class="live-gift-grid"></div></div></div>
 <div id="live-report-modal" class="live-modal" hidden><div class="live-modal__card"><header class="live-modal__header"><span>Report live</span><button id="live-report-modal-close" class="live-modal__close" type="button">×</button></header><form id="live-report-form" class="live-modal__form"><select id="live-report-reason"><option value="spam">Spam</option><option value="harassment">Harassment</option><option value="other">Other</option></select><textarea id="live-report-description" maxlength="500"></textarea><button class="btn btn--action" type="submit">Submit report</button></form></div></div>
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=serial2"></script>
+<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=earn15a"></script>
 <script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': stream.is_host|default(false), 'my_role': stream.my_role|default('none'), 'my_status': stream.my_status|default('none')}, 'token': token, 'wsUrl': ws_url}|tojson if stream else '{}' }};</script>
 {% endblock %}

@@ -21,14 +21,20 @@
 
   function api(url, method, body, cb) {
     var opts = {
-      method: method || 'GET',
+      method: method || 'GET', keepalive:url.endsWith('/leave'),
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() }
     };
     if (body) opts.body = JSON.stringify(body);
     fetch(url, opts)
       .then(function (r) { return r.json(); })
       .then(function (data) { if (cb) cb(data); })
-      .catch(function () { /* silent */ });
+      .catch(function () {
+        if(url==='/api/live/start'){
+          const form=document.getElementById('live-studio-form');
+          form.querySelector('[type="submit"]').disabled=false;
+        }
+        showToast('Connection interrupted. Check your connection.');
+      });
   }
 
   function escapeHtml(s) {
@@ -85,7 +91,7 @@
       if (p && p.stream_id === streamId) showGuestInvite();
     });
     socket.on('live:guest_approved', function (p) {
-      if (p && p.stream_id === streamId) showToast('You are approved to go live as a guest 🎤');
+      if (p && p.stream_id === streamId && !isHost) showToast('You are approved to go live as a guest 🎤');
     });
     socket.on('live:guest_removed', function (p) {
       if (p && p.stream_id === streamId) showToast('The host ended your guest role');
@@ -93,7 +99,7 @@
     socket.on('live:banned', function (p) {
       if (p && p.stream_id === streamId) onBanned();
     });
-    window.addEventListener('beforeunload', function () {
+    window.addEventListener('pagehide', function () {
       if (room) room.disconnect();
       leaveViewer();
     });
@@ -143,85 +149,68 @@
   /* ---------------------------------------------------------------- */
   /* LiveKit                                                           */
   /* ---------------------------------------------------------------- */
+  function mediaError(text) {
+    const el=document.querySelector('.live-stage__ph-text');
+    if(el){el.textContent=text;el.parentElement.style.display='flex'}
+    showToast(text);
+  }
   function connectRoom(token, wsUrl, publish) {
-    if (!window.LivekitClient || !token || !wsUrl) return;
-    var LK = window.LivekitClient;
-    room = new LK.Room({
-      adaptiveStream: true,
-      dynacast: true,
-      reconnectPolicy: { maxRetries: 8, maxReconnectSpeed: 4, minReconnectSpeed: 0.5 }
-    });
-
-    room.on(LK.RoomEvent.TrackSubscribed, function (track) {
-      attachStreamTrack(track);
-    });
-    room.on(LK.RoomEvent.ParticipantDisconnected, function () {
-      var ph = document.getElementById(isHost ? 'live-broadcast-placeholder' : 'live-host-placeholder');
-      if (ph) ph.style.display = 'flex';
-    });
-    room.on(LK.RoomEvent.TrackMuted, function (pub) {
-      var ph = document.getElementById(isHost ? 'live-broadcast-placeholder' : 'live-host-placeholder');
-      if (ph && pub && pub.kind === 'video') ph.style.display = 'flex';
-    });
-    room.on(LK.RoomEvent.TrackUnmuted, function (pub) {
-      var ph = document.getElementById(isHost ? 'live-broadcast-placeholder' : 'live-host-placeholder');
-      if (ph && pub && pub.kind === 'video') ph.style.display = 'none';
-    });
-
-    room.connect(wsUrl, token).then(function () {
-      if (publish) publishLocal();
-      joinViewer();
-    }).catch(function () {
-      if (publish) {
-        var err = document.querySelector('[data-testid="live-studio-error"]');
-        if (err) err.textContent = 'Could not connect to the streaming service.';
+    const LK=window.LivekitClient||window.LiveKitClient;
+    if(!LK||!token||!wsUrl){mediaError('Live video unavailable. Reload to reconnect.');return}
+    room=new LK.Room({adaptiveStream:true,dynacast:true,videoCaptureDefaults:{resolution:{width:1280,height:720,frameRate:24}}});
+    const stage=document.querySelector('.live-stage'),host=document.querySelector('[data-stream-id]').dataset.host;
+    const ph=stage.querySelector('.live-stage__placeholder');
+    const expand=document.createElement('button');
+    expand.type='button';expand.className='nv-expand';expand.textContent='⛶';
+    expand.setAttribute('aria-label','Toggle full screen');
+    expand.onclick=async()=>{
+      try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else if(stage.requestFullscreen)await stage.requestFullscreen();
+        else stage.classList.toggle('nv-wide');
+      }catch{stage.classList.toggle('nv-wide')}
+    };
+    stage.append(expand);
+    const sound=document.createElement('button');
+    sound.type='button';sound.className='nv-sound';sound.textContent='Tap for sound';sound.hidden=true;stage.append(sound);
+    sound.onclick=async()=>{try{await room.startAudio();for(const a of stage.querySelectorAll('audio'))await a.play();sound.hidden=true}catch{showToast('Allow audio and tap again.')}};
+    room.on(LK.RoomEvent.TrackSubscribed,(track,pub,person)=>{
+      const el=track.attach();el.autoplay=true;el.playsInline=true;
+      if(track.kind==='audio'){
+        stage.append(el);el.play().catch(()=>{sound.hidden=false});return;
       }
+      if(person.identity===host){
+        document.getElementById('live-host-video')?.replaceChildren(el);ph.style.display='none';
+      }else{el.className='nv-guest-video';stage.append(el)}
     });
-  }
-
-  function attachStreamTrack(track) {
-    var el = document.createElement('video');
-    el.className = 'live-remote-video';
-    el.autoplay = true;
-    el.playsInline = true;
-    track.attach(el);
-    var host = document.getElementById(isHost ? 'live-broadcast-video' : 'live-host-video');
-    if (host) {
-      host.innerHTML = '';
-      host.appendChild(el);
-    }
-    var ph = document.getElementById(isHost ? 'live-broadcast-placeholder' : 'live-host-placeholder');
-    if (ph) ph.style.display = 'none';
-  }
-
-  function publishLocal() {
-    if (!room) return;
-    room.localParticipant.setMicrophoneEnabled(true);
-    room.localParticipant.setCameraEnabled(true).then(function () {
-      var pubs = room.localParticipant.videoTrackPublications;
-      if (pubs && pubs.size) {
-        pubs.forEach(function (pub) {
-          var v = document.createElement('video');
-          v.className = 'live-local-video';
-          v.autoplay = true;
-          v.playsInline = true;
-          v.muted = true;
-          pub.track.attach(v);
-          var stage = document.getElementById('live-broadcast-video');
-          if (stage) {
-            stage.innerHTML = '';
-            stage.appendChild(v);
-          }
-        });
+    room.on(LK.RoomEvent.TrackUnsubscribed,(track,pub,person)=>{
+      track.detach().forEach(el=>el.remove());
+      if(track.kind==='video'&&person.identity===host)ph.style.display='flex';
+    });
+    room.on(LK.RoomEvent.AudioPlaybackStatusChanged,()=>{sound.hidden=room.canPlaybackAudio});
+    room.on(LK.RoomEvent.Reconnecting,()=>showToast('Reconnecting…'));
+    room.on(LK.RoomEvent.Reconnected,()=>showToast('Back live'));
+    room.on(LK.RoomEvent.Disconnected,()=>{if(!isHost)mediaError('Stream disconnected. Refresh to reconnect.')});
+    room.connect(wsUrl,token).then(()=>{
+      if(!isHost)joinViewer();
+      if(publish){
+        room.localParticipant.setMicrophoneEnabled(true).catch(()=>showToast('Allow microphone access for sound.'));
+        enableCamera();
       }
-      var ph = document.getElementById('live-broadcast-placeholder');
-      if (ph) ph.style.display = 'none';
-    });
+    }).catch(()=>mediaError('Connection failed. Refresh to retry.'));
+  }
+  async function enableCamera(){
+    try {
+      const pub=await room.localParticipant.setCameraEnabled(true);
+      const el=pub.track.attach();el.muted=true;el.autoplay=true;el.playsInline=true;
+      const target=document.getElementById('live-broadcast-video');
+      if(target){target.replaceChildren(el);document.getElementById('live-broadcast-placeholder').style.display='none'}
+      else{el.className='nv-guest-video';document.querySelector('.live-stage').append(el)}
+      videoOff=false;
+    }catch{videoOff=true;mediaError('Camera unavailable. Allow access and tap Camera to retry.')}
   }
 
-  /* ---------------------------------------------------------------- */
-  /* Watch page                                                        */
-  /* ---------------------------------------------------------------- */
+
   function initWatch() {
     var page = document.querySelector('[data-testid="live-watch-page"]');
     if (!page) return;
@@ -242,17 +231,18 @@
       startWatchTimer();
     }
 
+    if(!cfg.token){const g=document.getElementById('nv-give');if(g)g.disabled=true;if(cfg.stream?.status==="live")mediaError("Live video unavailable. Check your account or reconnect.");return;}
     wireSocket();
     wireChat();
     wireGiftBar();
     wireLikeShareReport();
     wireGuestActions();
-    loadWalletBalance();
+
     if (isHost) refreshHostPanel();
   }
 
   function startWatchTimer() {
-    var t0 = Date.now();
+    var t0 = Date.parse(document.querySelector('[data-stream-id]').dataset.start)||Date.now();
     var el = document.getElementById('live-broadcast-timer');
     if (!el) return;
     timerHandle = setInterval(function () {
@@ -264,7 +254,9 @@
   function joinViewer() {
     if (joinedViewer) return;
     joinedViewer = true;
-    api('/api/live/' + streamId + '/join', 'POST', {});
+    api('/api/live/' + streamId + '/join', 'POST', {},function(r){
+      if(!r.ok){joinedViewer=false;showToast('Unable to join the room. Reload to retry.')}
+    });
   }
 
   function leaveViewer() {
@@ -284,17 +276,14 @@
       if (!msg) return;
       input.value = '';
       api('/api/live/' + streamId + '/chat', 'POST', { message: msg }, function (res) {
-        if (res && res.ok) {
-          var count = document.querySelector('[data-testid="live-chat-count"]');
-          if (count) count.textContent = (parseInt(count.textContent, 10) || 0) + 1;
-        }
+        if(!res.ok){input.value=msg;showToast(res.error||'Message not sent.')}else if(res.chat_id)appendChat({id:res.chat_id,username:'You',message:msg})
       });
     });
   }
 
   function appendChat(p) {
     var list = document.getElementById('live-chat-list');
-    if (!list) return;
+    if (!list || !Number.isInteger(p.id) || list.querySelector('[data-chat-id="'+p.id+'"]')) return;
     var div = document.createElement('div');
     div.className = 'live-chat-msg';
     div.setAttribute('data-testid', 'live-chat-message');
@@ -322,69 +311,131 @@
   }
 
   function wireGiftBar() {
-    var btn = document.getElementById('live-gift-btn');
-    var modal = document.getElementById('live-gift-modal');
-    if (!btn || !modal) return;
-    btn.addEventListener('click', function () { openGiftModal(); });
-    document.getElementById('live-gift-modal-close').addEventListener('click', function () {
-      modal.hidden = true;
-    });
-    modal.addEventListener('click', function (e) {
-      if (e.target === modal) modal.hidden = true;
-    });
-  }
-
-  function openGiftModal() {
-    var modal = document.getElementById('live-gift-modal');
-    var grid = document.getElementById('live-gift-grid');
-    if (!modal || !grid) return;
-    grid.innerHTML = '<div class="live-studio__hint">Loading…</div>';
-    modal.hidden = false;
-    api('/api/live/gifts/catalog', 'GET', null, function (data) {
-      var gifts = (data && data.gifts) || [];
-      grid.innerHTML = '';
-      if (!gifts.length) {
-        grid.innerHTML = '<div class="live-studio__hint">No gifts available.</div>';
-        return;
+    const by = id => document.getElementById('nv-'+id);
+    const dialog=by('gifts');
+    if (!dialog) return;
+    const to=by('to'), amount=by('amount'), send=by('send'), pin=by('pin');
+    const base='/api/live/'+streamId;
+    let gift, balance=-1, busy=false, received, polling=false;
+    const pendingKey='nv-live-'+streamId+'-'+window.currentUserId;
+    let pending=null;
+    try { pending=JSON.parse(sessionStorage.getItem(pendingKey)); } catch {}
+    function quote(){
+      let price=gift?.id==='tip'?Number(amount.value):gift?.price;
+      amount.disabled=gift?.id!=='tip';
+      by('amount-row').hidden=amount.disabled;
+      let valid=Number.isInteger(price)&&price>0&&price<=100&&to.value;
+      by('quote').textContent=valid ? to.selectedOptions[0].text+' · '+price+' coins · N$'+price*10 : 'Choose a participant and a whole number of coins.';
+      send.disabled=busy||!valid||(!pending&&price>balance);
+      send.textContent=pending?'Retry same payment':'Confirm '+(valid?'N$'+price*10:'');
+      return price;
+    }
+    function select(g){
+      gift=g;
+      for(const b of by('options').children) b.setAttribute('aria-pressed',b.dataset.key===g.id);
+      quote();
+    }
+    async function wallet(){
+      balance=-1; quote();
+      try{
+        const response=await fetch('/api/wallet',{cache:'no-store'});
+        if(response.ok) balance=(await response.json()).balance.coins;
+      }catch{}
+      by('balance').textContent=balance<0?'Verify and unlock your wallet, then refresh.':balance+' coins available · N$'+balance*10;
+      quote();
+    }
+    async function refresh(opening=false){
+      const r=await fetch(base+'/support',{cache:'no-store'});
+      if(r.status===403){room?.disconnect();location.replace('/live');return;}
+      if(!r.ok) throw Error();
+      const data=await r.json();
+      by('activity').textContent=data.count+' room gifts · '+data.likes+' likes';
+      if(data.status!=='live'){if(room) room.disconnect();location.replace('/live/'+streamId);return;}
+      if(received!==undefined && data.received>received){
+        showGiftAnimation({gift:{icon:'🎁'}});
+        by('receipt').textContent='+'+(data.received-received)+' points credited to your wallet';
       }
-      gifts.forEach(function (g) {
-        var btn = document.createElement('button');
-        btn.className = 'live-gift-item';
-        btn.setAttribute('data-testid', 'live-gift-item');
-        btn.setAttribute('data-gift-id', g.id);
-        btn.innerHTML =
-          '<span class="live-gift-item__icon">' + (g.icon || '🎁') + '</span>' +
-          '<span class="live-gift-item__name">' + escapeHtml(g.name) + '</span>' +
-          '<span class="live-gift-item__price">' + g.price + ' 🪙</span>';
-        btn.addEventListener('click', function () { sendGift(g); });
-        grid.appendChild(btn);
-      });
-    });
-  }
-
-  function sendGift(gift) {
-    const dlg = document.createElement('dialog');
-    dlg.innerHTML = '<form method="dialog"><p></p><label>Wallet PIN <input type="password" autocomplete="off" pattern="[0-9]{5}" maxlength="5" inputmode="numeric" required></label><button value="send">Send gift</button><button formnovalidate value="cancel">Cancel</button></form>';
-    dlg.querySelector('p').textContent = gift.name + ' · ' + gift.price + ' coins at N$10 each. Gift earnings incur 10% on withdrawal. Unlock your wallet first.';
-    document.body.append(dlg);
-    dlg.showModal();
-    dlg.onclose = function () {
-      const pin = dlg.querySelector('input').value;
-      dlg.remove();
-      if (dlg.returnValue !== 'send') return;
-      api('/api/live/' + streamId + '/gifts', 'POST', { gift_id: gift.id, pin:pin, request_id:crypto.randomUUID() }, function (res) {
-      if (res && res.ok) {
-        showGiftAnimation({ gift: gift, sender_username: 'You' });
-        var modal = document.getElementById('live-gift-modal');
-        if (modal) modal.hidden = true;
-        loadWalletBalance();
-      } else {
-        showToast(res && res.error === 'insufficient_balance'
-          ? 'Not enough coins — top up in your wallet' : 'Check wallet verification, unlock and PIN');
+      received=data.received;
+      by('earned').textContent=received+' pts';
+      const invite=document.getElementById('live-accept-invite'),stageButton=document.getElementById('live-go-stage');
+      if(invite) invite.hidden=data.my_status!=='invited';
+      if(stageButton){
+        stageButton.hidden=data.my_status!=='approved'||isGuest;
+        stageButton.onclick=()=>location.reload();
       }
-    });
+      if(isGuest && data.my_status==='removed'){room?.disconnect();location.replace('/live');return}
+      const viewers=document.querySelector('[data-testid="live-viewer-count"],[data-testid="live-broadcast-viewers"]');
+      if(viewers) viewers.textContent=data.viewers;
+      const likes=document.getElementById('live-like-count');
+      if(likes) likes.textContent=data.likes;
+      if(opening){
+        const previous=to.value;
+        to.replaceChildren();
+        for(const person of data.people)to.add(new Option('@'+person.name+(person.role==='host'?' · Host':''),person.id));
+        if(previous)to.value=previous;
+        if(!to.length) by('result').textContent='Wait for another member to join.';
+      }
+    }
+    async function poll(){
+      if(polling||document.hidden)return;
+      polling=true;
+      try {
+        await refresh();
+        if(document.getElementById('live-chat-list')){
+          const r=await fetch(base+'/chat?limit=25',{cache:'no-store'});
+          if(r.ok) for(const m of (await r.json()).messages)appendChat(m);
+        }
+      }catch{}finally{polling=false}
+    }
+    poll();setInterval(poll,8000);
+    if(isHost)setInterval(()=>{if(!document.hidden&&document.getElementById('live-guest-list')?.closest('details').open) refreshHostPanel()},12000);
+    by('give').onclick=async()=>{
+      if(busy)return;
+      to.replaceChildren();dialog.showModal();by('result').textContent='';send.disabled=true;gift=null;
+      by('options').replaceChildren();to.replaceChildren();amount.value='1';
+      try{
+        const [catalog]=await Promise.all([fetch('/api/live/gifts/catalog').then(r=>r.json()),refresh(true),wallet()]);
+        for(const g of catalog.gifts){
+          const b=document.createElement('button');b.type='button';b.dataset.key=g.id;
+          b.textContent=g.icon+' '+g.name+' · '+g.price;b.onclick=()=>select(g);by('options').append(b);
+        }
+        if(pending){
+          to.value=String(pending.recipient);amount.value=pending.amount;
+          by('result').textContent='Previous payment unconfirmed. Check wallet history or retry the same payment.';
+        }
+        select(catalog.gifts.find(g=>g.id===pending?.gift_id)||catalog.gifts[0]);
+      }catch{by('result').textContent='Unable to load gifts. Close and try again.'}
+    };
+    by('refresh').onclick=()=>{wallet();refresh(true).then(quote).catch(()=>by('result').textContent='Refresh failed.')} ;
+    by('close').onclick=()=>{if(!busy)dialog.close()};
+    dialog.oncancel=e=>{if(busy)e.preventDefault()};
+    dialog.onclose=()=>{pin.value=''};
+    amount.oninput=to.onchange=quote;
+    by('pay').onsubmit=async e=>{
+      e.preventDefault();
+      const price=quote();if(send.disabled)return;
+      const payload={amount:price,recipient:Number(to.value),gift_id:gift.id};
+      if(pending&&Object.keys(payload).some(k=>pending[k]!==payload[k])){
+        by('result').textContent='Retry the original payment first, with the same recipient and amount.';return;
+      }
+      pending=pending||{...payload,request_id:crypto.randomUUID()};
+      try{sessionStorage.setItem(pendingKey,JSON.stringify(pending))}catch{}
+      busy=true;send.disabled=true;by('result').textContent='Confirming…';
+      const body=JSON.stringify({...pending,pin:pin.value});pin.value='';
+      try{
+        const r=await fetch(base+'/gifts',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken()},body,signal:AbortSignal.timeout(25000)});
+        const res=await r.json();
+        if(r.status>=500)throw Error();
+        pending=null;try{sessionStorage.removeItem(pendingKey)}catch{}
+        if(!res.ok){by('result').textContent=res.error||'Payment declined.';return}
+        dialog.close();showGiftAnimation({gift:res.gift||gift});
+        by('receipt').textContent=(res.replayed?'Already processed · ':'Sent '+price+' coins · ')+res.reference.slice(0,8);
+        poll();
+      }catch{by('result').textContent='No confirmation. Check your wallet or retry with the same reference.'}
+      finally{busy=false;quote()}
     };
   }
+
 
   function showGiftAnimation(p) {
     var stage = document.querySelector('.live-stage');
@@ -413,7 +464,10 @@
     var likeBtn = document.getElementById('live-like-btn');
     if (likeBtn) {
       likeBtn.addEventListener('click', function () {
-        api('/api/live/' + streamId + '/like', 'POST', {});
+        api('/api/live/' + streamId + '/like', 'POST', {},res=>{
+          if(res.ok)showGiftAnimation({gift:{icon:'💜'}});
+          else showToast('Could not add your like.');
+        });
       });
     }
     var shareBtn = document.getElementById('live-share-btn');
@@ -482,22 +536,10 @@
   function showGuestInvite() {
     var box = document.querySelector('[data-testid="live-guest-invite"]');
     if (box) return;
+    const accept=document.getElementById("live-accept-invite");if(accept)accept.hidden=false;
     showToast('The host invited you to go live 🎤');
   }
 
-  function loadWalletBalance() {
-    var el = document.getElementById('live-wallet-balance');
-    if (!el) return;
-    api('/api/wallet', 'GET', null, function (data) {
-      if (data && data.balance) {
-        el.textContent = '🪙 ' + data.balance.coins;
-      }
-    });
-  }
-
-  /* ---------------------------------------------------------------- */
-  /* Host panel                                                        */
-  /* ---------------------------------------------------------------- */
   function refreshHostPanel() {
     if (!isHost || !streamId) return;
     api('/api/live/' + streamId + '/guests', 'GET', null, function (data) {
@@ -680,6 +722,7 @@
       connectRoom(cfg.token, cfg.wsUrl, true);
       startWatchTimer();
     }
+    if(!cfg.token)mediaError("Streaming unavailable. End this live and reconnect.");
     wireSocket();
     wireHostActions();
     refreshHostPanel();
@@ -697,25 +740,32 @@
     if (btn) btn.classList.toggle('live-control--active', micMuted);
   }
 
-  function toggleCam() {
-    videoOff = !videoOff;
-    if (room && room.localParticipant) room.localParticipant.setCameraEnabled(!videoOff);
-    var btn = document.getElementById('live-broadcast-cam');
-    if (btn) btn.classList.toggle('live-control--active', videoOff);
-    var ph = document.getElementById('live-broadcast-placeholder');
-    if (ph) ph.style.display = videoOff ? 'flex' : 'none';
+  async function toggleCam(){
+    if(!room)return;
+    if(videoOff)await enableCamera();
+    else{
+      await room.localParticipant.setCameraEnabled(false);
+      videoOff=true;document.getElementById('live-broadcast-video').replaceChildren();
+      const ph=document.getElementById('live-broadcast-placeholder');
+      ph.style.display='flex';ph.querySelector('.live-stage__ph-text').textContent='Camera off';
+    }
+    document.getElementById('live-broadcast-cam').classList.toggle('live-control--active',videoOff);
   }
-
-  function switchCam() {
-    if (!room || !room.localParticipant) return;
-    room.switchActiveDevice('camera').catch(function () {});
+  async function switchCam(){
+    if(!room||videoOff)return showToast('Turn on the camera first.');
+    try{
+      const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+      if(devices.length<2)return showToast('Only one camera available.');
+      const i=devices.findIndex(d=>d.deviceId===room.getActiveDevice('videoinput'));
+      await room.switchActiveDevice('videoinput',devices[(i+1)%devices.length].deviceId);
+    }catch{showToast('Could not switch camera.')}
   }
-
   function endStream() {
     if (!confirm('End this live stream?')) return;
     api('/api/live/' + streamId + '/end', 'POST', {}, function (res) {
+      if(!res.ok)return showToast('Unable to end this stream. Try again.');
       if (room) room.disconnect();
-      window.location.href = '/live/' + streamId;
+      window.location.href = '/live/analytics';
     });
   }
 
@@ -742,8 +792,12 @@
         if (err) { err.hidden = false; err.textContent = 'A title is required.'; }
         return;
       }
-      api('/api/live/start', 'POST', payload, function (res) {
-        if (res && res.ok) {
+      const submit=form.querySelector('[type="submit"]');
+      if(submit.disabled)return;
+      submit.disabled=true;err.hidden=true;
+      const begin=()=>api('/api/live/start', 'POST', payload, function (res) {
+        submit.disabled=false;
+        if (res && (res.ok || (res.error==='already_live' && res.stream_id))) {
           window.location.href = '/live/' + res.stream_id + '/broadcast';
         } else if (err) {
           err.hidden = false;
@@ -751,6 +805,10 @@
             ? 'You already have a live stream running.' : 'Could not start the stream.';
         }
       });
+      Promise.resolve().then(()=>navigator.mediaDevices.getUserMedia({video:true,audio:true}))
+        .then(preview=>{preview.getTracks().forEach(t=>t.stop());begin()})
+        .catch(()=>{submit.disabled=false;err.hidden=false;err.textContent='Allow camera and microphone access before going live.'});
+
     });
   }
 
@@ -762,7 +820,8 @@
     if (document.querySelector('[data-testid="live-watch-page"]')) initWatch();
     if (document.querySelector('[data-testid="live-broadcast-page"]')) {
       initBroadcast();
-      wireHostActions();
+      wireGiftBar();
+      wireChat();
     }
   }
 

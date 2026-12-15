@@ -1092,8 +1092,11 @@ def _sio_live_join(data):
     if uid:
         join_room(f"user:{uid}")
     stream_id = (data or {}).get("stream_id")
-    if stream_id:
-        join_room(f"stream:{stream_id}")
+    if uid and type(stream_id) is int:
+        with _db() as conn:
+            stream = _live_service().get_stream(conn, stream_id, uid)
+            if stream and stream["status"]=="live" and not stream["is_banned"]:
+                join_room(f"stream:{stream_id}")
 
 
 @socketio.on("live:leave")
@@ -1744,6 +1747,10 @@ def live_page():
             db, feed=name, user_id=user_id, limit=20) for name in names),
             lambda db: global_leaderboard(db, period_days=7, limit=10))
     feeds = {"friends": [], "nearby": [], **dict(zip(names, values[:-1]))}
+    shown=set()
+    for group in ("featured","friends","trending","nearby","latest"):
+        feeds[group]=[s for s in feeds[group] if s["id"] not in shown]
+        shown.update(s["id"] for s in feeds[group])
     leaderboard = values[-1]
     return render_template("live/browse.html", feeds=feeds, leaderboard=leaderboard)
 
@@ -4040,25 +4047,39 @@ def live_analytics_page():
     user_id = session.get("user_id")
     if not user_id:
         return redirect(url_for("login", next="/live/analytics"))
-    from services.live_stream_service import creator_streams, stream_statistics
+    from services.live_stream_service import creator_streams
     with _db() as conn:
+        points = conn.execute("SELECT coalesce(sum(gift_price),0) FROM live_gifts WHERE receiver_id=%s",(user_id,)).fetchone()[0]
         streams = creator_streams(conn, user_id, limit=50)
-        for s in streams:
-            s["stats"] = stream_statistics(conn, s["id"]) or {}
-    return render_template("live/analytics.html", streams=streams)
+        from services import wallet_vault
+        eligible = balance = None
+        if wallet_vault.unlocked(conn,user_id) and wallet_vault.verified(conn,user_id):
+            from api_routes.vault_routes import funds
+            balance, eligible = funds(conn,user_id)
+    response=app.make_response(render_template("live/analytics.html", streams=streams, points=points, eligible=eligible, balance=balance))
+    response.headers["Cache-Control"]="private, no-store"
+    return response
 
 
 @app.route("/live/<int:stream_id>")
 def live_watch_page(stream_id):
     user_id = session.get("user_id")
-    from services.live_stream_service import get_stream, get_chat_messages, get_pinned_messages, leaderboard, get_stream_token
+    if not user_id:
+        return redirect(url_for("login",next=f"/live/{stream_id}"))
+    allowed, _, state = _member_access_for(user_id)
+    if not allowed:
+        return redirect(state.get("next_path") or "/profile/setup")
+    from services.live_stream_service import get_stream, get_chat_messages, get_stream_token
     with _db() as conn:
         stream = get_stream(conn, stream_id, user_id)
         if not stream:
             return render_template("live/watch.html", stream=None, messages=[], pinned=[], leaderboard=[])
+        if stream["is_banned"]:
+            abort(403)
+        if stream["is_host"] and stream["status"]=="live":
+            return redirect(url_for("live_broadcast_page",stream_id=stream_id))
         messages, _ = get_chat_messages(conn, stream_id, limit=50)
-        pinned = get_pinned_messages(conn, stream_id)
-        board = leaderboard(conn, stream_id)
+        pinned, board = [], []
         token_result = {"ok": False}
         if stream["status"] == "live" and user_id:
             token_result = get_stream_token(conn, user_id, stream_id)
@@ -4107,6 +4128,9 @@ def api_live_start():
     if not user_id:
         return jsonify({"error": "Not authenticated"}), 401
     data = request.get_json(silent=True) or {}
+    from services.livekit_service import is_configured
+    if not is_configured():
+        return jsonify(error="Streaming is temporarily unavailable."),503
     svc = _live_service()
     with _db() as conn:
         result = svc.start_stream(
@@ -4132,11 +4156,12 @@ def api_live_end(stream_id):
     if not user_id:
         return jsonify({"error": "Not authenticated"}), 401
     svc = _live_service()
+    callbacks = []
     with _db() as conn:
-        result = svc.end_stream(conn, user_id, stream_id)
-        if result["ok"]:
-            return jsonify(result)
-        return jsonify(result), 403
+        result = svc.end_stream(conn, user_id, stream_id, after_commit=callbacks)
+    for callback in callbacks:
+        callback()
+    return jsonify(result), 200 if result["ok"] else 403
 
 
 @app.route("/api/live/<int:stream_id>", methods=["GET"])
@@ -4453,6 +4478,8 @@ def api_live_gift(stream_id):
     if not user_id:
         return jsonify({"error": "Not authenticated"}), 401
     data = request.get_json(silent=True) or {}
+    if not isinstance(data,dict):
+        return jsonify(error="Invalid payment."),400
     gift_id = data.get("gift_id")
     if not gift_id:
         return jsonify({"error": "gift_id required"}), 400
@@ -4464,7 +4491,7 @@ def api_live_gift(stream_id):
     svc = _live_service()
     with _db() as conn:
         result = svc.send_gift(conn, user_id, stream_id, gift_id,
-                               message=data.get("message"),request_id=confirmation)
+                               recipient=data.get("recipient"),amount=data.get("amount"),request_id=confirmation)
         if result["ok"]:
             return jsonify(result), 201
         return jsonify(result), 400
@@ -4472,8 +4499,19 @@ def api_live_gift(stream_id):
 
 @app.route("/api/live/gifts/catalog", methods=["GET"])
 def api_live_gift_catalog():
-    from services.wallet_service import get_gift_catalog
-    return jsonify({"gifts": get_gift_catalog()})
+    return jsonify(gifts=_live_service().live_catalog())
+
+
+@app.get("/api/live/<int:stream_id>/support")
+def live_support(stream_id):
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in first"),401
+    with _db() as db:
+        result=_live_service().support_snapshot(db,uid,stream_id)
+    if not result:
+        return jsonify(error="Unavailable"),403
+    return jsonify(result),200,{"Cache-Control":"private, no-store"}
 
 
 @app.route("/api/live/<int:stream_id>/gifts/leaderboard", methods=["GET"])

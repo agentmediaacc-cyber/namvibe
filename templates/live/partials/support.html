@@ -1,0 +1,29 @@
+{% if stream.status == 'live' %}
+<section class="nv-support" aria-label="Live rewards">
+  <div><span>Live Points earned</span><strong id="nv-earned">…</strong></div>
+  <button id="nv-give" type="button">🎁 Tip or gift</button>
+  <small id="nv-receipt" role="status">Every point adds one coin to your wallet.</small>
+  <small id="nv-activity"></small>
+  <nav><a href="/live/analytics" target="_blank" rel="noopener">Earnings</a><a href="/wallet/withdraw" target="_blank" rel="noopener">Withdraw ↗</a></nav>
+</section>
+<dialog id="nv-gifts" aria-labelledby="nv-gift-title">
+  <button type="button" id="nv-close" aria-label="Close gift menu">×</button>
+  <h2 id="nv-gift-title">Send some love</h2>
+  <div id="nv-balance"></div>
+  <a href="/wallet" target="_blank" rel="noopener">Open wallet ↗</a>
+  <button type="button" id="nv-refresh">Refresh</button>
+  <form id="nv-pay">
+    <label>To<select id="nv-to" required></select></label>
+    <div id="nv-options"></div>
+    <label id="nv-amount-row">Tip in coins (1–100)<input type="number" min="1" max="100" step="1" value="1" required id="nv-amount"></label>
+    <strong id="nv-quote"></strong>
+    <small>1 coin = N$10. Gifts are final. Eligible earnings carry a 10% withdrawal fee.</small>
+    <label>Wallet PIN<input type="password" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required autocomplete="off" id="nv-pin"></label>
+    <button type="submit" id="nv-send" disabled>Confirm</button>
+  </form>
+  <p id="nv-result" role="status"></p>
+</dialog>
+{% if stream.chat_enabled %}
+    <section class="live-chat-panel"><header class="live-chat-panel__header"><span class="live-chat-panel__title">Live chat</span><span class="live-chat-panel__meta"><span data-testid="live-chat-count">{{ messages|length }}</span> messages</span></header><div id="live-chat-list" class="live-chat-list">{% for message in messages %}<div class="live-chat-msg" data-chat-id="{{ message.id }}"><span class="live-chat-msg__name">{{ message.username }}</span><span class="live-chat-msg__text">{{ message.message }}</span></div>{% endfor %}</div><form id="live-chat-form" class="live-chat-composer"><input id="live-chat-input" class="live-chat-composer__input" maxlength="500" placeholder="Say something" aria-label="Chat message"><button class="live-chat-composer__send" type="submit">Send</button></form></section>
+{% endif %}
+{% endif %}

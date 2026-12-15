@@ -147,13 +147,15 @@ def start_stream(conn, user_id, title, description="", category="chat",
     if slow_mode_seconds not in (0, 5, 10, 30, 60):
         slow_mode_seconds = 0
 
+    conn.execute("SELECT id FROM users WHERE id=%s FOR UPDATE",(user_id,))
     with conn.cursor() as cur:
         cur.execute(
             "SELECT 1 FROM live_streams WHERE user_id = %s AND status = 'live' AND deleted_at IS NULL",
             (user_id,),
         )
         if cur.fetchone():
-            return {"ok": False, "error": "already_live"}
+            existing=conn.execute("SELECT id FROM live_streams WHERE user_id=%s AND status='live' AND deleted_at IS NULL",(user_id,)).fetchone()
+            return {"ok": False, "error": "already_live","stream_id":existing[0] if existing else None}
 
         cur.execute(
             "SELECT username, avatar, first_name, last_name FROM users WHERE id = %s",
@@ -218,7 +220,8 @@ def _notify_followers_live(conn, user_id, stream_id, title):
         logger.debug("Follower live notification failed: %s", e)
 
 
-def end_stream(conn, user_id, stream_id):
+def end_stream(conn, user_id, stream_id, *, after_commit=None):
+    conn.execute("SELECT id FROM live_streams WHERE id=%s FOR UPDATE",(stream_id,))
     stream = _stream_row(conn, stream_id)
     if not stream:
         return {"ok": False, "error": "not_found"}
@@ -244,8 +247,13 @@ def end_stream(conn, user_id, stream_id):
         )
 
     _finalize_statistics(conn, stream_id, duration_ms)
-    _emit(_stream_room(stream_id), "live:stream_ended", {"stream_id": stream_id})
-    _cleanup_livekit_room(stream["room_name"])
+    def finished():
+        _emit(_stream_room(stream_id), "live:stream_ended", {"stream_id": stream_id})
+        _cleanup_livekit_room(stream["room_name"])
+    if after_commit is None:
+        finished()
+    else:
+        after_commit.append(finished)
     return {"ok": True, "stream_id": stream_id, "duration_ms": duration_ms}
 
 
@@ -276,6 +284,14 @@ def join_stream(conn, user_id, stream_id):
     if _is_blocked_pair(conn, stream["user_id"], user_id):
         return {"ok": False, "error": "blocked"}
 
+    if user_id == stream["user_id"]:
+        return dict(ok=True,stream_id=stream_id)
+    conn.execute("SELECT id FROM live_streams WHERE id=%s FOR UPDATE",(stream_id,))
+    if not _is_live(_stream_row(conn,stream_id)):
+        return dict(ok=False,error="not_live")
+    previous = _participant(conn, stream_id, user_id)
+    if previous and previous["status"] in ("joined","approved") and not previous["left_at"]:
+        return dict(ok=True,stream_id=stream_id)
     with conn.cursor() as cur:
         cur.execute(
             """INSERT INTO live_participants (stream_id, user_id, role, status, joined_at)
@@ -295,9 +311,9 @@ def join_stream(conn, user_id, stream_id):
         )
         cur.execute(
             """UPDATE live_stream_statistics SET total_viewers = total_viewers + 1,
-               unique_viewers = unique_viewers + 1, updated_at = NOW()
+               unique_viewers = unique_viewers + %s, updated_at = NOW()
                WHERE stream_id = %s""",
-            (stream_id,),
+            (int(not previous),stream_id),
         )
 
     _emit(_stream_room(stream_id), "live:viewer_joined",
@@ -309,6 +325,12 @@ def leave_stream(conn, user_id, stream_id):
     stream = _stream_row(conn, stream_id)
     if not stream:
         return {"ok": False, "error": "not_found"}
+    if user_id == stream["user_id"]:
+        return dict(ok=True,stream_id=stream_id)
+    conn.execute("SELECT id FROM live_streams WHERE id=%s FOR UPDATE",(stream_id,))
+    previous = _participant(conn, stream_id, user_id)
+    if not previous or previous["left_at"]:
+        return dict(ok=True,stream_id=stream_id)
     with conn.cursor() as cur:
         cur.execute(
             """UPDATE live_participants SET status = 'left', left_at = NOW(), updated_at = NOW()
@@ -713,7 +735,7 @@ def get_chat_messages(conn, stream_id, limit=50, before=None):
         messages = _rows_to_dicts(cur)
         messages.reverse()
         has_more = len(messages) > limit
-        return messages[:limit], has_more
+        return messages[-limit:], has_more
 
 
 def get_pinned_messages(conn, stream_id, limit=5):
@@ -735,63 +757,104 @@ def get_pinned_messages(conn, stream_id, limit=5):
 # Gifts & leaderboard
 # ---------------------------------------------------------------------------
 
-def send_gift(conn, sender_id, stream_id, gift_id, message=None, request_id=None):
-    from services.wallet_service import get_gift_by_id, debit_wallet, credit_wallet
-    stream = _stream_row(conn, stream_id)
-    if not stream:
-        return {"ok": False, "error": "not_found"}
-    if stream["status"] != "live":
-        return {"ok": False, "error": "not_live"}
-    if _is_active_ban(conn, stream_id, sender_id):
-        return {"ok": False, "error": "banned"}
-    gift = get_gift_by_id(gift_id)
-    if not gift:
-        return {"ok": False, "error": "unknown_gift"}
-    if sender_id == stream["user_id"]:
-        return {"ok": False, "error": "self_gift"}
+LIVE_GIFTS = (
+    ("tip", "Tip", "🪙", 1), ("clap", "Applause", "👏", 2),
+    ("bloom", "Bloom", "🌺", 3), ("beat", "Beat", "🎵", 5),
+    ("spark", "Spark", "✨", 10), ("sun", "Sunshine", "☀️", 20),
+)
 
+
+def live_catalog():
+    return [dict(id=k, name=n, icon=i, price=v) for k,n,i,v in LIVE_GIFTS]
+
+
+def support_snapshot(conn, uid, sid):
+    stream = get_stream(conn, sid, uid)
+    if not stream or stream["is_banned"]:
+        return None
+    rows = conn.execute("""
+        SELECT p.user_id,u.username,p.role FROM live_participants p
+        JOIN users u ON u.id=p.user_id
+        WHERE p.stream_id=%s AND p.status IN ('joined','approved') AND p.left_at IS NULL
+          AND p.user_id<>%s AND NOT EXISTS (
+          SELECT 1 FROM profile_blocked b WHERE
+          (b.blocker_id=p.user_id AND b.blocked_id=%s) OR
+          (b.blocker_id=%s AND b.blocked_id=p.user_id))
+        ORDER BY (p.role='host') DESC, p.joined_at DESC LIMIT 80
+    """,(sid,uid,uid,uid)).fetchall()
+    earned, sent, count = conn.execute("""
+        SELECT coalesce(sum(gift_price) FILTER(WHERE receiver_id=%s),0),
+               coalesce(sum(gift_price) FILTER(WHERE sender_id=%s),0),count(*)
+        FROM live_gifts WHERE stream_id=%s""",(uid,uid,sid)).fetchone()
+    return dict(my_status=stream['my_status'],status=stream['status'],viewers=stream['viewer_count'],likes=stream['like_count'],
+                received=earned,sent=sent,count=count,people=[dict(id=a,name=b,role=c) for a,b,c in rows])
+
+
+def send_gift(conn, sender_id, stream_id, gift_id, message=None, request_id=None,
+              recipient=None, amount=None):
     from services.wallet_service import transfer_between_users
     from services.wallet_vault import verified
-    if not verified(conn, stream["user_id"]):
-        return {"ok": False, "error": "recipient_unverified"}
+    gift = next((g for g in live_catalog() if g['id']==gift_id),None)
+    if not gift or not request_id:
+        return dict(ok=False,error="Invalid gift or confirmation.")
+    if gift_id == "tip":
+        if type(amount) is not int or not 1 <= amount <= 100:
+            return dict(ok=False,error="Choose 1 to 100 whole coins.")
+        gift['price']=amount
+    elif amount != gift['price'] or type(amount) is not int:
+        return dict(ok=False,error="Gift price changed. Reopen the gift menu.")
+    if type(recipient) is not int or not 0 < recipient <= 2147483647 or recipient==sender_id:
+        return dict(ok=False,error="Choose another participant.")
+    conn.execute("SELECT id FROM live_streams WHERE id=%s FOR UPDATE",(stream_id,))
+    stream=_stream_row(conn,stream_id)
+    if not stream or not _is_live(stream):
+        return dict(ok=False,error="This broadcast has ended.")
+    if _is_blocked_pair(conn,sender_id,recipient):
+        return dict(ok=False,error="Member unavailable.")
+    for uid in sorted((sender_id,recipient)):
+        row=conn.execute("""SELECT status FROM live_participants WHERE stream_id=%s
+            AND user_id=%s AND left_at IS NULL FOR UPDATE""",(stream_id,uid)).fetchone()
+        if not row or row[0] not in ('joined','approved') or _is_active_ban(conn,stream_id,uid):
+            return dict(ok=False,error="Both members must be in the live room.")
+        if not verified(conn,uid):
+            return dict(ok=False,error="Both members need eligible, verified wallets.")
+    if conn.execute("""SELECT count(*) FROM live_gifts WHERE sender_id=%s
+        AND created_at>now()-interval '1 minute'""",(sender_id,)).fetchone()[0]>=GIFT_RATE_LIMIT:
+        if not conn.execute("SELECT 1 FROM wallet_movements WHERE sender=%s AND request_id=%s",(sender_id,request_id)).fetchone():
+            return dict(ok=False,error="Please wait a minute before sending more gifts.")
     try:
-        result = transfer_between_users(conn,sender_id,stream["user_id"],gift["price"],
-                    "Live gift: "+gift["name"],request_id=request_id,category="live")
-    except ValueError:
-        return {"ok": False, "error": "insufficient_balance"}
+        with conn.transaction():
+            result=transfer_between_users(conn,sender_id,recipient,gift["price"],
+                    f"Live #{stream_id} · {gift['name']}",request_id=request_id,category="live")
+    except ValueError as exc:
+        return dict(ok=False,error="Not enough coins." if "Insufficient" in str(exc) else "Transfer declined. Check your wallet.")
     if result["replayed"]:
-        return {"ok":True,"replayed":True}
-
+        return dict(ok=True,replayed=True,reference=result["reference"])
     with conn.cursor() as cur:
         cur.execute(
             """INSERT INTO live_gifts (stream_id, sender_id, receiver_id, gift_id,
                   gift_name, gift_icon, gift_price, message)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-            (stream_id, sender_id, stream["user_id"], gift["id"], gift["name"],
-             gift["icon"], gift["price"], (message or "")[:200]),
+            (stream_id, sender_id, recipient, gift["id"], gift["name"],
+             gift["icon"], gift["price"], ""),
         )
         gift_row_id = cur.fetchone()[0]
         cur.execute(
             """UPDATE live_streams SET earnings_coins = earnings_coins + %s,
                gift_count = gift_count + 1, updated_at = NOW() WHERE id = %s""",
-            (gift["price"], stream_id),
+            (gift["price"] if recipient == stream["user_id"] else 0, stream_id),
         )
         cur.execute(
             """UPDATE live_stream_statistics SET gifts_received = gifts_received + 1,
                earnings_coins = earnings_coins + %s, updated_at = NOW() WHERE stream_id = %s""",
-            (gift["price"], stream_id),
+            (gift["price"] if recipient == stream["user_id"] else 0, stream_id),
         )
 
-    _notify(conn, stream["user_id"], "live_gift_received",
+    _notify(conn, recipient, "live_gift_received",
             f"received {gift['icon']} {gift['name']}",
-            message=(message or None), actor_id=sender_id,
+            message=f"{gift['price']} Live Points credited", actor_id=sender_id,
             link_url=f"/live/{stream_id}", stream_id=stream_id)
-    _emit(_stream_room(stream_id), "live:gift", {
-        "gift_id": gift_row_id, "stream_id": stream_id,
-        "sender_id": sender_id, "sender_username": _username(conn, sender_id),
-        "gift": gift, "message": message or "",
-    })
-    return {"ok": True, "gift_id": gift_row_id, "gift": gift}
+    return dict(ok=True, gift_id=gift_row_id, gift=gift, reference=result["reference"])
 
 
 def leaderboard(conn, stream_id, limit=10):

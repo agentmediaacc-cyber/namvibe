@@ -9,7 +9,7 @@
       </div>
     {% endif %}
     <span class="live-card__live">🔴 LIVE</span>
-    <span class="live-card__viewers">{{ (s.member_count or s.viewer_count or 0) | compact_number }}</span>
+    <span class="live-card__viewers">{{ (s.viewer_count or 0) | compact_number }}</span>
   </div>
   <div class="live-card__body">
     <h3 class="live-card__title">{{ s.title }}</h3>
