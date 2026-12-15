@@ -113,11 +113,13 @@ def thread(username):
         with conn.cursor() as cur:
             cur.execute("SELECT id, username, first_name, last_name, avatar, is_online, last_active FROM users WHERE id = %s", (other_id,))
             other_user = dict(zip([d[0] for d in cur.description], cur.fetchone()))
-        from services.call_service import _user_can_call
-        other_user["call_allowed"] = _user_can_call(conn, uid, other_id)[0]
-        typing = get_typing_state(conn, conv["id"], uid)
+        # get_conversation already enforced the stricter direct message policy.
+        # The call creation endpoint rechecks permission at the time of dialing.
+        other_user["call_allowed"] = True
+        from services.read_group import together
+        typing, draft = together(conn, lambda db: get_typing_state(db, conv["id"], uid),
+                                 lambda db: get_draft(db, conv["id"], uid))
         mark_read(conn, conv["id"], uid)
-        draft = get_draft(conn, conv["id"], uid)
     return render_template(
         "messages/thread.html",
         conversation=conv,
@@ -238,7 +240,7 @@ def api_latest(conversation_id):
         return jsonify({"error": "Authentication required"}), 401
     with _db() as conn:
         # list_messages gates the collection on conversation membership.
-        result = list_messages(conn, conversation_id, uid, limit=50)
+        result = list_messages(conn, conversation_id, uid, limit=50, include_details=False)
         if not result:
             return jsonify({"error": "Not found"}), 404
         rows, _ = result
@@ -249,7 +251,12 @@ def api_latest(conversation_id):
                 "ORDER BY deleted_for_everyone_at DESC LIMIT 100", (conversation_id,))
             typing = get_typing_state(conn, conversation_id, uid)
         removed = [r[0] for r in deleted.fetchall()]
-    return jsonify(messages=messages, typing=typing["typing"], removed=removed)
+    response = jsonify(messages=messages, typing=typing["typing"], removed=removed)
+    # Compare the authorized snapshot including edits, receipts, typing and deletions.
+    # The client keeps only the validator in memory. Never cache private chat bodies.
+    response.add_etag()
+    response.headers["Cache-Control"] = "private, no-store"
+    return response.make_conditional(request)
 
 
 @messages_bp.route("/api/<conversation_id>/typing", methods=["POST"])

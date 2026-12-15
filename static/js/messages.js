@@ -193,7 +193,8 @@
       if (!message || String(message.conversation_id) !== String(conversationId)) return;
       const pending = findPendingByClientId(message.client_request_id);
       const existing = findMessageById(message.id);
-      const target = pending || existing;
+      if (pending && existing && pending !== existing) pending.remove();
+      const target = existing || pending;
       qs('[data-testid="thread-empty"]', list)?.remove();
       if (target) {
         if (!target.dataset.messageId) {
@@ -205,13 +206,11 @@
         const attachment = target.querySelector('.message-bubble__body a');
         if (attachment && message.attachment_url) {
           attachment.href = message.attachment_url;
-          attachment.textContent = message.attachment_name || 'Attachment';
+          if (!attachment.querySelector('img')) attachment.textContent = message.attachment_name || 'Attachment';
         }
         updateBubbleStatus(target, message.delivery_status || 'sent');
         target.classList.toggle('message-bubble--outgoing', String(message.sender_id) === String(ownUserId));
-      if (pending && pending !== target) {
-          pending.replaceWith(target);
-        }
+
       } else {
         const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
         list.appendChild(buildMessageNode(message));
@@ -233,19 +232,30 @@
       }
     }
 
+    let snapshotTag = null;
     async function syncMessages() {
       if (polling || document.visibilityState === 'hidden') return;
       polling = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
       try {
-        const response = await fetch(`${endpointBase}/${conversationId}/latest`, {cache:'no-store', headers: {'X-Requested-With':'fetch'}});
+        const headers = {'X-Requested-With':'fetch'};
+        if (snapshotTag) headers['If-None-Match'] = snapshotTag;
+        const response = await fetch(`${endpointBase}/${conversationId}/latest`,
+          {cache:'no-store', headers, signal:controller.signal});
+        if (response.status === 304) {
+          if (!state.joined) setSocketStatus('Connected');
+          return;
+        }
         if (!response.ok) throw new Error('Sync unavailable');
         const data = await response.json();
         (data.messages || []).forEach(reconcileMessage);
         (data.removed || []).forEach(id => findMessageById(id)?.remove());
+        snapshotTag = response.headers.get('ETag');
         if (data.typing || Date.now() - lastTypingSignal > 1800) displayTyping(data.typing);
         if (!state.joined) setSocketStatus('Connected');
       } catch (_) { if (!state.joined) setSocketStatus('Reconnecting…'); }
-      finally { polling = false; }
+      finally { clearTimeout(timeout); polling = false; }
     }
     function startFallbackPolling() {
       if (state.fallbackTimer) return;

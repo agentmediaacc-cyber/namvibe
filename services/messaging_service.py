@@ -150,10 +150,11 @@ def _user_can_message(conn, sender_id: int, recipient_id: int):
     # yet verified (or blocked/rejected/suspended) can neither send nor
     # receive messages over any transport.
     from services.authz_service import communication_access as member_access
-    sender_ok, _sr = member_access(conn, sender_id)
-    if not sender_ok or not member_access(conn, recipient_id)[0]:
-        return False, "Messaging is unavailable."
     from services.read_group import together
+    sender, recipient = together(conn, lambda db: member_access(db, sender_id),
+                                lambda db: member_access(db, recipient_id))
+    if not sender[0] or not recipient[0]:
+        return False, "Messaging is unavailable."
     # Only batch the independent lookups after the member gate passes.
     sender_active, recipient_active, blocked, reverse_blocked, privacy = together(conn,
         lambda db: is_account_active(db, sender_id),
@@ -168,7 +169,9 @@ def _user_can_message(conn, sender_id: int, recipient_id: int):
         return False, "This member has disabled messages."
     if policy != "everyone":
         from services.friend_service import are_friends
-        if not _get_match_row(conn, sender_id, recipient_id) and not are_friends(conn, sender_id, recipient_id):
+        matched, friends = together(conn, lambda db: _get_match_row(db, sender_id, recipient_id),
+                                    lambda db: are_friends(db, sender_id, recipient_id))
+        if not matched and not friends:
             return False, "Only friends and matches can message this user."
     return True, ""
 
@@ -357,7 +360,13 @@ def get_conversation(conn, user_id: int, other_username: str):
     return conv, other_id, None
 
 
-def list_messages(conn, conversation_id: str, viewer_id: int, limit: int = MESSAGE_LIMIT, before: Optional[str] = None):
+def list_messages(conn, conversation_id: str, viewer_id: int, limit: int = MESSAGE_LIMIT, before: Optional[str] = None, *, include_details=True):
+    # Latest-message JSON omits these aggregates, which are only rendered in history.
+    extras = "" if not include_details else """,
+                   COALESCE((SELECT json_agg(json_build_object('emoji', r.emoji, 'user_id', r.user_id))
+                     FROM message_reactions r WHERE r.message_id = m.id), '[]'::json) AS reactions,
+                   COALESCE((SELECT json_agg(json_build_object('user_id', rr.user_id, 'read_at', rr.read_at))
+                     FROM message_read_receipts rr WHERE rr.message_id = m.id), '[]'::json) AS receipts"""
     if not _conversation_summary_row(conn, conversation_id, viewer_id):
         return []
     params = [conversation_id]
@@ -373,11 +382,7 @@ def list_messages(conn, conversation_id: str, viewer_id: int, limit: int = MESSA
             SELECT m.id, m.conversation_id, m.sender_id, m.recipient_id, m.content, m.message_type,
                    m.attachment_url, m.attachment_name, m.attachment_mime, m.attachment_size,
                    m.reply_to_id, m.edited_at, m.read_at, m.delivered_at, m.delivery_status, m.created_at,
-                   m.forwarded_from_id, m.is_draft, m.deleted_at, m.deleted_for_everyone_at, m.client_request_id,
-                   COALESCE((SELECT json_agg(json_build_object('emoji', r.emoji, 'user_id', r.user_id))
-                     FROM message_reactions r WHERE r.message_id = m.id), '[]'::json) AS reactions,
-                   COALESCE((SELECT json_agg(json_build_object('user_id', rr.user_id, 'read_at', rr.read_at))
-                     FROM message_read_receipts rr WHERE rr.message_id = m.id), '[]'::json) AS receipts
+                   m.forwarded_from_id, m.is_draft, m.deleted_at, m.deleted_for_everyone_at, m.client_request_id{extras}
             FROM messages m
             WHERE {' AND '.join(where)}
             ORDER BY m.created_at DESC, m.id DESC

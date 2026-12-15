@@ -19,8 +19,10 @@ def render_home(member=False, data=None):
 
 def test_guest_and_member_branches_are_explicit():
     guest, member = render_home(), render_home(True)
-    assert 'id="discover-stream"' in guest and 'data-story-rail' not in guest
-    assert 'data-story-rail' in member and 'id="discover-stream"' not in member
+    # Both audiences get one story rail, only members get the composer.
+    assert guest.count('data-story-rail') == member.count('data-story-rail') == 1
+    assert 'id="discover-stream"' in guest and 'id="discover-stream"' not in member
+    assert 'href="/posts/composer"' not in guest and 'href="/posts/composer"' in member
 
 
 def test_member_home_uses_real_bounded_sources_and_existing_routes():

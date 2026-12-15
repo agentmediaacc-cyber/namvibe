@@ -61,20 +61,20 @@ def _user_can_call(conn, caller_id, callee_id):
     """Call permissions: no self-call, no blocked relationships."""
     if caller_id == callee_id:
         return False, "self_call"
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT 1 FROM profile_blocked "
-            "WHERE (blocker_id = %s AND blocked_id = %s) OR (blocker_id = %s AND blocked_id = %s)",
-            (caller_id, callee_id, callee_id, caller_id),
-        )
-        if cur.fetchone():
-            return False, "blocked"
     from services.authz_service import communication_access
-    from services.profile_service import is_account_active, get_privacy
-    for uid in (caller_id, callee_id):
-        if not communication_access(conn, uid)[0] or not is_account_active(conn, uid):
-            return False, "restricted"
-    if get_privacy(conn, callee_id).get("allow_messages") == "nobody":
+    from services.profile_service import is_account_active, get_privacy, is_blocked
+    from services.read_group import together
+    blocked, reverse, sender, recipient, active, available, privacy = together(conn,
+        lambda db: is_blocked(db, caller_id, callee_id),
+        lambda db: is_blocked(db, callee_id, caller_id),
+        lambda db: communication_access(db, caller_id),
+        lambda db: communication_access(db, callee_id),
+        lambda db: is_account_active(db, caller_id),
+        lambda db: is_account_active(db, callee_id),
+        lambda db: get_privacy(db, callee_id))
+    if blocked or reverse:
+        return False, "blocked"
+    if not (sender[0] and recipient[0] and active and available) or privacy.get("allow_messages") == "nobody":
         return False, "restricted"
     return True, ""
 
@@ -107,7 +107,11 @@ def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
         return {"ok": False, "error": "invalid_call_type"}
     if not callee_ids:
         return {"ok": False, "error": "no_callee"}
-    callees = list({int(c) for c in callee_ids})
+    if not isinstance(callee_ids, (list, tuple, set)) or any(
+        type(c) is not int or not 0 < c <= 2147483647 for c in callee_ids
+    ):
+        return {"ok": False, "error": "invalid_callee"}
+    callees = sorted(set(callee_ids))
     if len(callees) > MAX_PARTICIPANTS:
         return {"ok": False, "error": "too_many_participants"}
     if call_type == "group" and len(callees) < 2:
@@ -119,6 +123,8 @@ def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
             return {"ok": False, "error": reason}
 
     with conn.cursor() as cur:
+        # Serialize concurrent submissions from the same account across workers.
+        cur.execute("SELECT pg_advisory_xact_lock(71845, %s)", (caller_id,))
         cur.execute(
             "SELECT 1 FROM calls WHERE caller_id = %s AND status = 'ringing'",
             (caller_id,),
@@ -152,8 +158,6 @@ def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
         _notify(conn, callee_id, "incoming_call",
                 "Incoming call", message="You have an incoming call",
                 actor_id=caller_id, link_url=f"/calls/incoming/{call_id}", call_id=call_id)
-        _emit(f"user:{callee_id}", "call:incoming",
-              {"call_id": call_id, "call_type": call_type, "caller_id": caller_id})
 
     try:
         send_call_invite_to_chat(conn, caller_id, callees, call_id, call_type)
@@ -298,13 +302,13 @@ def cancel_call(conn, user_id, call_id):
 
 
 def end_call(conn, user_id, call_id):
-    call = _get_call_row(conn, call_id)
+    call = _get_call_row(conn, call_id, lock=True)
     if not call:
         return {"ok": False, "error": "not_found"}
-    if call["status"] in ("ended", "missed", "rejected", "cancelled", "declined"):
-        return {"ok": True, "call_id": call_id}
     if not _member_exists(conn, call_id, user_id):
         return {"ok": False, "error": "not_a_member"}
+    if call["status"] in ("ended", "missed", "rejected", "cancelled", "declined"):
+        return {"ok": True, "call_id": call_id}
 
     duration_ms = 0
     started = call["started_at"]

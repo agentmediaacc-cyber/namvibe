@@ -188,6 +188,9 @@ def on_connect(auth=None):
     with _db() as conn:
         if not is_account_active(conn, uid):
             return False
+    # This handler supersedes the older default-namespace connect handler.
+    # Subscribe to the authenticated account, never an id supplied by a client.
+    join_room(f"user:{uid}")
     sid = request.sid
     with _STATE_LOCK:
         _SID_USER[sid] = uid

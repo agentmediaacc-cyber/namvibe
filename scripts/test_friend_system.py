@@ -16,6 +16,10 @@ class TestFriendService:
             uid = _ensure_test_user(name)
             if not uid:
                 pytest.skip(f"Could not create user {name}")
+            # Exercise eligible users in the guarded test DB. The default
+            # @namvibe.local fixtures are intentionally hidden from discovery.
+            from app import _execute
+            _execute("UPDATE users SET email=%s WHERE id=%s", (name + "@friends.invalid", uid))
             return uid
 
     def _clean(self, conn, *user_ids):

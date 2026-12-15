@@ -72,7 +72,7 @@ def _assert_onboarding_redirect(response):
     assert "/profile/onboarding" in (response.headers.get("Location") or "")
 
 
-def test_verified_but_incomplete_user_is_blocked_from_member_features():
+def test_optional_profile_fields_do_not_block_direct_chat_or_profile():
     uid, username = _create_user(complete=False)
     try:
         with _db() as conn:
@@ -82,9 +82,10 @@ def test_verified_but_incomplete_user_is_blocked_from_member_features():
 
         client = app.test_client()
         _session(client, uid, username)
-        _assert_onboarding_redirect(client.get("/profile"))
+        assert client.get("/profile").status_code == 200
         _assert_onboarding_redirect(client.get("/matches"))
-        _assert_onboarding_redirect(client.get("/messages"))
+        assert client.get("/messages").status_code == 200
+        _assert_onboarding_redirect(client.get("/messages/groups"))
 
         api = client.post(
             "/api/matching/preferences",
@@ -96,11 +97,11 @@ def test_verified_but_incomplete_user_is_blocked_from_member_features():
 
         send = client.post(
             "/messages/api/send",
-            json={"recipient": "nobody", "content": "blocked"},
+            json={"recipient": "missing_" + uuid.uuid4().hex[:16], "content": "blocked"},
             headers={"X-CSRF-Token": "onboarding-guard-test-csrf"},
         )
-        assert send.status_code == 403
-        assert send.get_json()["error"] == "Onboarding required"
+        assert send.status_code == 400
+        assert send.get_json()["error"] == "User not found."
 
         # The setup route itself must remain reachable.
         assert client.get("/profile/onboarding").status_code == 200

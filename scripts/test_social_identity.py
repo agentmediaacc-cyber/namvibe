@@ -79,12 +79,22 @@ def test_friend_text_with_incomplete_profile():
         assert communication_access(db, uid)[0]
         assert _user_can_call(db, peer, uid)[0]
     user = client_for(app, uid, "setupfriend")
+    assert user.get("/api/home/active-friends").status_code == 200
     data = dict(recipient="setupcaller", content="local test")
     first = user.post("/messages/api/send", json=data)
     assert first.status_code == 200 and first.json["ok"]
     data.update(conversation_id=first.json["conversation_id"], idempotency_key=uuid4().hex)
     retry = user.post("/messages/api/send", json=data)
     assert retry.status_code == 200 and retry.json["ok"]
+    latest = "/messages/api/" + first.json["conversation_id"] + "/latest"
+    snapshot = user.get(latest)
+    assert snapshot.status_code == 200
+    headers = {"If-None-Match": snapshot.headers["ETag"]}
+    unchanged = user.get(latest, headers=headers)
+    assert unchanged.status_code == 304 and unchanged.data == b""
+    data["idempotency_key"] = uuid4().hex
+    assert user.post("/messages/api/send", json=data).json["ok"]
+    assert user.get(latest, headers=headers).status_code == 200
     with app.app_context(), _db() as db:
         db.execute("UPDATE users SET account_status='suspended' WHERE id=%s", (peer,))
         assert not _user_can_call(db, uid, peer)[0]

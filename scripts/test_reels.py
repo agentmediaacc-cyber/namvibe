@@ -96,7 +96,9 @@ class TestReels:
             rid = self._make(conn, a)
             er = edit_reel(conn, b, rid, caption="Hacked")
             assert not er["ok"]
-            assert er["error"] == "not_owner"
+            # The management gate conceals inaccessible reels from non-owners.
+            assert er["error"] == "not_found"
+            assert conn.execute("SELECT caption FROM reels WHERE id=%s", (rid,)).fetchone()[0] == "Test reel"
 
     def test_delete_restore_archive(self):
         from app import app, _db

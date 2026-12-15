@@ -1476,10 +1476,17 @@ def homepage():
     greeting = _get_greeting()
     now = datetime.now()
     # Fetch account header and onboarding state together.
-    row = _feed_read(lambda conn: conn.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.avatar,
+    from services.read_group import together
+    from services.authz_service import feature_access
+
+    def header(conn):
+        return conn.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.avatar,
         u.membership_level,u.profile_completion,u.premium,u.verified,
         COALESCE(o.completed,FALSE)
-        FROM users u LEFT JOIN profile_onboarding o ON o.user_id=u.id WHERE u.id=%s""",(uid,)).fetchone())
+        FROM users u LEFT JOIN profile_onboarding o ON o.user_id=u.id WHERE u.id=%s""",(uid,)).fetchone()
+
+    row, access = _feed_read(lambda db: together(db, header, lambda c: feature_access(c, uid)))
+    g._member_access = (uid, access)
     if not row:
         session.clear()
         return redirect(url_for("login"))
@@ -3151,10 +3158,11 @@ def api_call_create():
         result = create_call(conn, user_id, callee_ids,
                              call_type=data.get("call_type", "voice"))
     if result["ok"]:
-        # The earlier real-time invitation can arrive before the transaction commits.
+        # Invite only after commit so the first ring check can see the call.
         from services.call_service import _emit
         for uid in set(map(int, callee_ids)):
-            _emit(f"user:{uid}", "call:state", {"call_id": result["call_id"], "status": "ringing"})
+            _emit(f"user:{uid}", "call:incoming", {"call_id": result["call_id"],
+                "call_type": data.get("call_type", "voice"), "caller_id": user_id})
         return jsonify(result), 201
     return jsonify(result), 400
 
@@ -3635,9 +3643,9 @@ def api_home_active_friends():
     if not uid:
         return jsonify({"error":"Not authenticated"}),401
     from services.privacy_service import get_profile_field_access
-    from services.authz_service import member_access
+    from services.authz_service import communication_access
     with _db() as conn:
-        if not member_access(conn,uid)[0]:
+        if not communication_access(conn,uid)[0]:
             return jsonify({"error":"Access denied"}),403
         rows=conn.execute(f"""SELECT u.id,u.username,u.first_name,{feed_avatar_sql()}
             FROM friends f JOIN users u ON u.id=CASE WHEN f.user_one=%s THEN f.user_two ELSE f.user_one END

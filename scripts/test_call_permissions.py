@@ -148,3 +148,27 @@ class TestCallPermissions:
             result = create_call(conn, a, [b])
             assert result["ok"]
             assert cancel_call(conn, a, result["call_id"])["ok"]
+
+
+def test_concurrent_dial_creates_one_invitation():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app import app, _db
+    from services.call_service import create_call
+
+    caller, callee = [_ensure_test_user(n) for n in ("doublecaller", "doublereceiver")]
+    with _db() as db:
+        db.execute("DELETE FROM calls WHERE caller_id=%s", (caller,))
+    ready = Barrier(2)
+
+    def dial(kind):
+        with app.app_context(), _db() as db:
+            ready.wait(timeout=10)
+            return create_call(db, caller, [callee], kind)
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(dial, ["voice", "video"]))
+    assert sum(result["ok"] for result in results) == 1
+    assert any(result.get("error") == "already_ringing" for result in results)
+    with _db() as db:
+        assert db.execute("SELECT count(*) FROM calls WHERE caller_id=%s", (caller,)).fetchone()[0] == 1
