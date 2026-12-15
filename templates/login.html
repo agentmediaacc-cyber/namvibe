@@ -8,10 +8,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/guest-tour.css?v=1"><script defer src="/static/js/guest-tour.js?v=1"></script>
 </head>
 <body class="page-auth">
   <div class="auth-wrap">
-    <a href="/" class="back-link">← Back to {{ app_name }}</a>
+{% include 'guest_tour.html' %}
+    <a href="/" class="back-link">← Continue as guest</a>
     <div class="auth-card">
       <h1 class="auth-title">Welcome back</h1>
       <p class="auth-subtitle">Log in to your {{ app_name }} account</p>

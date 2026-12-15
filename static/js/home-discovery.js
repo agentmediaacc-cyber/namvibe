@@ -18,12 +18,17 @@
     const stream=document.getElementById('discover-stream');
     if(!stream || stream.dataset.browse)return;
     stream.dataset.browse='1';
+    const strip=document.querySelector('.home-stories__rail');
+    const updates=document.querySelector('.vibe-rings');
+    if (strip && updates) {
+      strip.append(updates);
+      window.dispatchEvent(new Event('resize'));
+    }
     const nav=document.createElement('nav');
     nav.className='nv-browse';
     nav.setAttribute('aria-label','Jump to posts');
     stream.before(nav);
     const shortcuts=[
-      ['Community','.community-tile','M3 17v-2a4 4 0 014-4h3a4 4 0 014 4v2M12 6a3.5 3.5 0 11-7 0 3.5 3.5 0 117 0M16 3a3 3 0 010 6m1 3q4 0 4 5'],
       ['Videos','.community-tile video','M3 5h13v14H3zM16 10l6-4v12l-6-4'],
       ['Photos','.post-card__img','M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M15 7h1v1h-1z']
     ];
@@ -73,4 +78,19 @@
   }
   document.addEventListener('namvibe:guest-feed-loaded',init);
   init();
+})();
+
+(() => {
+  const drawer = document.querySelector('#mobileDrawer');
+  const sidebar = document.querySelector('.home-rail');
+  const live = sidebar?.querySelector('.pulse-live');
+  const panels = sidebar?.querySelectorAll('[data-active-friends],.home-profile-setup');
+  if (!drawer || !live || !panels.length) return;
+  const compact = matchMedia('(max-width:860px)');
+  function placePanels() {
+    if (compact.matches) drawer.append(...panels);
+    else live.after(...panels);
+  }
+  compact.addEventListener('change', placePanels);
+  placePanels();
 })();

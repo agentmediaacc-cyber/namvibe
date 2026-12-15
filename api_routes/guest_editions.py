@@ -1,5 +1,6 @@
 """Guest-facing editorial feed and staff review desk."""
 from io import BytesIO
+from services import guest_tour as tour
 from collections import OrderedDict
 from threading import Lock
 from flask import Blueprint, Response, abort, redirect, render_template, request, send_file
@@ -12,7 +13,54 @@ from api_routes.home_assets import install as install_home_styles
 
 bp = Blueprint("editions", __name__)
 install_home_styles(bp)
-VISIBLE = "state='published' AND (expires_at IS NULL OR expires_at>now())"
+RELEASED = "published_at<=now() AND state='published' AND (expires_at IS NULL OR expires_at>now())"
+
+
+VISIBLE = RELEASED + " AND NOT (kind='Sponsored' AND left(title,7)='Demo · ')"
+
+
+@bp.get("/api/guest-tour")
+def guest_tour():
+    from app import _feed_read
+    from flask import jsonify
+    rows = _feed_read(lambda conn: conn.execute(
+        "SELECT id,title,caption,mime FROM guest_editions WHERE kind='Sponsored' "
+        "AND left(title,7)='Demo · ' AND " + RELEASED +
+        " ORDER BY published_at DESC,id DESC LIMIT 60").fetchall())
+    cards = []
+    for number,title,caption,mime in rows:
+        feature,sep,name = title[len(tour.PREFIX):].partition(' · ')
+        if sep and feature in tour.FEATURES:
+            cards.append(dict(id=number,key=feature,name=name,caption=caption,mime=mime))
+    response = jsonify(cards)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.post("/api/guest-tour/view")
+def tour_view():
+    from flask import session
+    from app import get_client_ip
+    from api_routes.registration_routes import _rate
+    feature = request.form.get('feature')
+    if feature not in tour.FEATURES or session.get('user_id'):
+        abort(400)
+    if not _rate('tour:'+get_client_ip(),120,60):
+        abort(429)
+    tour.metrics(feature,'view')
+    return '',204
+
+
+@bp.get("/tour/join/<feature>")
+def tour_join(feature):
+    from flask import session
+    from time import time
+    if feature not in tour.FEATURES:
+        abort(404)
+    if not session.get('user_id'):
+        session['tour_source'] = (feature,time())
+        tour.metrics(feature,'join')
+    return redirect('/auth/register',303)
 
 
 # Two recently viewed uploads per worker (uploads are limited to 8 MiB each).
@@ -48,7 +96,7 @@ def _thumbnail_row(conn, item):
     row = conn.execute(
         "SELECT CASE WHEN xmin::text IS DISTINCT FROM %s THEN thumbnail_jpeg END, "
         "mime, xmin::text FROM guest_editions WHERE id=%s AND media IS NOT NULL AND "
-        + VISIBLE, (cached[0] if cached else '', item), binary=True
+        + RELEASED, (cached[0] if cached else '', item), binary=True
     ).fetchone()
     if not row:
         return None
@@ -79,7 +127,11 @@ def studio():
         abort(403)
     with _db() as conn:
         items = conn.execute("SELECT id,kind,title,caption,mime,state FROM guest_editions ORDER BY id DESC LIMIT 100").fetchall()
-    return render_template("admin/editions.html", items=items, caps=caps)
+        windows = {row[0]:row[1:] for row in conn.execute(
+            "SELECT id,published_at,expires_at FROM guest_editions WHERE kind='Sponsored' "
+            "AND left(title,7)='Demo · ' ORDER BY id DESC LIMIT 100").fetchall()}
+    return render_template("admin/editions.html", items=items, caps=caps, features=tour.FEATURES,
+                           windows=windows, zone=tour.ZONE, totals=tour.metrics())
 
 
 @bp.post("/admin/marketing/submit")
@@ -91,6 +143,16 @@ def submit():
     title = request.form.get("title","").strip()
     caption = request.form.get("caption","").strip()
     if kind not in ("Story","Status","Sponsored") or not 1 <= len(title) <= 90 or not 1 <= len(caption) <= 600:
+        abort(400)
+    feature = request.form.get("feature")
+    start = end = None
+    if feature:
+        if feature not in tour.FEATURES or len(title)>48 or len(caption)>180:
+            abort(400)
+        kind = "Sponsored"
+        title = tour.PREFIX + feature + " · " + title
+        start,end = tour.schedule(request.form)
+    elif kind == "Sponsored" and title.startswith(tour.PREFIX):
         abort(400)
     upload = request.files.get("file")
     data = mime = None
@@ -110,6 +172,9 @@ def submit():
     with _db() as conn:
         item = conn.execute("INSERT INTO guest_editions(kind,title,caption,media,mime,author,thumbnail_jpeg) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                             (kind,title,caption,data,mime,ctx["user_id"],thumbnail)).fetchone()[0]
+        if feature:
+            conn.execute("UPDATE guest_editions SET published_at=%s, expires_at=%s WHERE id=%s",
+                         (start,end,item))
         record(conn,ctx,"edition.submitted","edition",item)
     return redirect("/admin/marketing",303)
 
@@ -156,7 +221,7 @@ def media(item):
     row = _feed_read(lambda conn: conn.execute(
             "SELECT xmin::text, mime, CASE WHEN xmin::text = ANY(%s::text[]) "
             "THEN NULL ELSE media END FROM guest_editions WHERE id=%s AND media IS NOT NULL"
-            + ("" if private else " AND " + VISIBLE), (versions, item), binary=True
+            + ("" if private else " AND " + RELEASED), (versions, item), binary=True
         ).fetchone())
     if not row:
         abort(404)
@@ -192,9 +257,9 @@ def review(item):
         abort(400)
     with _db() as conn:
         if decision == "publish":
-            row = conn.execute("""UPDATE guest_editions SET state='published',published_at=now(),
-                expires_at=CASE WHEN kind='Story' THEN now()+interval '24 hours' END
-                WHERE id=%s AND state='pending' AND author IS DISTINCT FROM %s RETURNING id""",(item,ctx["user_id"])).fetchone()
+            row = conn.execute("""UPDATE guest_editions SET state='published',published_at=GREATEST(published_at,now()),
+                expires_at=CASE WHEN kind='Story' THEN now()+interval '24 hours' ELSE expires_at END
+                WHERE id=%s AND state='pending' AND (expires_at IS NULL OR expires_at>now()) AND author IS DISTINCT FROM %s RETURNING id""",(item,ctx["user_id"])).fetchone()
         else:
             row = conn.execute("UPDATE guest_editions SET state='blocked' WHERE id=%s AND state IN ('pending','published') RETURNING id",(item,)).fetchone()
         if not row:

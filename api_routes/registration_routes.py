@@ -177,6 +177,8 @@ def register():
         session.pop(MAX_STEP_KEY, None)
         session.permanent = True
         session[CREATED_KEY] = True
+        from services.guest_tour import converted
+        converted()
         mod.generate_csrf_token()
         return redirect(url_for("profile_bp.profile_view"))
     step = body.get("step", "1")
@@ -398,6 +400,8 @@ def _submit_contact(mod, body, client_ip):
     session["username"] = payload["username"]
     session.permanent = True
     session[CREATED_KEY] = True
+    from services.guest_tour import converted
+    converted()
     _discard_draft()
     session.pop(MAX_STEP_KEY, None)
     session.modified = True
