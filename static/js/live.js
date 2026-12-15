@@ -719,7 +719,7 @@
     let checking = false;
     const counter = document.getElementById('nv-audience');
     async function updateRewards() {
-      if (checking || !counter || room?.state !== 'connected') return;
+      if (checking || document.getElementById('live-broadcast-end').disabled || !counter || room?.state !== 'connected') return;
       checking = true;
       try {
         const response = await fetch('/api/live/'+streamId+'/progress',{
@@ -809,13 +809,22 @@
       await room.switchActiveDevice('videoinput',devices[(i+1)%devices.length].deviceId);
     }catch{showToast('Could not switch camera.')}
   }
-  function endStream() {
-    if (!confirm('End this live stream?')) return;
-    api('/api/live/' + streamId + '/end', 'POST', {}, function (res) {
-      if(!res.ok)return showToast('Unable to end this stream. Try again.');
+  async function endStream() {
+    const button = document.getElementById('live-broadcast-end');
+    if (button.disabled || !confirm('End this live stream?')) return;
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/live/'+streamId+'/end',{
+        method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken()},body:'{}'
+      });
+      const result = await response.json();
+      if (!result.ok && result.error !== 'not_live') throw Error();
       if (room) room.disconnect();
       window.location.href = '/live/analytics';
-    });
+    } catch {
+      button.disabled = false;
+      showToast('Unable to end this stream. Try again.');
+    }
   }
 
   /* ---------------------------------------------------------------- */
