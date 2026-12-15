@@ -11,8 +11,8 @@
   <script>
     const nvSmallScreen = matchMedia('(max-width: 760px)').matches || navigator.connection?.saveData ||
       ['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType);
-    window.nvScreenMedia = (url,kind) => nvSmallScreen && kind==='image' &&
-      /^\/api\/stories\/\d+\/media$/.test(url) ? url+'?display=mobile' : url;
+    window.nvScreenMedia = (url,kind) => nvSmallScreen && ['image','video'].includes(kind) &&
+      /^\/api\/stories\/\d+\/media$/.test(url) ? url+(kind==='video'?'?display=lite':'?display=mobile') : url;
   </script>
   {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
   <script>
@@ -33,6 +33,8 @@
   {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
   <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',priority:'high',signal:window.nvGuestController.signal}).catch(()=>null);</script>
   {% endif %}
+  {% set packed = not logged_in and nv_guest_scripts|default(false) %}
+  {% if packed %}<script defer data-editor-owner="" src="{{ nv_guest_scripts }}"></script>{% endif %}
   {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
   {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
   <meta name="theme-color" content="#ff6b6b">
@@ -43,10 +45,10 @@
   {% endif %}
   {% if not bundled %}<link rel="stylesheet" href="/static/css/app.css?v=ui-polish-dec09c">{% endif %}
   {% if not bundled %}<link rel="stylesheet" href="/static/css/posts.css?v=signature-player2">{% endif %}
-  <script src="/static/js/app.js?v=push22" defer></script>{% if logged_in %}<script src="/static/js/friend-shortcuts.js?v=explore16" defer></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/friend-shortcuts.css?v=adaptive4">{% endif %}
+  {% if not packed %}<script src="/static/js/app.js?v=push22" defer></script>{% endif %}{% if logged_in %}<script src="/static/js/friend-shortcuts.js?v=explore16" defer></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/friend-shortcuts.css?v=adaptive4">{% endif %}
   <script src="/static/js/posts.js?v=owner1" defer></script>
-    {% endif %}<script src="/static/js/namvibe-player.js?v=fast20" defer></script>{% if logged_in %}<script src="/static/js/home-feed.js?v=15" defer></script>{% endif %}
-    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=fast21" defer></script>
+    {% endif %}{% if not packed %}<script src="/static/js/namvibe-player.js?v=fast22" defer></script>{% endif %}{% if logged_in %}<script src="/static/js/home-feed.js?v=15" defer></script>{% endif %}
+    {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}{% if not packed %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=fast21" defer></script>{% endif %}
   {% if data.get("advertisements") %}<script src="/static/js/ads.js" defer></script>{% endif %}
   <script>
     window.NAMVIBE_APP = {
@@ -55,10 +57,10 @@
       LOGGED_IN: {{ logged_in|tojson }}
     };
   </script>
-{% if not logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/guest-editions.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/stories-modern.css?v=ui-polish-dec09d">{% endif %}{% endif %}<script defer src="/static/js/member-media-controls.js?v=14a"></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/home-stream.css">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/activity-panel.css?v=nvnotice14">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/namvibe-player-live.css?v=6">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-keys.css?v=18">{% endif %}{% if logged_in %}<script defer src="/static/js/home-reel-rail.js?v=2"></script>{% endif %}{% if logged_in %}<script defer src="/static/js/home-interactions.js?v=9"></script>{% endif %}
+{% if not logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/guest-editions.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/stories-modern.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not packed %}<script defer src="/static/js/member-media-controls.js?v=14a"></script>{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-stream.css">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/activity-panel.css?v=nvnotice14">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/namvibe-player-live.css?v=6">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-keys.css?v=18">{% endif %}{% if logged_in %}<script defer src="/static/js/home-reel-rail.js?v=2"></script>{% endif %}{% if logged_in %}<script defer src="/static/js/home-interactions.js?v=9"></script>{% endif %}
 {% if not bundled %}<link rel="stylesheet" href="/static/css/home-discovery.css?v=14">{% endif %}
-<script defer src="/static/js/home-discovery.js?v=24"></script>
-{% if not bundled %}<link rel="stylesheet" href="/static/cast/slots.css">{% endif %}<script defer src="/static/cast/slots.js?v=14a"></script><link rel="stylesheet" href="/static/css/social-circle.css?v=stage19"><link rel="stylesheet" href="/static/css/pulse.css?v=24">{% if not logged_in %}<link rel="stylesheet" href="/static/css/guest-tour.css?v=1"><script defer src="/static/js/guest-tour.js?v=1"></script>{% endif %}
+{% if not packed %}<script defer src="/static/js/home-discovery.js?v=24"></script>{% endif %}
+{% if not bundled %}<link rel="stylesheet" href="/static/cast/slots.css">{% endif %}{% if not packed %}<script defer src="/static/cast/slots.js?v=14a"></script>{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/social-circle.css?v=stage19">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/pulse.css?v=24">{% endif %}{% if not logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/guest-tour.css?v=1">{% endif %}{% if not packed %}<script defer src="/static/js/guest-tour.js?v=1"></script>{% endif %}{% endif %}
 </head>
 <body data-call-user="{{ session.get('user_id', '') }}" class="social-home{% if logged_in %} social-home--member{% else %} social-home--guest{% endif %}">
   <header class="social-home__header" role="banner">

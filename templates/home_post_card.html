@@ -37,7 +37,7 @@
         {% for media in post.media %}
           {% if media.media_type in ('image', 'gif') %}
             {% set photo_url = media.media_url or media.storage_path %}
-            <img src="{{ photo_url }}{% if not session.get('user_id') and photo_url and photo_url.startswith('/posts/attachment/') and '?' not in photo_url and media.media_type == 'image' and request.endpoint in ('guest_home_feed','homepage') %}?display=feed{% endif %}" alt="" class="post-card__img" {% if lead_guest_post|default(false) and loop.first %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
+            <img src="{{ photo_url }}{% if photo_url and photo_url.startswith('/posts/attachment/') and '?' not in photo_url and media.media_type == 'image' and (request.endpoint in ('guest_home_feed','homepage') or request.path.startswith('/api/home/')) %}?display=feed{% endif %}" alt="" class="post-card__img" {% if lead_guest_post|default(false) and loop.first %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
           {% elif media.media_type == 'video' %}
             <video muted loop controlslist="nodownload" src="{{ media.media_url or media.storage_path }}" class="post-card__video" controls playsinline preload="none" data-feed-video></video>
           {% endif %}

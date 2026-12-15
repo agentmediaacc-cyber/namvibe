@@ -929,7 +929,8 @@ def _set_security_headers(resp):
     if (request.endpoint == "static" and request.args.get("v")
             and request.path.startswith(("/static/js/", "/static/css/"))
             and resp.status_code in (200, 304)):
-        resp.headers["Cache-Control"] = "public, max-age=86400"
+        if not request.path.startswith(("/static/css/nvpack-", "/static/js/nvpack-")):
+            resp.headers["Cache-Control"] = "public, max-age=86400"
     if (request.endpoint == "guest_home_feed" and not session.get("user_id")
             and resp.status_code == 200 and not resp.direct_passthrough
             and not resp.headers.get("Content-Encoding")
@@ -1305,10 +1306,15 @@ def story_media(story_id):
     rows = _feed_read(lambda db: list_story_rail(db, uid, limit=1, story_id=story_id, for_download=True))
     if not rows or not rows[0].get("private_object"):
         return "", 404
+    if request.args.get("display") == "lite" and rows[0].get("media_type") == "video":
+        from services.mobile_video import playback
+        clip = playback(rows[0]["private_object"])
+        if clip is not None:
+            return clip
     if (request.args.get("display") == "mobile" and rows[0].get("privacy") == "public"
             and rows[0].get("media_type") == "image"):
-        from services.public_previews import public_preview
-        photo = public_preview(rows[0]["private_object"])
+        from services.public_previews import compact_photo
+        photo = compact_photo(rows[0]["private_object"])
         if photo:
             response = app.response_class(photo, mimetype="image/webp")
             response.headers["Cache-Control"] = "private, no-store"
@@ -1466,7 +1472,7 @@ def _guest_homepage():
         except Exception:
             logger.exception("Guest homepage feed unavailable")
             return shell.replace("<!--guest-feed-slot-->",'<p>Feed temporarily unavailable. <a href="/">Try again</a></p>',1)
-    return shell.replace("<!--guest-feed-slot-->",f'<section id="guest-feed-async" data-offset="{offset}" aria-busy="true"><p role="status">Loading latest posts…</p><noscript><a href="/?full=1&amp;post_offset={offset}">View latest posts</a></noscript></section><script defer src="/static/js/guest-feed-async.js?v=15"></script>',1)
+    return shell.replace("<!--guest-feed-slot-->",f'<section id="guest-feed-async" data-offset="{offset}" aria-busy="true"><p role="status">Loading latest posts…</p><noscript><a href="/?full=1&amp;post_offset={offset}">View latest posts</a></noscript></section>',1)
 
 
 @app.route("/")
@@ -2016,6 +2022,9 @@ def api_social_media_upload():
             delete_from_storage(bucket, storage_path)
         logger.exception("Social media upload metadata insert failed user=%s", user_id)
         return jsonify({"error": "upload_metadata_failed"}), 500
+    if protected_upload and category == "video" and not local_storage_enabled():
+        from services.mobile_video import prepare
+        prepare(storage_path, file_data)
     return jsonify({"ok": True, "upload_id": str(upload_id),
                     "media_type": category, "mime_type": content_type,
                     "width": width, "height": height,
@@ -2109,7 +2118,7 @@ def post_attachment(owner_id, filename):
     from services.profile_storage_service import PROFILE_BUCKET, StorageUnavailable, sign_playback_object
 
     path = f"profiles/{owner_id}/posts/{filename}"
-    if request.args.get("display") == "feed" and not session.get("user_id") and not local_storage_enabled():
+    if request.args.get("display") in ("feed","lite") and not session.get("user_id") and not local_storage_enabled():
         from services.post_service import _collection_visibility_clause
         visibility, params = _collection_visibility_clause(None)
         def authorized(db):
@@ -2125,9 +2134,14 @@ def post_attachment(owner_id, filename):
         visible = _feed_read(authorized)
         if not visible:
             return "",404
+        if request.args.get("display") == "lite" and (visible[0] or "").startswith("video/"):
+            from services.mobile_video import playback
+            clip = playback(path)
+            if clip is not None:
+                return clip
         if visible[0] in ("image/jpeg","image/png","image/webp"):
-            from services.public_previews import public_preview
-            photo = public_preview(path)
+            from services.public_previews import compact_photo
+            photo = compact_photo(path)
             if photo:
                 response = app.response_class(photo,mimetype="image/webp")
                 response.headers["Cache-Control"]="private, no-store"
@@ -2150,6 +2164,19 @@ def post_attachment(owner_id, filename):
             """, (path, PROFILE_BUCKET, owner_id)).fetchone()
         if not row or not _can_view_post(conn, session.get("user_id"), row[0], row[1]):
             return "", 404
+    if (request.args.get("display") == "feed" and row[1] == "public"
+            and row[2] in ("image/jpeg","image/png","image/webp") and not local_storage_enabled()):
+        from services.public_previews import compact_photo
+        photo = compact_photo(path)
+        if photo:
+            response = app.response_class(photo,mimetype="image/webp")
+            response.headers["Cache-Control"]="private, no-store"
+            return response
+    if request.args.get("display") == "lite" and (row[2] or "").startswith("video/") and not local_storage_enabled():
+        from services.mobile_video import playback
+        clip = playback(path)
+        if clip is not None:
+            return clip
     if local_storage_enabled():
         response = send_file(local_storage_root() / path, mimetype=row[2])
     else:

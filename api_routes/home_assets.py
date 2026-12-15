@@ -17,6 +17,9 @@ def install(bp):
             names.append('activity-panel')
         names.extend(['namvibe-player-live', 'home-keys', 'home-discovery'])
         files = [root / 'css' / (name + '.css') for name in names] + [root / 'cast/slots.css']
+        files.extend([root/'css/social-circle.css', root/'css/pulse.css'])
+        if not member:
+            files.append(root/'css/guest-tour.css')
         if not all(p.is_file() for p in files):
             continue
         css = b'\n'.join(p.read_bytes() for p in files)
@@ -24,16 +27,32 @@ def install(bp):
         assets[key] = (css, gzip.compress(css, compresslevel=7, mtime=0))
         paths[member] = '/static/css/nvpack-' + key + '.css?v=' + key
 
+    modules = ['js/app', 'js/namvibe-player', 'js/home-social', 'js/member-media-controls',
+               'js/home-discovery', 'cast/slots', 'js/guest-tour', 'js/guest-feed-async']
+    bundle = b'\n;\n'.join((root/(name+'.js')).read_bytes() for name in modules)
+    script_key = sha256(bundle).hexdigest()[:20]
+    scripts = (bundle, gzip.compress(bundle, compresslevel=7,mtime=0))
+    script_path = '/static/js/nvpack-' + script_key + '.js?v=' + script_key
+
+    @bp.get('/static/js/nvpack-<key>.js')
+    def guest_scripts(key):
+        if key != script_key:
+            abort(404)
+        return deliver(scripts,key,'application/javascript')
+
     @bp.app_context_processor
     def home_assets():
-        return {'nv_home_styles': paths}
+        return {'nv_home_styles': paths, 'nv_guest_scripts':script_path}
 
     @bp.get('/static/css/nvpack-<key>.css')
     def home_css(key):
         if key not in assets:
             abort(404)
+        return deliver(assets[key],key,'text/css')
+
+    def deliver(variants,key,mime):
         compressed = request.accept_encodings['gzip'] > 0
-        response = Response(assets[key][int(compressed)], mimetype='text/css')
+        response = Response(variants[int(compressed)], mimetype=mime)
         if compressed:
             response.headers['Content-Encoding'] = 'gzip'
         response.vary.add('Accept-Encoding')

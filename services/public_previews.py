@@ -27,7 +27,7 @@ def _cache(key, photo=None):
                 return row[0] if row else None
             if len(photo) <= 384*1024:
                 db.execute("DELETE FROM previews WHERE expires<=?", (now,))
-                db.execute("INSERT OR REPLACE INTO previews VALUES (?,?,?)", (key,now+900,photo))
+                db.execute("INSERT OR REPLACE INTO previews VALUES (?,?,?)", (key,now+43200,photo))
                 db.execute("DELETE FROM previews WHERE key IN (SELECT key FROM previews ORDER BY expires DESC LIMIT -1 OFFSET 96)")
     except (sqlite3.Error,OSError):
         return None
@@ -66,3 +66,25 @@ def public_preview(path):
     # Avoid holding the request open while a slow object finishes downloading.
     job['done'].wait(2.0)
     return job.get('photo')
+
+def compact_photo(path):
+    """Use a smaller mobile rendition while retaining the original for detail pages."""
+    from io import BytesIO
+    from PIL import Image
+    key = sha256(repr(('compact-v1',os.getenv('SUPABASE_URL',''),PROFILE_BUCKET,path)).encode()).hexdigest()
+    hit = _cache(key)
+    if hit:
+        return hit
+    image = public_preview(path)
+    if not image or len(image) < 40000:
+        return image
+    try:
+        with Image.open(BytesIO(image)) as original:
+            original.thumbnail((640,960),Image.Resampling.LANCZOS)
+            buf = BytesIO()
+            original.save(buf,'WEBP',quality=64,method=3)
+            small = min((image,buf.getvalue()),key=len)
+        _cache(key,small)
+        return small
+    except (OSError,ValueError):
+        return image

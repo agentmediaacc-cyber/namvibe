@@ -17,6 +17,12 @@
   }, {rootMargin:'0px 0px 180px 0px'});
   function setup(v) {
     if(players.has(v)) return;
+    const src = v.getAttribute('src') || '';
+    if (/^\/posts\/attachment\/\d+\/[a-zA-Z0-9_.-]+$/.test(src) &&
+        (matchMedia('(max-width: 760px)').matches || navigator.connection?.saveData ||
+        ['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType))) {
+      v.src = src + '?display=lite';
+    }
     if (warmVideo) warmVideo.observe(v);
     var card=v.closest('.post-card'), frame=document.createElement('div');
     frame.className='nv-video-frame'; v.before(frame); frame.append(v);
