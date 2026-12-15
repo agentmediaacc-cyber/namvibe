@@ -111,7 +111,7 @@
 
     room.connect(wsUrl, token).then(function () {
       if (ending) { room.disconnect(); return; }
-      showQuality('Connected — waiting for other member');
+      showQuality(room.remoteParticipants.size ? 'Connected' : 'Connected — waiting for other member');
       room.remoteParticipants.forEach(function (p) { ensureParticipantTile(p); startTimer(); });
       publishLocalTracks();
     }).catch(function (err) {
@@ -246,6 +246,11 @@
 
   /* Timer */
   function startTimer() {
+    if (ending) return;
+    var quality = document.getElementById('call-quality');
+    if (quality && quality.textContent === 'Connected — waiting for other member') {
+      showQuality('Connected');
+    }
     if (callTimer) return;
     var el = document.getElementById('call-timer');
     if (!el) return;
