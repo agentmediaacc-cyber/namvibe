@@ -58,8 +58,8 @@ def test_completion_uses_server_setup_progress():
 
 def test_profile_uses_privacy_aware_posts_and_albums():
     source = _read("api_routes/profile_routes.py")
-    assert "user_posts(conn, target_id, viewer_id" in source
-    assert "get_albums_for_viewer(conn, target_id, viewer_id" in source
+    assert "user_posts(db,target_id,viewer_id" in source
+    assert "get_albums_for_viewer(db,target_id,viewer_id" in source
     assert "get_album_for_viewer(conn, album_id, viewer_id)" in source
 
 
@@ -88,7 +88,10 @@ def test_connections_are_owner_scoped_and_message_links_are_permission_gated():
     assert 'def profile_connections()' in source
     assert 'uid, err = _require_auth()' in source
     assert 'request.args.get("tab", "friends")' in source
-    assert 'member["message_allowed"] = _user_can_message(conn, uid, member["id"])[0]' in source
+    route = source.split("def profile_connections():",1)[1].split("@profile_bp.route",1)[0]
+    assert 'target=member["id"]' in route
+    assert '_user_can_message(db, uid, target)[0]' in route
+    assert 'member["message_allowed"] = allowed' in route
     assert "{% if item.message_allowed %}" in template
 
 

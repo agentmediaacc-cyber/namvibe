@@ -1,0 +1,19 @@
+{% if feed_mode in ('friends','following') %}
+<section class="people-strip" aria-label="Your connections">
+  <div><strong>{{ 'Your friends' if feed_mode=='friends' else 'People you follow' }}</strong>
+  <a href="/profile/connections?tab={{ feed_mode }}">See all →</a></div>
+  {% if network is none %}
+    <p role="status">Couldn’t load connections. <a href="/?feed={{ feed_mode }}#feed-title">Try again</a></p>
+  {% elif network %}
+    <ul>{% for person in network %}
+      <li><a href="/profile/@{{ person.username }}" data-person="{{ person.id }}">
+        <span>{{ (person.first_name or person.username)[0]|upper }}{% if person.avatar %}<img class="post-card__avatar" src="{{ person.avatar }}" alt="" loading="lazy">{% endif %}</span>
+        <strong>{{ person.first_name or person.username }}</strong><small>@{{ person.username }}</small>
+      </a></li>
+    {% endfor %}</ul>
+  {% else %}
+    <p>{{ 'No confirmed friends yet.' if feed_mode=='friends' else 'You aren’t following anyone yet.' }} <a href="/explore">Find people</a></p>
+  {% endif %}
+  <footer><a href="/profile/connections?tab=requests">Friend requests</a><a href="/profile/connections?tab=followers">Followers</a><a href="/explore">Discover people</a></footer>
+</section>
+{% endif %}

@@ -12,6 +12,7 @@ from flask import (
 )
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from services.connection_directory import people as directory_people, counts as directory_counts
 from services.profile_service import (
     get_full_profile, get_public_profile, get_public_profile_extras,
     get_core_profile, upsert_core_profile,
@@ -220,7 +221,7 @@ def profile_view():
         from services.read_group import together
         details = (get_full_profile, get_core_profile, get_prompts, get_user_interests,
                    get_profile_goals, get_privacy, get_privacy_v2, get_social_links,
-                   get_lifestyle, get_personality, get_looking_for, get_onboarding, get_follow_counts)
+                   get_lifestyle, get_personality, get_looking_for, get_onboarding, directory_counts)
         (profile, core, prompts, interests, goals, privacy, privacy_v2, social_links,
          lifestyle, personality, looking_for, onboarding, follow_counts, avatar_url, cover,
          photos, posts, albums, friend_preview, registration) = together(
@@ -230,7 +231,7 @@ def profile_view():
             lambda db: get_photos(db, uid, include_hidden=True),
             lambda db: user_posts(db, uid, uid, limit=6),
             lambda db: get_albums_for_viewer(db, uid, uid),
-            lambda db: get_friends(db, uid, limit=6),
+            lambda db: directory_people(db, uid, "friends", limit=6),
             lambda db: db.execute(
                 "SELECT r.legal_first_name IS NOT NULL AND r.legal_last_name IS NOT NULL AND r.phone_e164 IS NOT NULL, "
                 "u.account_status FROM registration_account r JOIN users u ON u.id=r.user_id WHERE r.user_id=%s", (uid,)
@@ -765,21 +766,31 @@ def profile_connections():
     tab = request.args.get("tab", "friends").strip().lower()
     if tab not in {"friends", "requests", "followers", "following"}:
         tab = "friends"
+    from services.connection_directory import people, counts as network_counts
+    search = request.args.get("q","").strip()[:80]
+    page = max(1,min(request.args.get("page",1,type=int),100000))
+    size = 24
+    def directory(db, kind):
+        if tab != kind:
+            return []
+        return people(db,uid,kind,search=search,limit=size+1,offset=(page-1)*size)
     with _db() as conn:
         from services.read_group import together
-        (profile, friends, incoming, outgoing, followers, following, follow_requests, sent_follow_requests) = together(conn,
+        (profile, friends, incoming, outgoing, followers, following, follow_requests, sent_follow_requests, counts) = together(conn,
             lambda db: get_full_profile(db, uid),
-            lambda db: get_friends(db, uid) if tab == "friends" else [],
+            lambda db: directory(db,"friends"),
             lambda db: get_friend_requests(db, uid) if tab == "requests" else [],
             lambda db: get_sent_requests(db, uid) if tab == "requests" else [],
-            lambda db: get_followers(db, uid) if tab == "followers" else [],
-            lambda db: get_following(db, uid) if tab == "following" else [],
+            lambda db: directory(db,"followers"),
+            lambda db: directory(db,"following"),
             lambda db: get_follow_requests(db, uid, incoming=True) if tab == "followers" else [],
             lambda db: get_follow_requests(db, uid, incoming=False) if tab == "following" else [],
+            lambda db: network_counts(db,uid),
         )
+        has_next = max(len(friends),len(followers),len(following)) > size
+        friends, followers, following = friends[:size], followers[:size], following[:size]
         # Resolve both directions of each block and moderation for the whole visible page.
-        candidates = {item[key] for rows, key in ((friends,"id"),(incoming,"sender_id"),
-                      (outgoing,"receiver_id"),(followers,"id"),(following,"id")) for item in rows}
+        candidates = {item[key] for rows,key in ((incoming,"sender_id"),(outgoing,"receiver_id")) for item in rows}
         visible = set()
         if candidates:
             visible = {row[0] for row in conn.execute("""
@@ -790,33 +801,23 @@ def profile_connections():
                       WHERE (b.blocker_id=%s AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=%s))
             """,(list(candidates),uid,uid,uid)).fetchall()}
         visible_member = visible.__contains__
-        friends = [item for item in friends if visible_member(item["id"])]
         incoming = [item for item in incoming if visible_member(item["sender_id"])]
         outgoing = [item for item in outgoing if visible_member(item["receiver_id"])]
-        followers = [item for item in followers if visible_member(item["id"])]
-        following = [item for item in following if visible_member(item["id"])]
-        from services.friend_service import get_friend_count
-        counts, friend_count = together(conn, lambda db:get_follow_counts(db,uid),
-                                        lambda db:get_friend_count(db,uid))
-        counts["friends"] = friend_count
         if followers:
             states = together(conn, *(lambda db, mid=m["id"]: get_follow_state(db,uid,mid) for m in followers))
             policies = together(conn, *(lambda db, mid=m["id"]: get_follow_policy(db,mid) for m in followers))
             for member, state, policy in zip(followers,states,policies):
                 member.update(follow_state=state, follow_policy=policy)
         if friends:
-            # These rows are confirmed friends and already passed the visibility/block checks.
-            from services.authz_service import communication_access as member_access
-            sender_ok, active = together(conn, lambda db:member_access(db,uid),
-                                        lambda db:is_account_active(db,uid))
-            disabled = {row[0] for row in conn.execute(
-                "SELECT user_id FROM profile_privacy WHERE user_id=ANY(%s) AND allow_messages='nobody'",
-                ([m["id"] for m in friends],)).fetchall()}
-            for member in friends:
-                member["message_allowed"] = bool(sender_ok[0] and active and member["id"] not in disabled)
+            from services.messaging_service import _user_can_message
+            permissions = together(conn, *(lambda db, target=member["id"]:
+                _user_can_message(db, uid, target)[0] for member in friends))
+            for member, allowed in zip(friends, permissions):
+                member["message_allowed"] = allowed
     return render_template(
         "profile/connections.html", profile=profile, user=profile,
         active_tab=tab, friends=friends, incoming=incoming, outgoing=outgoing,
+        search=search, page=page, has_next=has_next,
         followers=followers, following=following, counts=counts,
         follow_requests=follow_requests, sent_follow_requests=sent_follow_requests,
     )
@@ -963,7 +964,7 @@ def profile_public(username):
         friend_preview = []
         if viewer_id == target_id:
             from services.friend_service import get_friends
-            friend_preview = get_friends(conn, target_id, limit=6)
+            friend_preview = directory_people(conn, target_id, "friends", limit=6)
         visible_location = get_visible_location(
             conn, target_id, viewer_id, location=target_location
         ) if target_location is not None else None

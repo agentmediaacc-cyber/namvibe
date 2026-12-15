@@ -1540,6 +1540,18 @@ def homepage():
     editions = []
     lead_cover = None
     feed_mode = request.args.get("feed") if request.args.get("feed") in ("following","friends") else "discover"
+    network = []
+    if feed_mode in ("friends", "following"):
+        from services.connection_directory import people as connected_people
+        try:
+            access, _, account = _member_access_for(uid)
+            if access or account.get("state") == "ONBOARDING_REQUIRED":
+                network = _feed_read(lambda db: connected_people(db, uid, feed_mode))
+            else:
+                network = None
+        except Exception:
+            logger.exception("Homepage connections unavailable")
+            network = None
     post_offset = max(0,min(request.args.get("post_offset",0,type=int) or 0,100))
     # Include the first authorized page so the browser need not wait for all
     # deferred scripts and another cross-network request to display a post.
@@ -1567,7 +1579,7 @@ def homepage():
         user=user,
         data=data,
         posts=posts,
-        feed_mode=feed_mode,
+        feed_mode=feed_mode, network=network,
         newest=newest, oldest=oldest, post_offset=post_offset,
         defer_posts=defer_posts, posts_has_more=has_more, next_post_offset=post_offset + page_count,
         now=now,

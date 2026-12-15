@@ -103,7 +103,7 @@
         if (ids.has(card.dataset.postId)) card.remove();
         else ids.add(card.dataset.postId);
       }
-      if (initial) {cards.querySelector('.home-empty')?.remove();initial=false;if(!batch.childElementCount){const empty=document.createElement('div');empty.className='home-empty';empty.textContent='No posts yet. Share your first post!';cards.append(empty)}}
+      if (initial) {cards.querySelector('.home-empty')?.remove();initial=false;if(!batch.childElementCount){const empty=document.createElement('div');empty.className='home-empty';empty.textContent=feed.dataset.mode==='discover'?'No posts yet. Share your first post!':'No posts to show here yet.';cards.append(empty)}}
       const added = batch.childElementCount;
       if (added) {
         cards.querySelector('.home-empty')?.remove();

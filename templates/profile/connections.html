@@ -25,7 +25,33 @@
 {% endmacro %}
 
 {% block head_extra %}
-<style>.communication-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.communication-tools a,.communication-tools button{display:inline-flex;align-items:center;gap:6px}.communication-check{margin:12px 0;padding:12px;border:1px solid #8885;border-radius:12px}.communication-check p{margin:8px 0}</style>
+<link rel="stylesheet" href="/static/css/profile-premium.css?v=tidy4">
+<style>
+.profile-page .profile-connections{width:min(100% - 28px,800px);margin:auto;padding-bottom:105px;--primary:#6036db}
+.profile-connections .connection-tabs{gap:7px}
+.profile-connections .connection-tabs a{font-size:14px;justify-content:center;flex:1 1 auto;padding:8px}
+.profile-connections .connection-tabs a.is-active{color:white;background:#6036db}
+.profile-connections .connection-panel{padding:14px;box-shadow:none}
+.profile-connections .connection-row__actions .btn{font-size:13px;min-height:40px}
+.profile-connections .connection-row__actions .btn--primary{background:#6036db;color:white}
+.profile-connections .connection-row__actions button[data-connection-action="remove-friend"]{color:#a1224d}
+.profile-connections .connection-name{font-size:16px}
+.profile-connections .connection-tabs a:focus-visible{outline:2px solid #6036db}
+@media(max-width:540px){
+ .profile-connections .connection-tabs{display:grid!important;grid-template-columns:1fr 1fr}
+ .profile-connections .profile-page-section__intro{display:none}
+}
+
+.network-search{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.network-search input[type=search]{flex:1;min-width:110px;padding:11px;border-radius:14px;border:1px solid #ded9e8;font-size:16px}
+.network-search button,.network-pages a{background:#6038d5;color:white;border:0;border-radius:20px;padding:10px 14px;font-weight:650}
+.network-pages{display:flex;justify-content:space-between;gap:12px;margin:18px 0}
+.profile-connections .connection-row__identity{overflow:hidden}
+.profile-connections .connection-row__identity a,.profile-connections .connection-row__identity span{overflow-wrap:anywhere}
+.profile-connections .connection-row{flex-wrap:wrap}
+.profile-connections .connection-row__actions{justify-content:flex-start}
+.profile-connections .connection-tabs{display:flex;flex-wrap:wrap}
+.communication-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.communication-tools a,.communication-tools button{display:inline-flex;align-items:center;gap:6px}.communication-check{margin:12px 0;padding:12px;border:1px solid #8885;border-radius:12px}.communication-check p{margin:8px 0}</style>
 <script defer src="/static/js/friend-communication.js?v=20261208b"></script>
 {% endblock %}
 {% block content %}
@@ -43,22 +69,6 @@
     {% endfor %}
   </nav>
 
-  {% if active_tab == 'friends' %}
-  <section class="connection-panel">
-    <h3>Friends &amp; communication</h3>
-    <div class="communication-tools">
-      <a class="btn btn--outline btn--sm" href="/messages">{{ icon('message-circle',16) }} Inbox</a>
-      <a class="btn btn--outline btn--sm" href="/calls/history">{{ icon('phone',16) }} Call history</a>
-      <a class="btn btn--outline btn--sm" href="/profile/privacy#allow_messages">{{ icon('settings',16) }} Privacy</a>
-    </div>
-    <details class="communication-check"><summary>Test microphone and connection</summary>
-      <p>Use two signed-in accounts on separate devices for a real call. This check tests only this device.</p>
-      <button type="button" class="btn btn--outline btn--sm" data-test-mic>Test microphone</button>
-      <button type="button" class="btn btn--outline btn--sm" data-test-connection>Check call service</button>
-      <p role="status" data-communication-status></p>
-    </details>
-  </section>
-  {% endif %}
   {% if active_tab == 'requests' %}
     <section class="connection-panel">
       <h3>Incoming friend requests</h3>
@@ -82,36 +92,12 @@
       {% else %}<div class="connection-empty connection-empty--compact"><p>No outgoing requests.</p></div>{% endfor %}
     </section>
   {% else %}
-    {% if active_tab == 'followers' %}
-    <section class="connection-panel" aria-labelledby="followRequestsTitle">
-      <h3 id="followRequestsTitle">Follow requests</h3>
-      {% for item in follow_requests %}
-      <article class="connection-row" data-follow-request-id="{{ item.request_id }}">
-        {{ identity(item) }}
-        <div class="connection-row__actions">
-          {% for action, label in [('accept','Accept'),('decline','Decline')] %}
-          <form method="POST" action="{{ url_for('profile_bp.action_follow_request', request_id=item.request_id, action=action) }}">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn--{{ 'primary' if action == 'accept' else 'outline' }} btn--sm" type="submit">{{ label }}</button>
-          </form>
-          {% endfor %}
-        </div>
-      </article>
-      {% else %}<div class="connection-empty connection-empty--compact"><p>No pending follow requests.</p></div>{% endfor %}
-      <p><a href="/profile/privacy#follow_policy">Choose who can follow you</a></p>
-    </section>
-    {% elif active_tab == 'following' %}
-    <section class="connection-panel" aria-labelledby="sentFollowRequestsTitle">
-      <h3 id="sentFollowRequestsTitle">Requested to follow</h3>
-      {% for item in sent_follow_requests %}
-      <article class="connection-row" data-follow-request-id="{{ item.request_id }}">
-        {{ identity(item) }}
-        {{ follow_form('/profile/action/unfollow', item.id, 'Cancel request', 'following') }}
-      </article>
-      {% else %}<div class="connection-empty connection-empty--compact"><p>No pending follow requests.</p></div>{% endfor %}
-    </section>
-    {% endif %}
-
+    <form method="get" action="/profile/connections" class="network-search">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <input type="search" name="q" aria-label="Search by name or username" placeholder="Name or @username" value="{{ search }}" maxlength="80">
+      <button type="submit">Search</button>
+      {% if search %}<a href="?tab={{ active_tab }}">Clear</a>{% endif %}
+    </form>
     <section class="connection-panel">
       <h3>{{ 'Friends' if active_tab == 'friends' else ('Followers' if active_tab == 'followers' else 'Following') }}</h3>
       {% set items = friends if active_tab == 'friends' else (followers if active_tab == 'followers' else following) %}
@@ -139,9 +125,59 @@
         </div>
       </article>
       {% else %}
-      <div class="connection-empty"><h3>No {{ active_tab }} yet</h3><p>Your connections will appear here as they grow.</p></div>
+      <div class="connection-empty">{% if search or page>1 %}<p>No matching connections. <a href="?tab={{ active_tab }}">Show all</a></p>{% else %}<p>{{ 'You aren’t following anyone yet.' if active_tab=='following' else 'No ' ~ active_tab ~ ' yet.' }} <a href="/explore">Find people</a></p>{% endif %}</div>
       {% endfor %}
     </section>
+    {% if has_next or page>1 %}<nav class="network-pages" aria-label="Connection pages">
+      {% if page>1 %}<a href="{{ url_for('profile_bp.profile_connections',tab=active_tab,q=search,page=page-1) }}">← Previous</a>{% endif %}
+      {% if has_next %}<a href="{{ url_for('profile_bp.profile_connections',tab=active_tab,q=search,page=page+1) }}">Next →</a>{% endif %}
+    </nav>{% endif %}
+    {% if active_tab == 'followers' and follow_requests %}
+    <section class="connection-panel" aria-labelledby="followRequestsTitle">
+      <h3 id="followRequestsTitle">Follow requests</h3>
+      {% for item in follow_requests %}
+      <article class="connection-row" data-follow-request-id="{{ item.request_id }}">
+        {{ identity(item) }}
+        <div class="connection-row__actions">
+          {% for action, label in [('accept','Accept'),('decline','Decline')] %}
+          <form method="POST" action="{{ url_for('profile_bp.action_follow_request', request_id=item.request_id, action=action) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn--{{ 'primary' if action == 'accept' else 'outline' }} btn--sm" type="submit">{{ label }}</button>
+          </form>
+          {% endfor %}
+        </div>
+      </article>
+      {% else %}<div class="connection-empty connection-empty--compact"><p>No pending follow requests.</p></div>{% endfor %}
+      <p><a href="/profile/privacy#follow_policy">Choose who can follow you</a></p>
+    </section>
+    {% elif active_tab == 'following' and sent_follow_requests %}
+    <section class="connection-panel" aria-labelledby="sentFollowRequestsTitle">
+      <h3 id="sentFollowRequestsTitle">Requested to follow</h3>
+      {% for item in sent_follow_requests %}
+      <article class="connection-row" data-follow-request-id="{{ item.request_id }}">
+        {{ identity(item) }}
+        {{ follow_form('/profile/action/unfollow', item.id, 'Cancel request', 'following') }}
+      </article>
+      {% else %}<div class="connection-empty connection-empty--compact"><p>No pending follow requests.</p></div>{% endfor %}
+    </section>
+    {% endif %}
+
+  {% if active_tab == 'friends' %}
+  <section class="connection-panel">
+    <h3>Friends &amp; communication</h3>
+    <div class="communication-tools">
+      <a class="btn btn--outline btn--sm" href="/messages">{{ icon('message-circle',16) }} Inbox</a>
+      <a class="btn btn--outline btn--sm" href="/calls/history">{{ icon('phone',16) }} Call history</a>
+      <a class="btn btn--outline btn--sm" href="/profile/privacy#allow_messages">{{ icon('settings',16) }} Privacy</a>
+    </div>
+    <details class="communication-check"><summary>Test microphone and connection</summary>
+      <p>Use two signed-in accounts on separate devices for a real call. This check tests only this device.</p>
+      <button type="button" class="btn btn--outline btn--sm" data-test-mic>Test microphone</button>
+      <button type="button" class="btn btn--outline btn--sm" data-test-connection>Check call service</button>
+      <p role="status" data-communication-status></p>
+    </details>
+  </section>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

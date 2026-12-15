@@ -312,3 +312,26 @@ def test_legacy_requester_is_visible_and_approvable_but_unverified_signup_is_den
         "SELECT id FROM profile_follows WHERE follower_id=%s AND following_id=%s",
         (unverified, owner),
     )
+
+
+def test_connections_are_visible_without_posts_and_respect_blocks(network):
+    owner, reader, other = (network[k]["id"] for k in ("owner","requester","other"))
+    query = network["query"]
+    query("INSERT INTO friends (user_one,user_two) VALUES (LEAST(%s,%s),GREATEST(%s,%s))",
+          (reader,owner,reader,owner))
+    query("INSERT INTO profile_follows (follower_id,following_id) VALUES (%s,%s)", (reader,other))
+    client = network["requester"]["client"]
+    for tab,expected,absent in (("friends",owner,other),("following",other,owner)):
+        html = client.get("/?feed="+tab).get_data(as_text=True)
+        assert html.count(f'data-person="{expected}"') == 1
+        assert f'data-person="{absent}"' not in html
+        directory = client.get("/profile/connections?tab="+tab).get_data(as_text=True)
+        assert f'data-member-id="{expected}"' in directory
+        assert f'data-member-id="{absent}"' not in directory
+        empty = client.get("/profile/connections",query_string={"tab":tab,"q":"no_user_matches_here"})
+        assert b"No matching connections" in empty.data
+    query("INSERT INTO profile_blocked (blocker_id,blocked_id) VALUES (%s,%s),(%s,%s)",
+          (owner,reader,reader,other))
+    for tab in ("friends","following"):
+        assert b'data-person="' not in client.get("/?feed="+tab).data
+        assert b'data-member-id="' not in client.get("/profile/connections?tab="+tab).data
