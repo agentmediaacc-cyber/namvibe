@@ -1,3 +1,4 @@
+from services import coin_registry as registry
 import logging
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -49,6 +50,7 @@ def _update_balance(conn, user_id, delta_coins, description, ref_type=None, ref_
         if not row:
             raise ValueError("Wallet not found")
         current_coins, version = row
+        inventory = registry.inventory(conn,user_id,current_coins)
         new_coins = current_coins + delta_coins
         if new_coins < 0:
             raise ValueError("Insufficient balance")
@@ -70,7 +72,15 @@ def _update_balance(conn, user_id, delta_coins, description, ref_type=None, ref_
              ref_type, ref_id, description)
         )
         txn_id = cur.fetchone()
-        return txn_id[0] if txn_id else None
+        key = txn_id[0]
+        if delta_coins < 0:
+            hold = ref_id if ref_type == "withdraw_hold" else f"debit:{key}"
+            registry.take(conn,inventory,user_id,-delta_coins,hold=hold,only_gifts=ref_type=="withdraw_hold")
+        elif ref_type == "withdraw_release":
+            registry.release(conn,inventory,user_id,ref_id,delta_coins)
+        else:
+            registry.issue_credit(conn,user_id,delta_coins,key,ref_type,ref_id)
+        return key
 
 
 def credit_wallet(conn, user_id, amount, description="Credit", ref_type=None, ref_id=None):
@@ -90,6 +100,7 @@ def wallet_snapshot(conn, uid):
     conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     row = conn.execute("SELECT coins,diamonds,version FROM wallet WHERE user_id=%s",(uid,)).fetchone()
     coins, diamonds, version = row or (0,0,1)
+    registry.inventory(conn, uid, coins)
     rows = get_transaction_history(conn,uid,21)
     return dict(balance=dict(coins=coins, diamonds=diamonds, version=version),
                 transactions=rows[:20], more=len(rows)>20,
@@ -107,7 +118,7 @@ def _lock_pair(conn, sender, receiver):
 
 
 
-def transfer_between_users(conn, sender_id, receiver_id, amount, description="Transfer"):
+def transfer_between_users(conn, sender_id, receiver_id, amount, description="Transfer", *, request_id=None, category="transfer"):
     if sender_id == receiver_id:
         raise ValueError("Cannot transfer to yourself")
     if amount <= 0:
@@ -116,6 +127,15 @@ def transfer_between_users(conn, sender_id, receiver_id, amount, description="Tr
     locked = _lock_pair(conn,sender_id,receiver_id)
     s_coins,s_ver = locked[sender_id]
     r_coins,r_ver = locked[receiver_id]
+    if request_id:
+        existing = conn.execute("""SELECT recipient,quantity,category,ref FROM wallet_movements
+            WHERE sender=%s AND request_id=%s""",(sender_id,request_id)).fetchone()
+        if existing:
+            if existing[:3] != (receiver_id,amount,category):
+                raise ValueError("Confirmation already used.")
+            return dict(reference=existing[3],replayed=True)
+    ref_id_str = str(uuid.uuid4())
+    registry.move(conn,locked,sender_id,receiver_id,amount,category,request_id,ref_id_str)
     with conn.cursor() as cur:
         if s_coins < amount:
             raise ValueError("Insufficient balance")
@@ -137,7 +157,6 @@ def transfer_between_users(conn, sender_id, receiver_id, amount, description="Tr
         if cur.rowcount != 1:
             raise ValueError("Concurrent wallet update detected; retry operation")
 
-        ref_id_str = str(uuid.uuid4())
         cur.execute(
             """INSERT INTO wallet_transactions
                (user_id, type, amount, balance_before, balance_after, reference_type, reference_id, description)
@@ -151,7 +170,7 @@ def transfer_between_users(conn, sender_id, receiver_id, amount, description="Tr
                VALUES (%s, 'credit', %s, %s, %s, 'transfer', %s, %s)""",
             (receiver_id, amount, r_coins, new_r, ref_id_str, description)
         )
-    return True
+    return dict(reference=ref_id_str,replayed=False)
 
 
 def get_gift_catalog():
@@ -193,6 +212,7 @@ def purchase_gift(conn, sender_id, receiver_id, gift_id, message=None, *, reques
         if s_coins < price:
             raise ValueError("Insufficient balance")
 
+        registry.move(conn,locked,sender_id,receiver_id,price,"gift",uuid.UUID(ref_id_str),ref_id_str)
         new_s = s_coins - price
         new_r = r_coins + price
 
@@ -300,6 +320,9 @@ def refund_transaction(conn, transaction_id, admin_user_id=None):
         else:
             raise ValueError(f"Unsupported transaction type: {txn_type}")
 
+        if ref_type in ("gift_sent","gift_received","transfer","withdraw_hold","withdraw_release","wallet_topup"):
+            raise ValueError("This operation requires reconciliation.")
+        owned = registry.inventory(conn,user_id,coins)
         new_coins = coins + delta
         if new_coins < 0:
             raise ValueError("Insufficient balance for refund")
@@ -311,6 +334,15 @@ def refund_transaction(conn, transaction_id, admin_user_id=None):
         if cur.rowcount != 1:
             raise ValueError("Concurrent wallet update detected; retry operation")
 
+        if delta > 0:
+            held = [r for r in owned if r[9]==f"debit:{txn_id}"]
+            if sum(r[6]-r[5]+1 for r in held)!=delta:
+                raise registry.InvalidCoins(user_id,"Missing debit serials")
+            for row in held:
+                conn.execute("DELETE FROM wallet_serials WHERE id=%s",(row[0],))
+                registry.put(conn,*row[1:9],"")
+        else:
+            registry.take(conn,owned,user_id,-delta,hold=f"spent:{txn_id}")
         description = f"Refund of transaction #{txn_id} ({txn_type} {amount})"
         cur.execute(
             """INSERT INTO wallet_transactions

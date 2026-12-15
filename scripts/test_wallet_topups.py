@@ -159,3 +159,92 @@ def test_vault_lock(accounts):
     assert c.get('/api/wallet').status_code==403
     assert c.get('/wallet/vault').status_code==403
     assert c.post('/api/live/1/gifts',data=CSRF).status_code==403
+
+
+pytestmark = pytest.mark.usefixtures("wallet_test_credits")
+
+
+def payment(users):
+    with _db() as db:
+        name = db.execute("SELECT username FROM users WHERE id=%s",(users[1],)).fetchone()[0]
+    return dict(pin=PIN, username=name, receiver_id=users[1], amount=12, request_id=str(uuid.uuid4()))
+
+
+def test_coin_delivery(accounts):
+    owner, users = accounts
+    a,b = users
+    sender,receiver,finance = unlock(a),unlock(b),client(owner)
+    with _db() as db:
+        credit_wallet(db,a,200)
+        code = db.execute("SELECT i.code FROM wallet_serials s JOIN wallet_issues i ON s.issue=i.id WHERE holder=%s",(a,)).fetchone()[0]
+    path = "/api/wallet/transfer"
+    registry = "/admin/finance/coins"
+    payload = payment(users)
+    def send(body):
+        return sender.post(path,json=body,headers={"X-CSRF-Token":"wallet-test"})
+    assert sender.post(path,json=payload).status_code==403
+    for change in (dict(amount=1.5),dict(amount=-1),dict(receiver_id=a),dict(code="forged"),dict(amount=201)):
+        assert send(dict(payload,**change)).status_code in (400,409)
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(send,[payload,payload]))
+    assert [r.status_code for r in results]==[200,200]
+    assert sum(r.json['replayed'] for r in results)==1
+    ref=results[0].json["reference"]
+    assert results[1].json["reference"]==ref
+    assert send(dict(payload,amount=1)).status_code==409
+    assert receiver.get(registry).status_code==403
+    page=finance.get(registry)
+    assert ref.encode() in page.data and code.encode() in page.data
+    for c,expected in [(sender,188),(receiver,12)]:
+        r=c.get('/api/wallet')
+        assert code.encode() not in r.data and ref.encode() in r.data and r.json["balance"]["coins"]==expected
+    with _db() as db:
+        assert available(db,b)==0
+        assert db.execute("SELECT count(*) FROM wallet_movements WHERE sender=%s",(a,)).fetchone()[0]==1
+    assert finance.post(registry,data=dict(CSRF,ref=ref,action="hold")).status_code==303
+    assert send(dict(payload,request_id=str(uuid.uuid4()))).status_code==409
+    with _db() as db:
+        alerts = db.execute("SELECT ref FROM wallet_incidents WHERE holder=ANY(%s)",(users,)).fetchall()
+    assert len(alerts)==2
+    for item in alerts:
+        assert finance.post(registry,data=dict(CSRF,ref=item[0],action="clear",reviewed="yes")).status_code==303
+    assert sender.get("/api/wallet").status_code==200
+
+
+@pytest.mark.parametrize("bad",["balance","signature","recipient","missing"])
+def test_fake_coins_rollback(accounts,bad):
+    owner, users=accounts
+    a,b=users
+    c=unlock(a)
+    with _db() as db:
+        credit_wallet(db,a,100)
+        credit_wallet(db,b,5)
+        if bad=="balance":
+            db.execute("UPDATE wallet SET coins=999 WHERE user_id=%s",(a,))
+        elif bad=="missing":
+            db.execute("DELETE FROM wallet_serials WHERE holder=%s",(a,))
+        else:
+            db.execute("UPDATE wallet_serials SET signature='fake' WHERE holder=%s",(b if bad=="recipient" else a,))
+    response=c.post("/api/wallet/transfer",json=payment(users),headers={"X-CSRF-Token":"wallet-test"})
+    assert response.status_code==409
+    with _db() as db:
+        assert get_balance(db,b)["coins"]==5
+        assert get_balance(db,a)["coins"]==(999 if bad=="balance" else 100)
+        assert not db.execute("SELECT 1 FROM wallet_movements WHERE sender=%s",(a,)).fetchone()
+        alert=db.execute("SELECT ref FROM wallet_incidents WHERE holder=%s",(b if bad=="recipient" else a,)).fetchone()
+    assert alert
+    assert client(owner).post("/admin/finance/coins",data=dict(CSRF,action="clear",ref=alert[0],reviewed="yes")).status_code==409
+
+
+def test_spend_gifts_and_transfer(accounts):
+    owner,users=accounts
+    a,b=users
+    from services.wallet_service import purchase_gift,transfer_between_users
+    with _db() as db:
+        credit_wallet(db,a,140)
+        purchase_gift(db,a,b,"rose")
+        assert available(db,b)==100
+        transfer_between_users(db,b,a,25)
+        assert available(db,b)==75 and available(db,a)==0
+        assert get_balance(db,a)["coins"]==65
+        assert db.execute("SELECT sum(last_no-first_no+1) FROM wallet_serials WHERE holder=ANY(%s)",(users,)).fetchone()[0]==140

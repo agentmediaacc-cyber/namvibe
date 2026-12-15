@@ -343,3 +343,6 @@ class TestWalletService:
         assert plans["annual"]["price"] == 6999
         assert plans["creator_pro"]["duration_days"] == 30
         assert get_plan("invalid") is None
+
+
+pytestmark = pytest.mark.usefixtures("wallet_test_credits")

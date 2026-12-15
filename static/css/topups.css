@@ -16,3 +16,12 @@
 .topups .w-summary a {color:white}
 .topups details[open] summary {margin-bottom:12px}
 .topups form {min-width:0}
+html:has(#wallet.topups),body:has(#wallet.topups) {scroll-behavior:auto!important;scroll-padding-block:72px 108px}
+#wallet.topups :is(input,select,button) {scroll-margin-block:72px 110px}
+#wallet.topups label:has(input[type=checkbox]) {
+  display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;align-items:start;
+  min-height:48px;cursor:pointer;padding:10px 0;line-height:1.5
+}
+#wallet.topups input[type=checkbox] {
+  padding:0;margin:0;width:24px;height:24px;accent-color:#6037c1;cursor:pointer
+}

@@ -1919,6 +1919,9 @@ def api_wallet_send_gift():
             matches = _find_people(conn,uid,name,1)
             if not matches or matches[0][:2] != (target,name):
                 return jsonify(error="This member is unavailable. Search again."),404
+            from services.wallet_vault import verified
+            if not verified(conn,target):
+                return jsonify(error="Recipient must verify their identity first."),403
             result = purchase_gift(conn,uid,target,gift["id"],message.strip(),request_id=key)
     except ValueError as exc:
         return jsonify(error=str(exc)),400
@@ -4459,10 +4462,15 @@ def api_live_gift(stream_id):
     gift_id = data.get("gift_id")
     if not gift_id:
         return jsonify({"error": "gift_id required"}), 400
+    import uuid
+    try:
+        confirmation = uuid.UUID(str(data.get("request_id")))
+    except ValueError:
+        return jsonify(error="Please refresh before sending a gift."),400
     svc = _live_service()
     with _db() as conn:
         result = svc.send_gift(conn, user_id, stream_id, gift_id,
-                               message=data.get("message"))
+                               message=data.get("message"),request_id=confirmation)
         if result["ok"]:
             return jsonify(result), 201
         return jsonify(result), 400
@@ -4669,6 +4677,8 @@ from api_routes.topup_routes import bp as topup_bp
 app.register_blueprint(topup_bp)
 from api_routes.vault_routes import bp as vault_bp
 app.register_blueprint(vault_bp)
+from api_routes.coin_routes import bp as coin_bp
+app.register_blueprint(coin_bp)
 app.register_blueprint(advertising_bp)
 app.register_blueprint(engagement_bp)
 app.register_blueprint(whatsapp_verification_bp)

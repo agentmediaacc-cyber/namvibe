@@ -8,7 +8,7 @@ import secrets
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from flask import current_app, session
+from flask import current_app, session, has_app_context
 
 from api_routes.identity_routes import identity_status
 from services.authz_service import resolve_user_state
@@ -22,8 +22,8 @@ def verified(db, uid):
 
 
 def derive(label):
-    key = current_app.config.get("WALLET_MASTER_KEY") or os.environ.get("NAMVIBE_WALLET_MASTER_KEY")
-    if not key and current_app.testing:
+    key = os.environ.get("NAMVIBE_WALLET_MASTER_KEY") or (current_app.config.get("WALLET_MASTER_KEY") if has_app_context() else None)
+    if not key and has_app_context() and current_app.testing:
         key = current_app.secret_key
     if not key:
         key = (Path.home()/".namvibe"/"wallet.key").read_text().strip()
@@ -85,14 +85,5 @@ def authenticate(db, uid, form, *, unlock=False):
 
 
 def available(db, uid):
-    # Spend non-gift coins first. Each historical balance caps remaining earnings,
-    # so a later deposit cannot restore gifts already spent or held.
-    row = db.execute("""WITH changes AS (
-      SELECT id,balance_after,CASE
-        WHEN type='credit' AND reference_type IN ('gift_received','live_gift','withdraw_release') THEN amount
-        WHEN type='debit' AND reference_type='withdraw_hold' THEN -amount ELSE 0 END AS delta
-      FROM wallet_transactions WHERE user_id=%s AND status='completed' AND currency='coins'
-    ), running AS (
-      SELECT *, sum(delta) OVER (ORDER BY id) AS earned FROM changes
-    ) SELECT coalesce(sum(delta),0)+least(0,min(balance_after-earned)) FROM running""", (uid,)).fetchone()
-    return max(0, int(row[0]))
+    from services.coin_registry import earnings
+    return earnings(db, uid)

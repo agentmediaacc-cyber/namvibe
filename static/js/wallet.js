@@ -35,7 +35,7 @@
       const delta=row.balance_after-row.balance_before;
       const kind=({gift_sent:'Sent',gift_received:'Received'})[row.reference_type];
       label.textContent=(kind ? kind+' · ' : '')+(row.description || row.type)+(row.counterpart?' · @'+row.counterpart:'');
-      stamp.textContent=date(row.created_at)+' · '+row.status;
+      stamp.textContent=date(row.created_at)+' · '+row.status+(row.reference_type==='transfer'?' · '+row.reference_id:'');
       amount.className=delta>0?'plus':delta<0?'minus':'';
       amount.textContent=(delta>0?'+':'')+fmt(delta)+' coins';
       after.textContent='Balance '+fmt(row.balance_after);
@@ -50,7 +50,7 @@
     loading=true;
     $('refresh').disabled=true;
     $('older').disabled=true;
-    gifts.forEach(b=>b.disabled=true);
+    $('send-coins').disabled=true;gifts.forEach(b=>b.disabled=true);
     text('fresh','Updating…');
     try {
       const data=await api('');
@@ -62,8 +62,11 @@
       $('cancel-plan').hidden=!sub||sub.provider!=='manual';
       text('plan-info',sub ? (data.plans[sub.plan_type]?.name||sub.plan_type)+' · Active'+(sub.end_date?' until '+date(sub.end_date):'') : 'Premium checkout is currently unavailable.');
       text('fresh','Updated '+new Date().toLocaleTimeString());
-      gifts.forEach(b=>b.disabled=false);
-    } catch {text('fresh','Couldn’t update your wallet. Refresh to try again.');}
+      $('send-coins').disabled=false;gifts.forEach(b=>b.disabled=false);
+    } catch(err) {
+      if(err.message?.includes('unlock')){location.replace('/wallet/vault');return;}
+      text('coins','—');text('fresh',err.declined ? err.message : 'Couldn’t update your wallet. Refresh to try again.');
+    }
     finally{loading=false;$('refresh').disabled=false;$('older').disabled=false;}
   }
   $('refresh').onclick=refresh;
@@ -86,11 +89,23 @@
     $('matches').replaceChildren();$('picker').hidden=false;
     $('review').hidden=true;$('change').hidden=true;$('confirm').disabled=true;
     $('pin-label').hidden=true;$('gift-pin').value='';
-    $('confirm').textContent='Review gift';text('gift-note','');
+    $('confirm').textContent=choice?'Review gift':'Review transfer';text('gift-note','');
   }
+  function transferMode(enabled){
+    $('coin-label').hidden=$('coin-amount').disabled=!enabled;
+    $('message-label').hidden=$('message').hidden=enabled;
+  }
+  $('send-coins').onclick=()=>{
+    if(busy||loading)return;
+    choice=null;reset();$('send-form').reset();transferMode(true);
+    $('coin-amount').max=balance;
+    text('gift-title','Send coins');text('cost',fmt(balance)+' available · No transfer fee');
+    if(balance<1){$('picker').hidden=true;text('gift-note','Load coins before sending.');}
+    dialog.showModal();
+  };
   gifts.forEach(b=>b.onclick=()=>{
     if(busy||loading)return;
-    reset();$('send-form').reset();choice=b.dataset;
+    choice=b.dataset;reset();$('send-form').reset();transferMode(false);
     text('gift-title','Send '+choice.name);
     text('cost',fmt(choice.price)+' coins · '+fmt(balance)+' available');
     if(balance<Number(choice.price)) {
@@ -121,14 +136,18 @@
       }catch{if(id===seq)text('gift-note','Search failed. Please try again.');}
     },260);
   };
-  $('change').onclick=()=>{$('pin-label').hidden=true;$('gift-pin').value='';request=null;$('picker').hidden=false;$('review').hidden=true;$('change').hidden=true;$('confirm').textContent='Review gift';};
+  $('change').onclick=()=>{$('pin-label').hidden=true;$('gift-pin').value='';request=null;$('picker').hidden=false;$('review').hidden=true;$('change').hidden=true;$('confirm').textContent=choice?'Review gift':'Review transfer';};
   $('send-form').onsubmit=async e=>{
     e.preventDefault();
     if(busy||!person)return;
     if(!request){
-      request={request_id:crypto.randomUUID(),receiver_id:person.id,username:person.username,gift_id:choice.id,price:Number(choice.price),message:$('message').value.trim()};
+      const n=choice?Number(choice.price):$('coin-amount').valueAsNumber;
+      if(!Number.isSafeInteger(n)||n<1||n>balance){text('gift-note','Enter a whole amount within your balance.');return;}
+      request={request_id:crypto.randomUUID(),receiver_id:person.id,username:person.username};
+      if(choice) Object.assign(request,{gift_id:choice.id,price:n,message:$('message').value.trim()});
+      else request.amount=n;
       $('picker').hidden=true;$('change').hidden=false;
-      text('review','Send '+choice.name+' to @'+person.username+' for '+fmt(request.price)+' coins? Remaining balance '+fmt(balance-request.price)+' coins.'+(request.message?'\n'+request.message:''));
+      text('review','Send '+(choice?choice.name+' for ':'')+fmt(n)+' coins to @'+person.username+'? Remaining balance '+fmt(balance-n)+' coins.'+(request.message?'\n'+request.message:'')+(choice?'':' Check the username carefully. Transfers are immediate.'));
       $('pin-label').hidden=false;
       $('confirm').textContent='Confirm and send';
       return;
@@ -138,14 +157,14 @@
     text('gift-note','Sending…');
     try{
       const pin=$('gift-pin').value;$('gift-pin').value='';
-      await api('/gift',{...request,pin});
-      text('wallet-note',choice.name+' sent to @'+person.username+' · '+fmt(choice.price)+' coins.');
+      const result=await api(choice?'/gift':'/transfer',{...request,pin});
+      text('wallet-note',choice ? choice.name+' sent to @'+person.username+' · '+fmt(choice.price)+' coins.' : fmt(request.amount)+' coins sent to @'+person.username+' · Reference '+result.reference);
       dialog.close();
     }catch(err){
       if(err.declined)text('gift-note',err.message+' Close to refresh your wallet.');
       else{
-        text('gift-note','Delivery unconfirmed. Retry this same gift safely or close to check activity.');
-        $('confirm').disabled=false;$('confirm').textContent='Retry same gift';
+        text('gift-note','Delivery unconfirmed. Retry this same payment safely or close to check activity.');
+        $('confirm').disabled=false;$('confirm').textContent='Retry same payment';
       }
     }finally{busy=false;$('close').disabled=false;}
   };

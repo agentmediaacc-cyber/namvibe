@@ -372,7 +372,7 @@
       const pin = dlg.querySelector('input').value;
       dlg.remove();
       if (dlg.returnValue !== 'send') return;
-      api('/api/live/' + streamId + '/gifts', 'POST', { gift_id: gift.id, pin:pin }, function (res) {
+      api('/api/live/' + streamId + '/gifts', 'POST', { gift_id: gift.id, pin:pin, request_id:crypto.randomUUID() }, function (res) {
       if (res && res.ok) {
         showGiftAnimation({ gift: gift, sender_username: 'You' });
         var modal = document.getElementById('live-gift-modal');

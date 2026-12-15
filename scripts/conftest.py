@@ -14,6 +14,8 @@ from test_db_guard import validate_explicit_test_dsn
 _EXPLICIT_TEST_DSN = os.environ.get("NAMVIBE_TEST_DATABASE_URL", "").strip()
 if _EXPLICIT_TEST_DSN:
     validate_explicit_test_dsn(_EXPLICIT_TEST_DSN)
+    import secrets
+    os.environ.setdefault("NAMVIBE_WALLET_MASTER_KEY", secrets.token_hex(32))
     os.environ["DATABASE_URL"] = _EXPLICIT_TEST_DSN
 else:
     os.environ["DATABASE_URL"] = ""
@@ -114,3 +116,19 @@ def pw():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         yield p
+
+
+@pytest.fixture
+def wallet_test_credits(monkeypatch):
+    """Only seed synthetic credits inside isolated wallet tests."""
+    validate_explicit_test_dsn(_EXPLICIT_TEST_DSN)
+    from services import coin_registry
+    real = coin_registry.issue_credit
+
+    def seed(db, uid, amount, txn, kind, ref):
+        assert db.info.dbname.endswith("_test") and db.info.host in ("localhost", "127.0.0.1")
+        if kind == "wallet_topup":
+            return real(db,uid,amount,txn,kind,ref)
+        coin_registry.mint(db,uid,amount,txn,kind=="gift_received")
+
+    monkeypatch.setattr(coin_registry, "issue_credit", seed)

@@ -70,3 +70,6 @@ def test_repeated_gift(members):
     assert page['more']
     prev=c.get('/api/wallet/history?before='+str(page['transactions'][0]['id'])).json
     assert prev['transactions'][0]['balance_after']==500 and not prev['more']
+
+
+pytestmark = pytest.mark.usefixtures("wallet_test_credits")

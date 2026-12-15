@@ -16,6 +16,11 @@
     <form action="/wallet/lock" method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button>Lock vault</button></form>
   </header>
   <section class="w-box"><h2>Rates and withdrawal rules</h2>{% include 'wallet_terms.html' %}</section>
+  <section class="w-box">
+    <h2>Send coins</h2>
+    <p>Verified members receive coins immediately. No transfer fee. Transferred coins can be spent, but only paid gifts qualify for withdrawal.</p>
+    <button id="send-coins" disabled>Send coins to a member</button>
+  </section>
   <p id="wallet-note" role="status" hidden></p>
   <section class="w-box">
     <h2>Send a gift</h2>
@@ -45,7 +50,8 @@
         <label for="recipient">Find a member</label>
         <input id="recipient" placeholder="Search by username" autocomplete="off" maxlength="60" autocapitalize="none">
         <div id="matches" aria-live="polite"></div>
-        <label for="message">Message (optional)</label>
+        <label id="coin-label" hidden>Coins to send<input id="coin-amount" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label id="message-label" for="message">Message (optional)</label>
         <textarea id="message" rows="2" maxlength="200"></textarea>
       </fieldset>
       <p id="review" hidden></p>
@@ -57,4 +63,4 @@
   </dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script defer src="/static/js/wallet.js?v=3"></script>{% endblock %}
+{% block scripts %}<script defer src="/static/js/wallet.js?v=4"></script>{% endblock %}

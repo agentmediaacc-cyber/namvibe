@@ -1,0 +1,35 @@
+{% extends 'profile/base_profile.html' %}
+{% block title %}Coin registry · NamVibe{% endblock %}
+{% block header_title %}Coin registry{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/wallet.css?v=1"><link rel="stylesheet" href="/static/css/topups.css?v=4">{% endblock %}
+{% block content %}
+<section id="wallet" class="topups">
+<a href="/admin/finance">← Finance</a>
+{% for msg in get_flashed_messages() %}<strong role="status">{{ msg }}</strong>{% endfor %}
+<header class="w-summary"><h2>Wallet holds · {{ alerts|length }}</h2>
+<p>Invalid ownership records block payment automatically. Review the payment source and both accounts before releasing a hold. Internal serials are confidential.</p></header>
+{% for ref,name,reason,created in alerts %}
+<form class="w-box" method="post">
+<strong>@{{ name }} · {{ ref }}</strong><p>{{ reason }} · {{ created|namtime }}</p>
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ref" value="{{ ref }}">
+<label><input type="checkbox" name="reviewed" value="yes" required> I verified the owner and source of funds.</label>
+<button name="action" value="clear">Recheck serials and release hold</button>
+</form>
+{% endfor %}
+<form class="w-box" method="get"><label>Transfer reference<input name="ref" value="{{ term }}" maxlength="70" autocomplete="off"></label><button>Find reference</button></form>
+<h2>Recent movements</h2>
+{% for ref,sender,recipient,n,category,codes,created in movements %}
+<article class="w-box">
+<strong>@{{ sender }} → @{{ recipient }} · {{ n }} coins</strong>
+<p>{{ category|capitalize }} · {{ created|namtime }}</p><p>{{ ref }}</p>
+<details><summary>Internal serial ranges</summary>{% for code in codes %}<p>{{ code }}</p>{% endfor %}</details>
+<details><summary>Flag suspected scam</summary>
+<form method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ref" value="{{ ref }}">
+<button name="action" value="hold">Pause both wallets for review</button></form></details>
+</article>
+{% else %}<p>No matching movements.</p>{% endfor %}
+<h2>Coin issues</h2>
+{% for code,n,name,txn in minted %}<article class="w-box"><strong>@{{ name }} · {{ n }} coins · Ledger #{{ txn }}</strong><p>{{ code }}/1-{{ n }}</p></article>
+{% else %}<p>No matching issues.</p>{% endfor %}
+</section>
+{% endblock %}

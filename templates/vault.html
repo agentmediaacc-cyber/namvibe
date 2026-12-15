@@ -3,7 +3,7 @@
 {% block header_title %}{{ {'verify':'Wallet verification','unlock':'Wallet vault','deposit':'Deposit','withdraw':'Withdraw','admin':'Finance'}[mode] }}{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/static/css/wallet.css?v=1">
-<link rel="stylesheet" href="/static/css/topups.css?v=3">
+<link rel="stylesheet" href="/static/css/topups.css?v=4">
 {% endblock %}
 {% macro csrf() %}<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 {% macro pin(key='pin', title='Wallet PIN') %}

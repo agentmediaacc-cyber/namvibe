@@ -70,7 +70,7 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/live.js?v=vault1"></script>
+<script src="/static/js/live.js?v=serial2"></script>
 <script>
 window.currentUserId = {{ session.get('user_id')|tojson }};
 window.csrfToken = '{{ csrf_token() }}';

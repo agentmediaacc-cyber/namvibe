@@ -18,7 +18,7 @@ PHONE = "+264 81 261 3261"
 FIELDS = """SELECT r.*,u.username,t.status,t.reason,t.reviewed_at AS checked
     FROM wallet_requests r JOIN users u ON u.id=r.user_id
     LEFT JOIN wallet_topups t ON t.id=r.topup_id """
-PATHS = ("/wallet", "/api/wallet", "/admin/finance/topups", "/admin/finance/payouts")
+PATHS = ("/wallet", "/api/wallet", "/admin/finance/topups", "/admin/finance/payouts", "/admin/finance/coins")
 
 
 def protected():
@@ -46,7 +46,7 @@ def guard():
             if api:
                 return jsonify(error="Verify your identity and unlock your wallet first."), 403
             return redirect("/wallet/vault", 303)
-        if request.endpoint in ("api_wallet_send_gift", "api_live_gift"):
+        if request.endpoint in ("api_wallet_send_gift", "api_live_gift", "coins.send"):
             data = request.get_json(silent=True)
             error = vault.authenticate(db, uid, data if isinstance(data, dict) else {})
             if error:
@@ -265,6 +265,11 @@ def payout_action(db, context):
             abort(403)
         uid, coins, state = row
         receipt = release = None
+        from services import coin_registry
+        if state not in ("held","processing"):
+            abort(409)
+        owned = coin_registry.checked(db,uid)
+        coin_registry.check_hold(owned,uid,ref,coins)
         if action == "processing" and state == "held":
             if not vault.verified(db, uid):
                 raise ValueError("The member must be fully verified before payment.")
@@ -277,6 +282,7 @@ def payout_action(db, context):
             if not 4 <= len(value) <= 80 or form.get("net") != str(coins*9) or form.get("confirmed") != "yes":
                 raise ValueError("Check the provider transaction ID and net payout amount.")
             receipt = vault.digest(value)
+            coin_registry.release(db,owned,uid,ref,coins,spent=True)
         else:
             abort(409)
         db.execute("""UPDATE wallet_requests SET reviewer=%s,reviewed_at=now(),state=%s,

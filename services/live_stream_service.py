@@ -735,7 +735,7 @@ def get_pinned_messages(conn, stream_id, limit=5):
 # Gifts & leaderboard
 # ---------------------------------------------------------------------------
 
-def send_gift(conn, sender_id, stream_id, gift_id, message=None):
+def send_gift(conn, sender_id, stream_id, gift_id, message=None, request_id=None):
     from services.wallet_service import get_gift_by_id, debit_wallet, credit_wallet
     stream = _stream_row(conn, stream_id)
     if not stream:
@@ -750,22 +750,17 @@ def send_gift(conn, sender_id, stream_id, gift_id, message=None):
     if sender_id == stream["user_id"]:
         return {"ok": False, "error": "self_gift"}
 
+    from services.wallet_service import transfer_between_users
+    from services.wallet_vault import verified
+    if not verified(conn, stream["user_id"]):
+        return {"ok": False, "error": "recipient_unverified"}
     try:
-        debit_wallet(conn, sender_id, gift["price"],
-                     description=f"Live gift: {gift['name']}",
-                     ref_type="live_gift", ref_id=str(stream_id))
+        result = transfer_between_users(conn,sender_id,stream["user_id"],gift["price"],
+                    "Live gift: "+gift["name"],request_id=request_id,category="live")
     except ValueError:
         return {"ok": False, "error": "insufficient_balance"}
-
-    try:
-        credit_wallet(conn, stream["user_id"], gift["price"],
-                      description=f"Live gift received: {gift['name']}",
-                      ref_type="live_gift", ref_id=str(stream_id))
-    except ValueError:
-        credit_wallet(conn, sender_id, gift["price"],
-                      description="Live gift refund",
-                      ref_type="live_gift_refund", ref_id=str(stream_id))
-        return {"ok": False, "error": "creator_credit_failed"}
+    if result["replayed"]:
+        return {"ok":True,"replayed":True}
 
     with conn.cursor() as cur:
         cur.execute(
