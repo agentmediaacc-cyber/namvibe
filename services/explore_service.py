@@ -62,10 +62,12 @@ def member_cards(conn, rows):
         return []
     flags = conn.execute("""
         SELECT u.id,
-          (NULLIF(u.avatar,'') IS NOT NULL OR EXISTS (
+          ((NULLIF(u.avatar,'') IS NOT NULL AND NOT EXISTS (
+              SELECT FROM profile_media prev WHERE prev.user_id=u.id AND prev.media_type='profile_photo'
+          )) OR EXISTS (
               SELECT FROM profile_media m WHERE m.user_id=u.id
               AND m.media_type='profile_photo' AND m.is_primary AND m.is_visible
-              AND m.moderation_status='approved' AND m.visibility_level NOT IN ('nobody','private')
+              AND m.moderation_status='approved' AND COALESCE(m.visibility_level,'public') NOT IN ('nobody','private')
               AND (m.storage_bucket IS DISTINCT FROM 'namvibe_private' OR m.review_status='approved'))),
           EXISTS (SELECT FROM staff_accounts s WHERE s.user_id=u.id
                   AND s.status='active' AND s.role_code='support'),
