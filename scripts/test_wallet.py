@@ -3,7 +3,9 @@ NamVibe Wallet & Monetization Tests
 Tests ledger integrity, balance correctness, rollback, concurrent transfers,
 gift sending, subscription activation, and refunds.
 """
-import os, sys, pytest
+import os, sys, pytest, uuid
+
+_RUN = uuid.uuid4().hex[:8]
 from conftest import _ensure_test_user
 
 BASE = os.getenv("BASE_URL", "http://127.0.0.1:5001")
@@ -16,7 +18,7 @@ class TestWalletService:
         uid = None
         from app import app
         with app.app_context():
-            uid = _ensure_test_user(username)
+            uid = _ensure_test_user(username + _RUN)
         if not uid:
             pytest.skip(f"Could not resolve user {username}")
         return uid
@@ -24,8 +26,8 @@ class TestWalletService:
     def _get_pair(self):
         from app import app
         with app.app_context():
-            a = _ensure_test_user("wallettest_a")
-            b = _ensure_test_user("wallettest_b")
+            a = _ensure_test_user("wallettest_a" + _RUN)
+            b = _ensure_test_user("wallettest_b" + _RUN)
         if not a or not b:
             pytest.skip("Could not resolve test users")
         return a, b

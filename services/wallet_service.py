@@ -85,29 +85,40 @@ def debit_wallet(conn, user_id, amount, description="Debit", ref_type=None, ref_
     return _update_balance(conn, user_id, -amount, description, ref_type, ref_id)
 
 
+def wallet_snapshot(conn, uid):
+    """Use a consistent, read-only snapshot so totals match the first activity page."""
+    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    row = conn.execute("SELECT coins,diamonds,version FROM wallet WHERE user_id=%s",(uid,)).fetchone()
+    coins, diamonds, version = row or (0,0,1)
+    rows = get_transaction_history(conn,uid,21)
+    return dict(balance=dict(coins=coins, diamonds=diamonds, version=version),
+                transactions=rows[:20], more=len(rows)>20,
+                subscription=get_active_subscription(conn,uid))
+
+
+def _lock_pair(conn, sender, receiver):
+    # The same lock order is used in both directions, including on first use.
+    ordered = sorted([sender,receiver])
+    for uid in ordered:
+        _ensure_wallet(conn,uid)
+    rows = conn.execute("""SELECT user_id,coins,version FROM wallet
+        WHERE user_id=ANY(%s) ORDER BY user_id FOR UPDATE""",(ordered,)).fetchall()
+    return {uid:(coins,version) for uid,coins,version in rows}
+
+
+
 def transfer_between_users(conn, sender_id, receiver_id, amount, description="Transfer"):
     if sender_id == receiver_id:
         raise ValueError("Cannot transfer to yourself")
     if amount <= 0:
         raise ValueError("Amount must be positive")
 
-    _ensure_wallet(conn, sender_id)
-    _ensure_wallet(conn, receiver_id)
-
+    locked = _lock_pair(conn,sender_id,receiver_id)
+    s_coins,s_ver = locked[sender_id]
+    r_coins,r_ver = locked[receiver_id]
     with conn.cursor() as cur:
-        cur.execute("SELECT coins, version FROM wallet WHERE user_id = %s FOR UPDATE", (sender_id,))
-        s_row = cur.fetchone()
-        if not s_row:
-            raise ValueError("Sender wallet not found")
-        s_coins, s_ver = s_row
         if s_coins < amount:
             raise ValueError("Insufficient balance")
-
-        cur.execute("SELECT coins, version FROM wallet WHERE user_id = %s FOR UPDATE", (receiver_id,))
-        r_row = cur.fetchone()
-        if not r_row:
-            raise ValueError("Receiver wallet not found")
-        r_coins, r_ver = r_row
 
         new_s = s_coins - amount
         new_r = r_coins + amount
@@ -154,7 +165,7 @@ def get_gift_by_id(gift_id):
     return None
 
 
-def purchase_gift(conn, sender_id, receiver_id, gift_id, message=None):
+def purchase_gift(conn, sender_id, receiver_id, gift_id, message=None, *, request_id=None):
     gift = get_gift_by_id(gift_id)
     if not gift:
         raise ValueError(f"Unknown gift: {gift_id}")
@@ -162,21 +173,25 @@ def purchase_gift(conn, sender_id, receiver_id, gift_id, message=None):
         raise ValueError("Cannot send a gift to yourself")
     price = gift["price"]
 
-    _ensure_wallet(conn, sender_id)
-    _ensure_wallet(conn, receiver_id)
-
+    locked = _lock_pair(conn,sender_id,receiver_id)
+    s_coins,s_ver = locked[sender_id]
+    r_coins,r_ver = locked[receiver_id]
     with conn.cursor() as cur:
-        cur.execute("SELECT coins, version FROM wallet WHERE user_id = %s FOR UPDATE", (sender_id,))
-        s_row = cur.fetchone()
-        if not s_row:
-            raise ValueError("Sender wallet not found")
-        s_coins, s_ver = s_row
+        ref_id_str = str(uuid.uuid5(uuid.NAMESPACE_URL,f"namvibe:gift:{sender_id}:{request_id}")) if request_id else str(uuid.uuid4())
+        if request_id:
+            # Check only after acquiring the sender lock. A retry may follow a lost response.
+            cur.execute("""SELECT t.amount,t.balance_before,t.balance_after,r.user_id,t.description
+                    FROM wallet_transactions t LEFT JOIN wallet_transactions r
+                    ON t.reference_id=r.reference_id AND r.reference_type='gift_received'
+                    WHERE t.user_id=%s AND t.reference_id=%s AND t.reference_type='gift_sent'""",
+                    (sender_id,ref_id_str))
+            prior = cur.fetchone()
+            if prior:
+                if prior[3]!=receiver_id or prior[0]!=price or prior[4]!=f"Gift: {gift['name']}":
+                    raise ValueError("This confirmation has already been used.")
+                return dict(gift=gift,balance_before=prior[1],balance_after=prior[2],replayed=True)
         if s_coins < price:
             raise ValueError("Insufficient balance")
-
-        cur.execute("SELECT coins, version FROM wallet WHERE user_id = %s FOR UPDATE", (receiver_id,))
-        r_row = cur.fetchone()
-        r_coins, r_ver = r_row if r_row else (0, 1)
 
         new_s = s_coins - price
         new_r = r_coins + price
@@ -195,7 +210,7 @@ def purchase_gift(conn, sender_id, receiver_id, gift_id, message=None):
         if cur.rowcount != 1:
             raise ValueError("Concurrent wallet update detected; retry operation")
 
-        ref_id_str = str(uuid.uuid4())
+
         cur.execute(
             """INSERT INTO wallet_transactions
                (user_id, type, amount, balance_before, balance_after, reference_type, reference_id, description)
@@ -223,29 +238,30 @@ def purchase_gift(conn, sender_id, receiver_id, gift_id, message=None):
         gift_txn_id = cur.fetchone()[0]
 
     try:
-        from services.notification_service import create_notification
-        with conn.cursor() as c:
-            c.execute("SELECT username FROM users WHERE id = %s", (sender_id,))
-            row = c.fetchone()
-            uname = row[0] if row else "someone"
-            c.execute("SELECT username FROM users WHERE id = %s", (receiver_id,))
-            rrow = c.fetchone()
-            runame = rrow[0] if rrow else "someone"
-        create_notification(conn, receiver_id, "gift_received",
-                            f"{uname} sent you {gift['icon']} {gift['name']}!",
-                            message=message,
-                            actor_id=sender_id,
-                            reference_type="gift",
-                            reference_id=str(gift_txn_id),
-                            reference_kind="bigint",
-                            link_url=f"/profile/@{uname}")
-        create_notification(conn, sender_id, "gift_sent",
-                            f"You sent {gift['icon']} {gift['name']} to {runame}",
-                            actor_id=receiver_id,
-                            reference_type="gift",
-                            reference_id=str(gift_txn_id),
-                            reference_kind="bigint",
-                            link_url=f"/profile/@{runame}")
+        with conn.transaction():
+            from services.notification_service import create_notification
+            with conn.cursor() as c:
+                c.execute("SELECT username FROM users WHERE id = %s", (sender_id,))
+                row = c.fetchone()
+                uname = row[0] if row else "someone"
+                c.execute("SELECT username FROM users WHERE id = %s", (receiver_id,))
+                rrow = c.fetchone()
+                runame = rrow[0] if rrow else "someone"
+            create_notification(conn, receiver_id, "gift_received",
+                                f"{uname} sent you {gift['icon']} {gift['name']}!",
+                                message=message,
+                                actor_id=sender_id,
+                                reference_type="gift",
+                                reference_id=str(gift_txn_id),
+                                reference_kind="bigint",
+                                link_url=f"/profile/@{uname}")
+            create_notification(conn, sender_id, "gift_sent",
+                                f"You sent {gift['icon']} {gift['name']} to {runame}",
+                                actor_id=receiver_id,
+                                reference_type="gift",
+                                reference_id=str(gift_txn_id),
+                                reference_kind="bigint",
+                                link_url=f"/profile/@{runame}")
     except Exception as e:
         logger.debug("Gift notification failed: %s", e)
 
@@ -314,15 +330,22 @@ def refund_transaction(conn, transaction_id, admin_user_id=None):
     return refund_txn_id
 
 
-def get_transaction_history(conn, user_id, limit=50, offset=0):
+def get_transaction_history(conn, user_id, limit=50, offset=0, *, before=None):
     with conn.cursor() as cur:
         cur.execute(
-            """SELECT id, type, amount, balance_before, balance_after,
-                      reference_type, reference_id, description, status, created_at
-               FROM wallet_transactions
-               WHERE user_id = %s
-               ORDER BY created_at DESC LIMIT %s OFFSET %s""",
-            (user_id, limit, offset)
+            """SELECT t.id,t.type,t.amount,t.balance_before,t.balance_after,
+                      t.reference_type,t.reference_id,t.description,t.status,t.created_at,
+                      CASE WHEN t.reference_type IN ('gift_sent','gift_received') THEN (
+                        SELECT u.username FROM wallet_transactions peer
+                        JOIN users u ON u.id=peer.user_id
+                        WHERE peer.reference_id=t.reference_id AND peer.user_id<>t.user_id
+                          AND peer.reference_type=CASE WHEN t.reference_type='gift_sent'
+                                THEN 'gift_received' ELSE 'gift_sent' END
+                        ORDER BY peer.id LIMIT 1) END AS counterpart
+               FROM wallet_transactions t
+               WHERE t.user_id = %s AND (%s::int IS NULL OR t.id < %s)
+               ORDER BY t.id DESC LIMIT %s OFFSET %s""",
+            (user_id, before, before, limit, offset)
         )
         cols = [c[0] for c in cur.description]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
@@ -398,7 +421,7 @@ def create_subscription(conn, user_id, plan_type, provider="manual", provider_su
     return {"id": sub_id, "plan": plan["name"], "end_date": end_date.isoformat()}
 
 
-def cancel_subscription(conn, user_id):
+def cancel_subscription(conn, user_id, *, manual_only=False):
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, plan_type, end_date, provider FROM subscriptions "
@@ -410,6 +433,8 @@ def cancel_subscription(conn, user_id):
             raise ValueError("No active subscription found")
 
         sub_id, plan_type, end_date, provider = sub
+        if manual_only and provider != "manual":
+            raise ValueError("Manage this subscription through its original provider.")
         now = datetime.now(timezone.utc)
         cur.execute(
             "UPDATE subscriptions SET status = 'cancelled', cancelled_at = %s, auto_renew = FALSE, updated_at = %s WHERE id = %s",
@@ -461,7 +486,7 @@ def get_active_subscription(conn, user_id):
         cur.execute(
             """SELECT id, plan_type, status, start_date, end_date, auto_renew, provider, amount, currency
                FROM subscriptions
-               WHERE user_id = %s AND status = 'active'
+               WHERE user_id = %s AND status = 'active' AND (end_date IS NULL OR end_date>NOW())
                ORDER BY id DESC LIMIT 1""",
             (user_id,)
         )

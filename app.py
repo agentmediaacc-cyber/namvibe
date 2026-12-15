@@ -1818,131 +1818,129 @@ def api_notification_delete(notif_id):
 # Wallet API routes
 # ---------------------------------------------------------------------------
 
+def _wallet_reply(**fields):
+    response = jsonify(fields)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.route("/wallet")
 def wallet_page():
-    user_id = session.get("user_id")
-    if not user_id:
-        return redirect(url_for("login"))
-    with _db() as conn:
-        from services.wallet_service import (
-            get_balance, get_transaction_history, get_active_subscription,
-            get_gift_catalog, get_gift_transactions, get_plans
-        )
-        balance = get_balance(conn, user_id)
-        history = get_transaction_history(conn, user_id, limit=30)
-        subscription = get_active_subscription(conn, user_id)
-        gift_catalog = get_gift_catalog()
-        sent_gifts = get_gift_transactions(conn, user_id, limit=20)
-        plans = get_plans()
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, username, avatar FROM users WHERE id = %s", (user_id,))
-            r = cur.fetchone()
-            user = {"id": r[0], "username": r[1], "avatar": r[2] or ""} if r else {"id": user_id, "username": session.get("username", ""), "avatar": ""}
-    return render_template(
-        "wallet.html",
-        balance=balance,
-        history=history,
-        subscription=subscription,
-        gift_catalog=gift_catalog,
-        sent_gifts=sent_gifts,
-        plans=plans,
-        logged_in=True,
-        app_name=APP_NAME,
-        user=user,
-        user_id=user_id,
-        data={},
-    )
-
-
-@app.route("/api/wallet", methods=["GET"])
-def api_wallet():
-    user_id = session.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Not authenticated"}), 401
-    with _db() as conn:
-        from services.wallet_service import get_balance, get_active_subscription, get_plans
-        balance = get_balance(conn, user_id)
-        subscription = get_active_subscription(conn, user_id)
-        plans = get_plans()
-        return jsonify({
-            "balance": balance,
-            "subscription": subscription,
-            "plans": plans,
-        })
-
-
-@app.route("/api/wallet/history", methods=["GET"])
-def api_wallet_history():
-    user_id = session.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Not authenticated"}), 401
-    limit = request.args.get("limit", 50, type=int)
-    offset = request.args.get("offset", 0, type=int)
-    with _db() as conn:
-        from services.wallet_service import get_transaction_history
-        history = get_transaction_history(conn, user_id, limit=limit, offset=offset)
-        return jsonify({"transactions": history})
-
-
-@app.route("/api/wallet/gifts", methods=["GET"])
-def api_wallet_gifts():
-    user_id = session.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Not authenticated"}), 401
+    if not session.get("user_id"):
+        return redirect(url_for("login", next="/wallet"))
     from services.wallet_service import get_gift_catalog
-    return jsonify({"gifts": get_gift_catalog()})
+    response = app.make_response(render_template("wallet.html", gifts=get_gift_catalog()))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
-@app.route("/api/wallet/gift", methods=["POST"])
+@app.get("/api/wallet")
+def api_wallet():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in required."), 401
+    from services.wallet_service import wallet_snapshot, get_plans
+    with _db() as conn:
+        snapshot = wallet_snapshot(conn, uid)
+    return _wallet_reply(**snapshot, plans=get_plans(), checkout_enabled=False)
+
+
+@app.get("/api/wallet/history")
+def api_wallet_history():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in required."), 401
+    limit = max(1,min(50,request.args.get("limit", 30, type=int)))
+    offset = max(0,min(1000000,request.args.get("offset", 0, type=int)))
+    before = request.args.get("before",type=int)
+    if before is not None and not 0 < before <= 2147483647:
+        return jsonify(error="Invalid history position."),400
+    from services.wallet_service import get_transaction_history
+    with _db() as conn:
+        rows = get_transaction_history(conn,uid,limit+1,offset,before=before)
+    return _wallet_reply(transactions=rows[:limit],more=len(rows)>limit)
+
+
+@app.get("/api/wallet/gifts")
+def api_wallet_gifts():
+    if not session.get("user_id"):
+        return jsonify(error="Sign in required."), 401
+    from services.wallet_service import get_gift_catalog
+    return _wallet_reply(gifts=get_gift_catalog())
+
+
+@app.get("/api/wallet/people")
+def wallet_people():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in required."),401
+    term = request.args.get("q","").strip().lstrip("@")[:60]
+    if len(term)<2:
+        return _wallet_reply(people=[])
+    with _db() as conn:
+        rows = _find_people(conn,uid,term,8)
+    return _wallet_reply(people=[dict(id=r[0],username=r[1]) for r in rows])
+
+
+@app.post("/api/wallet/gift")
 def api_wallet_send_gift():
-    user_id = session.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Not authenticated"}), 401
-    data = request.get_json(silent=True) or {}
-    receiver_id = data.get("receiver_id")
-    gift_id = data.get("gift_id")
-    message = data.get("message", "")
-    if not receiver_id or not gift_id:
-        return jsonify({"error": "receiver_id and gift_id required"}), 400
-    with _db() as conn:
-        from services.wallet_service import purchase_gift
-        try:
-            result = purchase_gift(conn, user_id, int(receiver_id), gift_id, message)
-            return jsonify({"ok": True, "result": result})
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in required."),401
+    body = request.get_json(silent=True)
+    if not isinstance(body,dict):
+        return jsonify(error="Invalid gift."),400
+    target = body.get("receiver_id")
+    name = body.get("username")
+    message = body.get("message","")
+    from services.wallet_service import purchase_gift, get_gift_by_id
+    gift = get_gift_by_id(body.get("gift_id"))
+    if (type(target) is not int or not 0<target<=2147483647 or target==uid or
+            not isinstance(name,str) or not 1<=len(name)<=60 or
+            not isinstance(message,str) or len(message)>200 or chr(0) in message+name or not gift):
+        return jsonify(error="Choose another member and a valid gift. Messages can have up to 200 characters."),400
+    if body.get("price") != gift["price"]:
+        return jsonify(error="Gift price changed. Refresh your wallet and review the price."),409
+    import uuid
+    try:
+        key = uuid.UUID(str(body.get("request_id")))
+    except ValueError:
+        return jsonify(error="A gift confirmation is required."),400
+    try:
+        with _db() as conn:
+            from services.authz_service import resolve_user_state
+            if resolve_user_state(conn,uid)["state"]=="RESTRICTED":
+                return jsonify(error="This account cannot send gifts."),403
+            matches = _find_people(conn,uid,name,1)
+            if not matches or matches[0][:2] != (target,name):
+                return jsonify(error="This member is unavailable. Search again."),404
+            result = purchase_gift(conn,uid,target,gift["id"],message.strip(),request_id=key)
+    except ValueError as exc:
+        return jsonify(error=str(exc)),400
+    return _wallet_reply(ok=True,result=result)
 
 
-@app.route("/api/wallet/subscribe", methods=["POST"])
+@app.post("/api/wallet/subscribe")
 def api_wallet_subscribe():
-    user_id = session.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Not authenticated"}), 401
-    data = request.get_json(silent=True) or {}
-    plan_type = data.get("plan_type")
-    if not plan_type:
-        return jsonify({"error": "plan_type required"}), 400
-    with _db() as conn:
-        from services.wallet_service import create_subscription
-        try:
-            result = create_subscription(conn, user_id, plan_type, provider="manual")
-            return jsonify({"ok": True, "subscription": result})
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+    if not session.get("user_id"):
+        return jsonify(error="Sign in required."),401
+    # A browser plan selection is never evidence of a settled payment.
+    return jsonify(error="Premium checkout is unavailable. No payment was taken."),403
 
 
-@app.route("/api/wallet/cancel", methods=["POST"])
+@app.post("/api/wallet/cancel")
 def api_wallet_cancel():
-    user_id = session.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Not authenticated"}), 401
-    with _db() as conn:
-        from services.wallet_service import cancel_subscription
-        try:
-            result = cancel_subscription(conn, user_id)
-            return jsonify({"ok": True, "result": result})
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(error="Sign in required."),401
+    from services.wallet_service import cancel_subscription
+    try:
+        with _db() as conn:
+            result = cancel_subscription(conn,uid,manual_only=True)
+    except ValueError as exc:
+        return jsonify(error=str(exc)),400
+    return _wallet_reply(ok=True,result=result)
+
 
 
 @app.route("/api/wallet/refund", methods=["POST"])
