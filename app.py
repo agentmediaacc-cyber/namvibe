@@ -4038,7 +4038,8 @@ def post_detail(post_id):
 def live_studio_page():
     user_id = session.get("user_id")
     if not user_id:
-        return redirect(url_for("login", next="/live/studio"))
+        destination = "/live/studio?camera-check=1" if "camera-check" in request.args else "/live/studio"
+        return redirect(url_for("login", next=destination))
     return render_template("live/studio.html")
 
 

@@ -39,17 +39,30 @@
     lock(true);
     error('');
     try {
-      const firstFlip = flip && !video.srcObject;
-      if (flip && video.srcObject) {
+      const current = video.srcObject?.getVideoTracks()[0]?.getSettings();
+      let target = flip ? 'environment' : 'user';
+      let constraint = device && !flip ? {deviceId:{exact:device}} : {facingMode:target};
+      if (flip && current) {
         const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-        if (list.length < 2) return error('Only one camera available.');
-        device = list[(list.findIndex(d => d.deviceId === device) + 1) % list.length].deviceId;
+        if (list.length === 1) return error('Only one camera available.');
+        if (['user','environment'].includes(current.facingMode)) {
+          target = current.facingMode === 'user' ? 'environment' : 'user';
+          constraint = {facingMode:{exact:target}};
+        } else if (list.length) {
+          const index = list.findIndex(d => d.deviceId === current.deviceId);
+          constraint = {deviceId:{exact:list[(index+1)%list.length].deviceId}};
+        }
       }
       stop();
       const run = generation;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: device ? {deviceId:{exact:device}} : {facingMode:flip ? 'environment' : 'user'}
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({video:constraint});
+      } catch (e) {
+        if (!current?.deviceId || run !== generation || e.name === 'NotAllowedError') throw e;
+        stream = await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:current.deviceId}}});
+        error('Switch failed. Previous camera restored.');
+      }
       if (run !== generation) return stream.getTracks().forEach(t => t.stop());
       const track = stream.getVideoTracks()[0];
       device = track.getSettings().deviceId || '';
@@ -60,15 +73,62 @@
       document.body.classList.add('ready');
       $('stop').hidden = false;
       status.textContent = 'Private preview';
-      if (firstFlip && track.getSettings().facingMode !== 'environment') {
-        const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-        if (devices.filter(d => d.kind === 'videoinput').length < 2) error('Only one camera available.');
-      }
+      const facing = track.getSettings().facingMode;
+      status.textContent = facing === 'environment' ? 'Rear · Private' :
+        facing === 'user' ? 'Front · Private' : 'Private preview';
+      if (flip && current && device && device === current.deviceId)
+        error('Camera did not change. Check available cameras.');
     } catch {
       stop();
       device = '';
       error('Camera unavailable. Check camera access and try Preview again.');
     } finally { lock(false); }
+  }
+  const testing = location.hash === '#camera-check' || new URLSearchParams(location.search).has('camera-check');
+  if (testing) {
+    const intro = document.querySelector('.intro');
+    intro.querySelector('h2').textContent = 'Camera check';
+    intro.querySelector('p').textContent = 'Front → Rear → Front · No recording';
+    $('preview').lastChild.textContent = ' Start check';
+    document.querySelector('.tools').hidden = true;
+    for (const child of form.children) child.hidden = true;
+    alert.setAttribute('role','alert');
+    let running = false;
+    $('preview').onclick = async () => {
+      if (running) return;
+      running = true;
+      device = '';
+      const results = [];
+      try {
+        for (const side of ['user','environment','user']) {
+          const name = side === 'user' ? 'Front' : 'Rear';
+          await camera(results.length > 0);
+          const track = video.srcObject?.getVideoTracks()[0];
+          if (!track || !alert.hidden) throw Error(name+' could not open. '+alert.textContent);
+          const settings = track.getSettings();
+          if (settings.facingMode !== side) throw Error(name+' direction could not be verified.');
+          let frames = 0;
+          const start = video.currentTime;
+          const frame = () => {
+            if (track.readyState === 'live' && frames++ < 3) video.requestVideoFrameCallback(frame);
+          };
+          video.requestVideoFrameCallback?.(frame);
+          for (let n=0;n<25;n++) {
+            await new Promise(resolve=>setTimeout(resolve,200));
+            if (n>=5 && video.videoWidth && video.videoHeight && track.readyState==='live' &&
+                (video.requestVideoFrameCallback ? frames>=3 : video.currentTime-start>0.4)) break;
+            if (n===24) throw Error(name+' video stalled.');
+          }
+          results.push(name+' ✓');
+        }
+        error(results.join(' · ')+' — Camera check passed.');
+      } catch (e) { error([...results,e.message].join(' · ')); }
+      finally { stop(); device=''; running=false; }
+    };
+    form.onsubmit = e => e.preventDefault();
+    window.addEventListener('pagehide',stop);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+    return;
   }
   $('preview').onclick = () => camera(false);
   $('flip').onclick = () => camera(true);

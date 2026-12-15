@@ -802,12 +802,31 @@
   }
   async function switchCam(){
     if(!room||videoOff)return showToast('Turn on the camera first.');
-    try{
+    const button=document.getElementById('live-broadcast-switch');
+    if(button.disabled)return;
+    button.disabled=true;
+    const camera=document.getElementById('live-broadcast-cam');
+    camera.disabled=true;
+    const track=room.localParticipant.getTrackPublication('camera')?.track;
+    const current=track?.mediaStreamTrack.getSettings();
+    try {
       const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
-      if(devices.length<2)return showToast('Only one camera available.');
-      const i=devices.findIndex(d=>d.deviceId===room.getActiveDevice('videoinput'));
-      await room.switchActiveDevice('videoinput',devices[(i+1)%devices.length].deviceId);
-    }catch{showToast('Could not switch camera.')}
+      if(devices.length===1)return showToast('Only one camera available.');
+      if(['user','environment'].includes(current?.facingMode)){
+        const target=current.facingMode==='user'?'environment':'user';
+        await track.restartTrack({facingMode:{exact:target}});
+        if(track.mediaStreamTrack.getSettings().facingMode!==target)throw Error();
+      } else {
+        if(devices.length<2)return showToast('No second camera found.');
+        const i=devices.findIndex(d=>d.deviceId===(current?.deviceId||room.getActiveDevice('videoinput')));
+        await room.switchActiveDevice('videoinput',devices[(i+1)%devices.length].deviceId);
+      }
+    } catch {
+      try {
+        if(current?.deviceId)await track.restartTrack({deviceId:{exact:current.deviceId}});
+        showToast('Could not switch camera.');
+      } catch { videoOff=true;mediaError('Camera unavailable. Tap Camera to retry.'); }
+    } finally {button.disabled=false;camera.disabled=false;}
   }
   async function endStream() {
     const button = document.getElementById('live-broadcast-end');
