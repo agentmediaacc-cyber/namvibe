@@ -4759,6 +4759,8 @@ from api_routes.pink_friday import bp as pink_bp
 app.register_blueprint(pink_bp)
 from api_routes.ludo_routes import bp as ludo_bp
 app.register_blueprint(ludo_bp)
+from api_routes.snakes_routes import bp as snakes_bp
+app.register_blueprint(snakes_bp)
 app.register_blueprint(messages_bp)
 app.register_blueprint(registration_bp)
 app.register_blueprint(human_verification_bp)

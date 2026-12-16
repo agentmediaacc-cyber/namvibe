@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>Snakes &amp; Ladders · NamVibe</title>
+<link rel="stylesheet" href="/static/css/snakes.css?v=1">
+<script src="/static/js/snakes.js?v=1" defer></script></head>
+<body data-code="{{ code }}" data-jumps='{{ jumps|tojson }}'>
+<main>
+<nav><a href="/games">‹ Games</a><b>Nam<span>Vibe</span></b><button id="rules">How to play</button></nav>
+<header><div><small>BOARD GAMES &nbsp; / &nbsp; 01 — 100</small>
+<h1>Snakes <em>&amp;</em> Ladders</h1></div>{% if code %}<a href="/games/snakes">Lobby</a>{% endif %}</header>
+<div id="error" role="alert" hidden></div>
+<div class="layout">
+<div>
+<div id="board" aria-label="Numbered race board"></div>
+<div class="legend"><b>1 · Start</b><span>↗ Ladder</span><span>↘ Snake</span><b>100 · Finish</b></div>
+</div>
+<aside>
+{% if not code %}
+<section><small>PLAY YOUR WAY</small><h2>Race to 100</h2>
+<p>Climb the ladders, dodge the snakes and land exactly on 100.</p>
+<button class="primary" data-mode="solo">Play solo <span>→</span></button>
+<button data-mode="private">Invite friends <span>2–4</span></button>
+<button data-mode="public">Open a public table <span>+</span></button>
+<form id="find"><input aria-label="Room code" placeholder="Room code" maxlength="8" required autocomplete="off"><button>Join</button></form></section>
+<section><h2>Your games &amp; open tables</h2><div id="rooms">Checking tables…</div></section>
+{% else %}
+<section id="panel"><small id="mode">TABLE · {{ code }}</small>
+<h2 id="title">Finding your game…</h2>
+<div id="players"></div>
+<div class="play"><div id="die" role="img" aria-label="Die"></div>
+<button id="action" class="primary" hidden>Roll dice</button><b id="timer"></b></div>
+<p id="event" role="status"></p>
+<button id="invite" hidden>Share table · {{ code }}</button>
+<button id="leave" hidden>Leave game</button>
+</section>
+{% endif %}
+<details><summary>All snakes &amp; ladders</summary><div id="routes"></div></details>
+</aside></div>
+<dialog id="help"><form method="dialog"><button>Close</button></form><h2>How to play</h2>
+<p>Start on 1. Roll once per turn and follow the numbers across the board. Each row changes direction.</p>
+<p>Land at a ladder’s foot to climb. Land on a snake’s head to slide to its tail. Passing over either is safe.</p>
+<p>Reach 100 exactly. If you roll too high, stay in place. In solo mode, try to finish in fewer rolls.</p>
+<p>Invite up to three members or list a public table. The host starts the race. The first player is chosen at random. After 25 seconds a roll is made automatically while the table is open. Inactive rooms expire after 12 hours.</p></dialog>
+</main></body></html>
