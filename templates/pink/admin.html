@@ -3,7 +3,7 @@
 {% if show.phase=='casting' %}
 <section><small>Episode settings</small><h2>Build the lineup</h2>
 <form method="post">{{ fields() }}<label>Balloon players in addition to one lead<input required type="number" name="slots" min="1" max="30" value="{{ show.limit }}"></label>
-<label>Edition<select name="edition">{% for r in ('National',)+regions %}<option {% if show.edition==r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+{% if show.city %}<input type="hidden" name="edition" value="{{ show.edition }}"><p>{{ show.title }} · Residents of {{ show.city }}, {{ show.edition }} only. Residence is self-declared.</p>{% else %}<label>Edition<select name="edition">{% for r in ('National',)+regions %}<option {% if show.edition==r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>{% endif %}
 <button name="action" value="capacity">Save lineup settings</button></form></section>
 <section><h2>Schedule a Friday</h2><form method="post">{{ fields() }}
 <label>Start time in Namibia<input type="datetime-local" name="date" value="{{ show.date.strftime('%Y-%m-%dT%H:%M') if show.date else '' }}" required></label>
@@ -18,7 +18,13 @@
 <button name="action" value="start">{{ 'Reconnect' if show.phase=='live' else 'Start the round' }}</button></form>
 {% else %}<p>No available broadcast. <a href="/admin/pink-friday">Refresh broadcasts</a></p>{% endif %}
 <form method="post" data-check="Close this episode? This stops balloon choices. End your video separately in Live.">{{ fields() }}<button class="quiet" name="action" value="close">Close episode</button></form>
-{% else %}<form method="post" data-check="Open a new casting call?">{{ fields() }}<button name="action" value="next">Open next episode</button><button class="quiet" name="action" value="season">Start new season</button></form>{% endif %}</section>
+{% elif not episodes|rejectattr('phase','equalto','closed')|list and show.episode==episodes|selectattr('season','equalto',show.season)|map(attribute='episode')|max and show.season==episodes[0].season %}<form method="post" data-check="Open a new casting call?">{{ fields() }}<button name="action" value="next">Open next episode</button><button class="quiet" name="action" value="season">Start new season</button></form>{% endif %}</section>
+{% if show.season==episodes[0].season %}<section><details><summary>Produce another city night</summary>
+<form method="post" data-check="Publish this episode and open city applications now?">{{ fields() }}
+<label>City or town<input name="city" required minlength="2" maxlength="48"></label>
+<label>Region<select name="region" required><option value="">Choose a region</option>{% for r in regions %}<option>{{ r }}</option>{% endfor %}</select></label>
+<p>This opens a new episode in Season {{ show.season }} with {{ show.limit }} player spots. Set the date and adjust capacity on its own page.</p>
+<button name="action" value="plan">Open city casting</button></form></details></section>{% endif %}
 <section><h2>Applications · {{ total }}</h2><p>{{ 'Applicants ranked by similarity to the lead. Each of 30 answers has equal weight.' if ranked else 'Invite a lead to calculate match scores.' }}</p><p>Selected members appear first. Changing a role requires a new confirmation.</p>
 {% for person in rows %}{% set id,name,region,intro,role,confirmed=person.user_id,person.username,person.region,person.introduction,person.role,person.confirmed %}<article>
 {% if not person.answers %}<p>Questionnaire incomplete</p>{% elif ranked and role!='lead' %}<p><b>{{ (scores[id]|string)+'% similarity' if scores.get(id)!=none else 'Outside mutual preferences or unavailable' }}</b></p>{% endif %}
@@ -28,7 +34,7 @@
 {% for key,label in [('lead','Invite as lead'),('player','Invite as player'),('applicant','Return to applications'),('declined','Decline')] if key!=role and (key!='player' or scores.get(id)!=none) and (person.answers or key not in ('player','lead')) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
 <button>Save and notify</button></form>{% endif %}</article>
 {% else %}<p>No applications on this page.</p>{% endfor %}
-<nav>{% if page>1 %}<a href="?page={{ page-1 }}">Previous</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">Next</a>{% endif %}</nav></section>
+<nav>{% if page>1 %}<a href="?episode={{ show.id }}&amp;page={{ page-1 }}">Previous</a>{% endif %}{% if more %}<a href="?episode={{ show.id }}&amp;page={{ page+1 }}">Next</a>{% endif %}</nav></section>
 {% if review %}<section><h2>Love stories</h2>{% for sid,a,b,an,bn,text,published in review %}<article>@{{ an }} ♥ @{{ bn }}<p>{{ text }}</p>{% if " · /posts/" in text %}<a target="_blank" rel="noopener" href="/posts/{{ text.rsplit(" · /posts/",1)[1]|int }}">Review video ↗</a>{% endif %}
 <form method="post">{{ fields() }}<input type="hidden" name="episode" value="{{ sid }}"><input type="hidden" name="author" value="{{ a }}"><input type="hidden" name="partner" value="{{ b }}"><input type="hidden" name="story" value="{{ text }}">
 <button name="action" value="{{ 'unpublish' if published else 'publish' }}">{{ 'Unpublish' if published else 'Publish story' }}</button></form></article>{% endfor %}</section>{% endif %}{% endblock %}

@@ -98,3 +98,31 @@ def test_reject_invalid_or_overbooked_capacity(monkeypatch,slots):
     with app.test_request_context("/",method="POST",data=dict(action="capacity",show=1,edition="National",slots=slots)):
         with pytest.raises(ValueError):
             pink.run_action(Mock(),dict(id=1,phase="casting"),99)
+
+def test_episode_urls_and_names():
+    windhoek=pink.describe(dict(id=9,season=1,episode=2,city="Windhoek",edition="Khomas"))
+    assert windhoek["title"]=="Windhoek Night"
+    assert windhoek["url"]=="/pink-friday/windhoek-night"
+    returning=pink.describe(dict(id=10,season=2,episode=2,city="Windhoek",edition="Khomas"))
+    assert returning["url"]=="/pink-friday?episode=10"
+    assert pink.describe(dict(id=1,season=1,episode=1))["title"]=="National premiere"
+
+
+def test_city_restrictions():
+    from flask import Flask
+    app=Flask(__name__)
+    show=dict(id=2,phase="casting",season=1,city="Windhoek",edition="Khomas")
+    with app.test_request_context("/",method="POST",data=dict(action="capacity",show=2,edition="National",slots=6)):
+        with pytest.raises(ValueError,match="fixed region"):
+            pink.run_action(Mock(),show,99)
+    with app.test_request_context("/",method="POST",data=dict(action="plan",show=2,region="Erongo",city="Windhoek")):
+        with pytest.raises(ValueError,match="Khomas"):
+            pink.run_action(Mock(),show,99)
+
+
+def test_block_two_simultaneous_episodes():
+    from flask import Flask
+    app=Flask(__name__)
+    with app.test_request_context("/",method="POST",data=dict(action="start",show=2)):
+        with pytest.raises(ValueError,match="current broadcast"):
+            pink.run_action(Mock(),dict(id=2,phase="casting"),99)

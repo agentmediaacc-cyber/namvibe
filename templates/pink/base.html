@@ -1,17 +1,27 @@
 {% macro fields() %}<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="show" value="{{ show.id }}">{% endmacro %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csrf-token" content="{{ csrf_token() }}"><title>Pink Friday · NamVibe</title>
-<link rel="stylesheet" href="/static/css/pink.css?v=pf2"><script src="/static/js/pink.js?v=pf2" defer></script></head>
-<body class="pf-page"><main class="pf">
+<meta name="csrf-token" content="{{ csrf_token() }}"><title>{{ show.title }} · Pink Friday · NamVibe</title>
+<link rel="stylesheet" href="/static/css/pink.css?v=pf3"><script src="/static/js/pink.js?v=pf3" defer></script></head>
+<body class="pf-page" data-episode-url="{{ show.url }}"><main class="pf">
 <nav><a href="{{ '/admin' if admin else '/' }}">← {{ 'Master Admin' if admin else 'NamVibe' }}</a>
-{% if admin %}<a href="/pink-friday">Event page ↗</a>{% else %}<button data-pf-share>Share show ↗</button>{% endif %}</nav>
-<header class="pf-banner"><div class="pf-copy"><small>Namibia · Season {{ show.season }} / Episode {{ show.episode }}</small>
-<h1>Pink <em>Friday</em></h1><span>{{ 'Production desk' if admin else 'One country. A live lineup. Your choice.' }}</span></div>
-<span class="pf-art" aria-hidden="true"><i></i><i></i><i></i></span></header>
+{% if admin %}<a href="{{ show.url }}">Event page ↗</a>{% else %}<button data-pf-share>Share show ↗</button>{% endif %}</nav>
+<header class="pf-banner {{ 'pf-night' if show.city else '' }}"><div class="pf-copy"><small>Namibia · Season {{ show.season }} / Episode {{ show.episode }}</small>
+{% if show.city %}<h1>{{ show.city }} <em>Night</em></h1>{% else %}<h1>Pink <em>Friday</em></h1>{% endif %}<span>{{ 'Production desk' if admin else 'Pink Friday · '+show.edition+' · 18+' if show.city else 'One country. A live lineup. Your choice.' }}</span></div>
+{% if show.city %}<div class="pf-sky" aria-hidden="true"></div>{% endif %}<span class="pf-art" aria-hidden="true"><i></i><i></i><i></i></span></header>
 <div class="pf-strip"><strong>{{ 'On air' if show.on else 'Broadcast paused' if show.phase=='live' else 'Applications open' if show.phase=='casting' else 'Episode closed' }}</strong>
-<span>{{ show.date.strftime('%a %d %b %Y · %H:%M CAT') if show.date else 'Show date to be announced' }}</span></div>
+<span>{{ 'End of episode' if show.phase=='closed' and not show.date else show.date.strftime('%a %d %b %Y · %H:%M CAT') if show.date else 'Show date to be announced' }}</span></div>
 {% if show.date and show.phase=='casting' %}<p class="pf-note" data-until="{{ show.date.isoformat() }}"></p>{% endif %}
 {% for message in get_flashed_messages() %}<p class="pf-note" role="status">{{ message }}</p>{% endfor %}
+<div class="pf-guide">
+<div class="pf-series"><b>Pink Friday</b> <span>Season {{ show.season }} · Episode {{ show.episode }}</span></div>
+{% for season,items in episodes|groupby('season')|reverse %}
+<details {% if season==show.season %}open{% endif %}><summary>Season {{ season }} · {{ items|length }} episode{{ 's' if items|length!=1 else '' }}</summary>
+<div class="pf-episodes">
+{% for item in items %}<a href="{{ '/admin/pink-friday?episode='+item.id|string if admin else item.url }}" {% if item.id==show.id %}aria-current="page"{% endif %}>
+<small>E{{ '%02d'|format(item.episode) }} · {{ {'casting':'Casting','live':'Broadcast','closed':'Ended'}[item.phase] }}</small>
+<strong>{{ item.title }}</strong>
+<small>{{ item.date.strftime('%d %b · %H:%M CAT') if item.date else 'Closed' if item.phase=='closed' else 'Date to come' }}</small></a>{% endfor %}
+</div></details>{% endfor %}</div>
 {% block body %}{% endblock %}
 </main></body></html>

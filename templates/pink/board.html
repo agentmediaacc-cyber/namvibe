@@ -1,5 +1,5 @@
 {% if show.phase=='live' %}
-<section class="pf-board" {% if show.host==uid %}data-host-round{% endif %}><a href="/pink-friday">Pink Friday · {{ 'On air' if show.on else 'Waiting for host video' }}</a>
+<section class="pf-board" {% if show.host==uid %}data-host-round{% endif %}><a href="{{ show.url }}">{{ show.title }} · {{ 'On air' if show.on else 'Waiting for host video' }}</a>
 {% if show.on %}<p>{{ show.audience }} watching · Vote for a player to match with the lead. One vote per viewer. The contestants decide.</p>
 <div class="pf-lineup">{% for id,name,region,role,confirmed,decision in people if confirmed %}
 <div class="pf-person {{ decision or '' }}"><span aria-hidden="true">{{ '★' if role=='lead' else '✧' if decision=='pop' else '🎈' }}</span>

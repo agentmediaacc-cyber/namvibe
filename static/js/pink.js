@@ -19,7 +19,7 @@
     if (document.hidden || running || saving || (!card && !board)) return;
     running=true;
     try {
-      const url='/pink-friday/status'+(card?'?card=1':stream?'?stream='+stream:'');
+      const url='/pink-friday/status'+(card?'?card=1':stream?'?stream='+stream:board.dataset.episode?'?episode='+board.dataset.episode:'');
       const response=await fetch(url,{cache:'no-store',signal:window.AbortSignal?.timeout?.(12000)});
       if (!response.ok) throw Error();
       if (response.status===204) {
@@ -29,6 +29,15 @@
       }
       const data=await response.json();
       if (card) {
+        const second=document.querySelector('[data-episode-link]');
+        card.href=data.url;
+        if(second){
+          second.hidden=!data.extra;
+          if(data.extra){
+            second.href=data.extra.url;
+            second.textContent='S'+data.extra.season+'  E'+data.extra.episode+'   ·   '+data.extra.title+'   ·   Apply →';
+          }
+        }
         card.querySelector('[data-pf-label]').textContent=data.on?("● "+data.audience+" watching"):data.phase==='closed'?'Episode closed':data.phase==='live'?'Paused':(data.date||'Applications open');
         if(data.phase==='casting' && data.starts){
           const mins=Math.ceil((Date.parse(data.starts)-Date.now())/60000);
@@ -36,7 +45,7 @@
           card.querySelector('[data-pf-label]').textContent=countdown;
           card.title=data.date;
         }
-        card.querySelector('[data-pf-link]').textContent=data.on?'Watch now →':data.phase==='casting'?data.edition+' · 30 questions →':'Event page →';
+        card.querySelector('[data-pf-link]').textContent=data.on?'Watch now →':data.phase==='casting'?(data.edition==='National'?data.edition:data.title)+' · 30 questions →':'Event page →';
       } else if (!saving) {
         if (!stream && JSON.stringify(data.key)!==board.dataset.key.replace(/ /g,'')) {
           if (!document.querySelector('textarea')?.value) location.reload();
@@ -78,7 +87,7 @@
   document.querySelectorAll('form[data-check]').forEach(f=>f.onsubmit=()=>confirm(f.dataset.check));
   const share=document.querySelector('[data-pf-share]');
   if (share) share.onclick=async()=>{
-    const url=location.origin+'/pink-friday';
+    const url=location.origin+document.body.dataset.episodeUrl;
     try {
       if(navigator.share) await navigator.share({title:'NamVibe Pink Friday',url});
       else {await navigator.clipboard.writeText(url);share.textContent='Link copied';}

@@ -1,9 +1,9 @@
 {% extends 'pink/base.html' %}
 {% block body %}
-<div data-pf-board data-key='{{ [show.id,show.phase,show.on,mine.role if mine else none,mine.confirmed if mine else none]|tojson }}'></div>
+<div data-pf-board data-episode="{{ show.id }}" data-key='{{ [show.id,show.phase,show.on,mine.role if mine else none,mine.confirmed if mine else none]|tojson }}'></div>
 {% if show.on %}<a class="pf-watch" href="/live/{{ show.stream }}">▶ Join the live show</a>{% endif %}
-<section><small>{{ show.edition }} casting · 18+</small><h2>Will you keep your balloon?</h2>
-<p>{{ 'Singles from all 14 regions can apply.' if show.edition=='National' else 'Open to singles in '+show.edition+'.' }} NamVibe invites one lead and up to {{ show.limit }} balloon players. Set your preferences and answer 30 questions to find compatible contestants.</p>
+<section><small>{{ show.title }} · 18+</small><h2>Will you keep your balloon?</h2>
+<p>{{ 'For singles living in '+show.city+'. Watch from anywhere in Namibia.' if show.city else 'Singles from all 14 regions can apply.' if show.edition=='National' else 'Open to singles in '+show.edition+'.' }} {% if show.phase=="casting" %}NamVibe invites one lead and up to {{ show.limit }} balloon players. Set your preferences and answer 30 questions to find compatible contestants.{% endif %}</p>
 <ol><li>Meet on NamVibe Live. Request a camera spot when the host is ready.</li>
 <li>Players can keep their balloon to show interest or pop it to pass. Popping is final for the round.</li>
 <li>After the show, the lead can send a private Dating like to someone who chose Keep. Chat opens only after mutual acceptance.</li></ol>
@@ -16,13 +16,13 @@
 {% if show.phase=='closed' %}<p>This episode is over.</p>
 {% elif mine.confirmed %}<p>Your place is confirmed. {% if show.phase=='casting' %}<a class="pf-watch" href="/live/studio?camera-check=1">Backstage · Private camera check</a>{% endif %} {% if show.on %}Enter the show above for the guest camera and balloon controls.{% else %}Come back here when the host goes live.{% endif %}</p>
 {% elif mine.role in ('lead','player') and show.phase=='casting' %}
-<form method="post">{{ fields() }}<label class="tick"><input type="checkbox" required name="consent" value="yes">I agree to show my username, region, role and balloon decision publicly during this broadcast. Camera and microphone access are separate.</label><label class="tick"><input type="checkbox" name="preview" value="yes">Also show my username, region and role before the broadcast (optional).</label><button name="action" value="confirm">Confirm my place</button></form>
+<form action="/pink-friday" method="post">{{ fields() }}<label class="tick"><input type="checkbox" required name="consent" value="yes">I agree to show my username, region, role and balloon decision publicly during this broadcast. Camera and microphone access are separate.</label><label class="tick"><input type="checkbox" name="preview" value="yes">Also show my username, region and role before the broadcast (optional).</label><button name="action" value="confirm">Confirm my place</button></form>
 {% elif mine.role=='applicant' %}<p>Only selected applicants receive a lineup invitation.</p>{% endif %}
-<form method="post" data-check="Remove your entry from this episode?">{{ fields() }}<button class="quiet" name="action" value="withdraw">Withdraw my entry</button></form>
+<form action="/pink-friday" method="post" data-check="Remove your entry from this episode?">{{ fields() }}<button class="quiet" name="action" value="withdraw">Withdraw my entry</button></form>
 </section>
 {% elif show.phase=='casting' %}
 <section><small>Join the lineup</small><h2>Represent your region</h2>
-{% if not uid %}<p>Sign in with an active adult Dating profile to apply.</p><a class="pf-watch" href="/auth/login?next=/pink-friday">Sign in to apply →</a><a href="/auth/register">Create an account</a>
+{% if not uid %}<p>Sign in with an active adult Dating profile to apply.</p><a class="pf-watch" href="/auth/login?next={{ show.url if show.city or show.episode!=1 or show.season!=1 else '/pink-friday' }}">Sign in to apply →</a><a href="/auth/register">Create an account</a>
 {% elif not ready %}<p>You need an eligible, active NamVibe Dating profile and a registered age of at least 18.</p><a class="pf-watch" href="/dating">Open Dating →</a>
 {% else %}
 {% include "pink/quiz.html" %}{% endif %}</section>

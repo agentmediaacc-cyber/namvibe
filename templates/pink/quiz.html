@@ -1,9 +1,10 @@
-<form method="post" data-quiz>{{ fields() }}
+<form action="/pink-friday" method="post" data-quiz>{{ fields() }}
 <progress max="30" value="0" aria-label="Answered questions"></progress>
 <small data-progress>Preferences first · 30 questions</small>
 <div data-step>
+{% if show.city %}<input type="hidden" name="region" value="{{ show.edition }}"><label class="tick"><input type="checkbox" required name="resident" value="{{ show.city }}">I live in {{ show.city }}, {{ show.edition }} and want to enter this city episode.</label>{% else %}
 <label>Your region<select name="region" required><option value="">Choose your region</option>{% for region in regions if show.edition in ('National',region) %}<option>{{ region }}</option>{% endfor %}</select></label>
-<label>What are you looking for?<select name="goal" required><option value="">Choose a goal</option>{% for g in goals %}<option>{{ g }}</option>{% endfor %}</select></label>
+{% endif %}<label>What are you looking for?<select name="goal" required><option value="">Choose a goal</option>{% for g in goals %}<option>{{ g }}</option>{% endfor %}</select></label>
 <div class="pf-age"><label>Minimum age<input type="number" name="min_age" min="18" max="110" required></label><label>Maximum age<input type="number" name="max_age" min="18" max="110" required></label></div>
 <label>Where can your match live?<select name="area" required><option value="">Choose distance</option><option value="all">Anywhere in Namibia</option><option value="local">My region only</option></select></label>
 <p>Your Dating preferences also apply. Everyone answers the same questions. Each answer counts equally. Closer answers give a higher similarity score.</p></div>

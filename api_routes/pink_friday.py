@@ -25,18 +25,46 @@ VIDEO = """s.status='live' AND s.deleted_at IS NULL AND p.video
            AND p.checked_at > now()-interval '35 seconds'"""
 
 
-def current(db, lock=False):
+def episode_path(sid):
+    return f"/pink-friday?episode={sid}"
+
+
+def describe(show):
+    city=show.get("city")
+    edition=show.get("edition","National")
+    show["title"]=city+" Night" if city else (
+        ("National premiere" if show["episode"]==1 else "National night") if edition=="National" else edition+" edition")
+    show["url"]="/pink-friday/windhoek-night" if city=="Windhoek" and show["season"]==1 and show["episode"]==2 else episode_path(show["id"])
+    return show
+
+
+def guide(db):
+    rows=db.execute("""SELECT id,season,episode,phase,starts_at,edition,city
+        FROM pink_friday ORDER BY season DESC,episode""").fetchall()
+    episodes=[]
+    for sid,season,number,phase,date,edition,city in rows:
+        episodes.append(describe(dict(id=sid,season=season,episode=number,phase=phase,
+            date=date.astimezone(ZONE) if date else None,edition=edition,city=city)))
+    return episodes
+
+
+def current(db, lock=False, episode=None):
+    clause="WHERE f.id=%s" if episode is not None else ""
+    params=(episode,) if episode is not None else ()
     row = db.execute(f"""SELECT f.id,f.season,f.episode,f.phase,f.starts_at,f.stream_id,
-        coalesce(({VIDEO}),false),s.user_id,f.player_limit,f.edition,p.audience FROM pink_friday f
+        coalesce(({VIDEO}),false),s.user_id,f.player_limit,f.edition,p.audience,f.city FROM pink_friday f
         LEFT JOIN live_streams s ON s.id=f.stream_id
         LEFT JOIN live_host_progress p ON p.stream_id=s.id
-        ORDER BY f.id DESC LIMIT 1""" + (" FOR UPDATE OF f" if lock else "")).fetchone()
+        {clause}
+        ORDER BY CASE f.phase WHEN 'live' THEN 0 WHEN 'casting' THEN 1 ELSE 2 END,
+        CASE WHEN f.phase='casting' THEN f.episode END, f.season DESC,f.episode DESC LIMIT 1"""
+        + (" FOR UPDATE OF f" if lock else ""),params).fetchone()
     if not row:
-        abort(503)
-    show = dict(zip(("id","season","episode","phase","date","stream","video","host","limit","edition","audience"),row))
+        abort(404 if episode is not None else 503)
+    show = dict(zip(("id","season","episode","phase","date","stream","video","host","limit","edition","audience","city"),row))
     show["on"] = show["phase"] == "live" and show["video"]
     show["date"] = row[4].astimezone(ZONE) if row[4] else None
-    return show
+    return describe(show)
 
 
 def profile(db, uid):
@@ -61,8 +89,8 @@ def lineup(db, show):
         (show["id"],)).fetchall()
 
 
-def notify(db,uid,title):
-    create_notification(db,uid,"system",title,link_url="/pink-friday")
+def notify(db,uid,title,show=None):
+    create_notification(db,uid,"system",title if not show else show["title"]+" · "+title,link_url=show["url"] if show else "/pink-friday")
 
 
 def check_show(show):
@@ -76,11 +104,16 @@ def private(response):
     return response
 
 
+@bp.get("/pink-friday/windhoek-night")
 @bp.get("/pink-friday")
 def page():
     uid = session.get("user_id")
     with _db() as db:
-        show = current(db)
+        episodes=guide(db)
+        selected=request.args.get("episode",type=int)
+        if request.path.endswith("windhoek-night"):
+            selected=next((e["id"] for e in episodes if e["url"]==request.path),-1)
+        show = current(db,episode=selected)
         mine = entry(db,show,uid)
         ready = bool(profile(db,uid)) if (not mine or not mine["complete"]) and show["phase"]=="casting" else False
         matches = []
@@ -116,7 +149,7 @@ def page():
                         WHERE ((sender_id=%s AND recipient_id=%s) OR (recipient_id=%s AND sender_id=%s))
                         AND status IN ('pending','accepted') LIMIT 1""",(uid,other,uid,other)).fetchone()
                     matches.append((other,name,state))
-    return render_template("pink/show.html", show=show, mine=mine, ready=ready,
+    return render_template("pink/show.html", episodes=episodes,show=show, mine=mine, ready=ready,
                            regions=REGIONS, uid=uid, matches=matches,questions=QUESTIONS,topics=TOPICS,goals=GOALS,
                            preview=preview,personal=personal,stories=stories,pending=pending,pairs=pairs)
 
@@ -126,9 +159,12 @@ def status():
     uid = session.get("user_id")
     sid = request.args.get("stream",type=int)
     with _db() as db:
-        show = current(db)
+        show = current(db,episode=None if sid else request.args.get("episode",type=int))
         if request.args.get("card"):
-            return {"starts":show["date"].isoformat() if show["date"] else None,"limit":show["limit"],"edition":show["edition"],"audience":show["audience"] if show["on"] else 0,"on":show["on"],"phase":show["phase"],"season":show["season"],
+            upcoming=db.execute("""SELECT id,season,episode,city FROM pink_friday
+                WHERE phase='casting' AND city IS NOT NULL AND id<>%s ORDER BY season,episode LIMIT 1""",(show["id"],)).fetchone()
+            extra=describe(dict(zip(("id","season","episode","city"),upcoming))) if upcoming else None
+            return {"extra":extra,"title":show["title"],"url":show["url"],"starts":show["date"].isoformat() if show["date"] else None,"limit":show["limit"],"edition":show["edition"],"audience":show["audience"] if show["on"] else 0,"on":show["on"],"phase":show["phase"],"season":show["season"],
                     "episode":show["episode"],"date":show["date"].strftime("%d %b · %H:%M CAT") if show["date"] else None}
         if sid and (show["stream"]!=sid or show["phase"]!="live"):
             return "",204
@@ -161,7 +197,7 @@ def participate():
         abort(429)
     action = request.form.get("action")
     with _db() as db:
-        show=current(db,True)
+        show=current(db,True,request.form.get("show",type=int))
         check_show(show)
         args=(show["id"],uid)
         mine=entry(db,show,uid)
@@ -189,6 +225,8 @@ def participate():
                 answers=parse(request.form)
             except ValueError:
                 abort(400)
+            if show["city"] and request.form.get("resident")!=show["city"]:
+                abort(400)
             if show["edition"] not in ("National",region):
                 abort(400)
             db.execute("""INSERT INTO pink_entries(show_id,user_id,region,introduction,min_age,max_age,goal,local_only,answers)
@@ -212,7 +250,7 @@ def participate():
         else:
             abort(409)
     flash(message)
-    return redirect("/pink-friday",303)
+    return redirect(show["url"],303)
 
 
 def cast_valid(db,show,host):
@@ -242,11 +280,27 @@ def run_action(db, show, uid):
         key=tuple(request.form.get(k,type=int) for k in ("episode","author","partner"))
         db.execute("""UPDATE pink_features SET published=%s WHERE show_id=%s AND author=%s AND partner=%s
             AND approved AND story=%s""",(action=="publish",*key,request.form.get("story")))
+    elif action=="plan":
+        city=" ".join(request.form.get("city","").split())
+        region=request.form.get("region")
+        if region not in REGIONS or not 2<=len(city)<=48 or not all(c.isalpha() or c in " -’'." for c in city):
+            raise ValueError("Enter a city and its region.")
+        if city.casefold()=="windhoek" and region!="Khomas":
+            raise ValueError("Windhoek is in Khomas.")
+        if db.execute("""SELECT 1 FROM pink_friday WHERE season>%s OR
+                  (season=%s AND lower(city)=lower(%s) AND phase<>'closed')""",
+                  (show["season"],show["season"],city)).fetchone():
+            raise ValueError("Select the latest season and a city without an open episode.")
+        show["destination"]=db.execute("""INSERT INTO pink_friday(season,episode,player_limit,edition,city)
+            SELECT %s,max(episode)+1,%s,%s,%s FROM pink_friday WHERE season=%s RETURNING id""",
+            (show["season"],show["limit"],region,city,show["season"])).fetchone()[0]
     elif action=="capacity" and phase=="casting":
         slots=request.form.get("slots",type=int)
         edition=request.form.get("edition")
         if not slots or not 1<=slots<=30 or edition not in ("National",*REGIONS):
             raise ValueError("Choose a region and 1 to 30 players.")
+        if show.get("city") and edition!=show["edition"]:
+            raise ValueError("The city episode has a fixed region.")
         if slots<sum(x[3]=="player" for x in lineup(db,show)):
             raise ValueError("Return excess players to applications first.")
         if edition!="National" and db.execute("SELECT 1 FROM pink_entries WHERE show_id=%s AND region<>%s LIMIT 1",(sid,edition)).fetchone():
@@ -256,6 +310,8 @@ def run_action(db, show, uid):
         date=datetime.strptime(request.form.get("date",""),"%Y-%m-%dT%H:%M").replace(tzinfo=ZONE)
         if date.weekday()!=4 or date<=datetime.now(ZONE):
             raise ValueError("Choose a future Friday in Windhoek time.")
+        if db.execute("SELECT 1 FROM pink_friday WHERE id<>%s AND starts_at=%s AND phase<>'closed'",(sid,date)).fetchone():
+            raise ValueError("Choose a different show time. Another episode has this slot.")
         db.execute("UPDATE pink_friday SET starts_at=%s WHERE id=%s",(date,sid))
     elif action in ("lead","player","declined","applicant") and phase=="casting":
         target=request.form.get("target",type=int)
@@ -285,8 +341,10 @@ def run_action(db, show, uid):
                     raise ValueError("These members’ Dating preferences do not match.")
         db.execute("UPDATE pink_entries SET role=%s,confirmed=false,preview=false WHERE show_id=%s AND user_id=%s",
                    (action,sid,target))
-        notify(db,target,"Pink Friday · "+("You’re invited! Confirm your place." if action in ("player","lead") else "Your application status changed."))
+        notify(db,target,"Pink Friday · "+("You’re invited! Confirm your place." if action in ("player","lead") else "Your application status changed."),show)
     elif action=="start" and phase in ("casting","live"):
+        if db.execute("SELECT 1 FROM pink_friday WHERE id<>%s AND phase='live'",(sid,)).fetchone():
+            raise ValueError("Close the current broadcast before starting another episode.")
         stream=request.form.get("stream",type=int)
         active=db.execute(f"""SELECT s.id FROM live_streams s JOIN live_host_progress p ON p.stream_id=s.id
             WHERE s.id=%s AND s.user_id=%s AND s.allow_requests AND {VIDEO} FOR SHARE OF s""",
@@ -299,15 +357,17 @@ def run_action(db, show, uid):
             raise ValueError("Confirm one lead and compatible players within the episode limit. Check every invitation was accepted.")
         db.execute("UPDATE pink_friday SET phase='live',stream_id=%s WHERE id=%s",(stream,sid))
         for person in lineup(db,show):
-            notify(db,person[0],"Pink Friday is on air. Join your round.")
+            notify(db,person[0],"Pink Friday is on air. Join your round.",show)
     elif action=="close" and phase!="closed":
         db.execute("UPDATE pink_friday SET phase='closed' WHERE id=%s",(sid,))
         for person in lineup(db,show):
-            notify(db,person[0],"Pink Friday has closed. Check your event page.")
+            notify(db,person[0],"Pink Friday has closed. Check your event page.",show)
     elif action in ("next","season") and phase=="closed":
+        if db.execute("SELECT 1 FROM pink_friday WHERE phase<>'closed' OR (season,episode)>(%s,%s)",(show["season"],show["episode"])).fetchone():
+            raise ValueError("Finish all open episodes and select the last one first.")
         fresh=action=="season"
-        db.execute("INSERT INTO pink_friday(season,episode,player_limit) VALUES(%s,%s,%s)",
-                   (show["season"]+int(fresh),1 if fresh else show["episode"]+1,show["limit"]))
+        show["destination"]=db.execute("INSERT INTO pink_friday(season,episode,player_limit) VALUES(%s,%s,%s) RETURNING id",
+                   (show["season"]+int(fresh),1 if fresh else show["episode"]+1,show["limit"])).fetchone()[0]
     else:
         abort(409)
     return action
@@ -322,17 +382,19 @@ def manage():
     if request.method=="POST":
         try:
             with _db() as db:
-                show=current(db,True)
+                db.execute("SELECT pg_advisory_xact_lock(16436193)")
+                show=current(db,True,request.form.get("show",type=int))
                 action=run_action(db,show,uid)
                 write_event(db,actor_staff_id=ctx["staff_id"],actor_user_id=uid,
                             action="pink."+action,target_type="pink_friday",target_id=show["id"])
             flash("Pink Friday updated.")
         except ValueError as e:
             flash(str(e) if request.form.get("date") is None or str(e).startswith("Choose") else "Choose a future Friday.")
-        return redirect("/admin/pink-friday",303)
+        return redirect("/admin/pink-friday?episode="+str(show.get("destination",show["id"])),303)
     page=max(1,min(100000,request.args.get("page",1,type=int)))
     with _db() as db:
-        show=current(db)
+        episodes=guide(db)
+        show=current(db,episode=request.args.get("episode",type=int))
         pool,scores=rankings(db,show["id"])
         def order(x):
             score=scores.get(x["user_id"])
@@ -343,7 +405,7 @@ def manage():
         ballots=db.execute("SELECT count(*) FROM pink_votes WHERE show_id=%s",(show["id"],)).fetchone()[0]
         streams=db.execute("""SELECT id,title FROM live_streams WHERE user_id=%s AND status='live'
              AND deleted_at IS NULL AND allow_requests ORDER BY id DESC""",(uid,)).fetchall()
-    return render_template("pink/admin.html",show=show,rows=rows[:30],more=len(rows)>30,page=page,streams=streams,regions=REGIONS,scores=scores,review=review,stats=stats,ballots=ballots,ranked=any(x["role"]=="lead" for x in pool.values()),total=len(pool))
+    return render_template("pink/admin.html",episodes=episodes,show=show,rows=rows[:30],more=len(rows)>30,page=page,streams=streams,regions=REGIONS,scores=scores,review=review,stats=stats,ballots=ballots,ranked=any(x["role"]=="lead" for x in pool.values()),total=len(pool))
 
 
 def clip_available(db,author,post):
