@@ -63,7 +63,7 @@ def lobby():
         if request.method=="POST":
             if not _rate_check("ludo-create",6,60):
                 abort(429)
-            g=ludo.new_game(request.form.get("pieces",type=int))
+            g=ludo.new_game(4)
             bots=request.form.get("bots","0")
             if bots not in ("0","1","2","3"):
                 raise ludo.RuleError("Invalid player count.")
@@ -74,7 +74,8 @@ def lobby():
             db.execute("INSERT INTO ludo_rooms(code,public,members,game) VALUES(%s,%s,%s,%s)",
                        (code,bots=="0" and request.form.get("open")=="yes",[uid],Jsonb(g)))
             return {"code":code},201
-        rooms=db.execute(f"""SELECT r.code,u.username,r.game->>'phase',r.game->>'pieces',
+        rooms=db.execute(f"""SELECT r.code,u.username,r.game->>'phase',
+            CASE WHEN r.game->>'phase'='waiting' THEN '4' ELSE r.game->>'pieces' END,
             cardinality(r.members),%s=ANY(r.members),r.public,r.game->>'bots'
             FROM ludo_rooms r JOIN users u ON u.id=r.members[1]
             WHERE r.{RECENT} AND (%s=ANY(r.members) OR
@@ -119,6 +120,8 @@ def room(code):
             return {"error":"This room is unavailable."},403
         now=int(time.time())
         phase=g["phase"]
+        if phase=="waiting":
+            g["pieces"]=4
         solo=g.get("bots",0)
         if solo and uid not in members:
             abort(403)
@@ -174,6 +177,7 @@ def room(code):
                     return snapshot(db,uid,code,members,g,public)
                 g["again"].append(seat)
                 if len(g["again"])==len(members):
+                    g["pieces"]=4
                     ludo.start(g,len(members)+solo,now)
             elif action in ("roll","move"):
                 ludo.play(g,seat,action,request.form.get("piece",type=int),now)

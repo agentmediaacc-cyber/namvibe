@@ -227,8 +227,20 @@ function render(g){
   }else if(playing){
     $('turn').textContent=(mine?(g.die?'Move '+g.die:'Your roll'):g.names[g.turn]+'’s turn')+' · '+names[g.turn];
     if(mine&&!g.die)set('Roll dice','roll');
+    const canLaunch=mine&&g.die===6&&g.legal.some(j=>g.positions[g.me][j]===-1);
+    if(canLaunch){
+      $('turn').textContent='Six! Choose a token';
+      $('event').textContent=g.legal.some(j=>g.positions[g.me][j]>=0)
+        ?'Bring one out or move a token 6 spaces.'
+        :'Tap any glowing token in your yard.';
+      $('board').querySelector('.active-yard .yard-label').textContent='CHOOSE A TOKEN';
+    }
     if(mine)for(const j of g.legal){
-      const n=el('button','Move '+(j+1));n.append(el('small',destination(g,j)));n.onclick=()=>act('move',{piece:j});choices.append(n);
+      const launch=g.positions[g.me][j]===-1;
+      const n=el('button',(launch?'Bring out ':'Move ')+(j+1));
+      n.append(el('small',destination(g,j)));
+      n.onclick=()=>act('move',{piece:j});
+      choices.append(n);
     }
   }else{
     $('turn').textContent=g.winner===g.me?'You won!':g.names[g.winner]+' won!';
@@ -270,7 +282,7 @@ async function poll(){
   }finally{reading=false;}
 }
 async function act(action,extra={}){
-  if(pending||reading)return;
+  if(pending||(reading&&action==='auto'))return;
   pending=true;epoch++;
   const isRoll=action==='roll'||(action==='auto'&&!current?.die);
   if(isRoll){rolling();$('action').disabled=true;}
@@ -303,7 +315,7 @@ if(!code){
     if(!/^[A-HJ-NP-Z2-9]{8}$/.test(id))return notice('Enter an eight-character room code.');
     location.assign('/games/ludo/'+id);
   };
-  $('quickJoin').onclick=async()=>{if(pending)return;try{const data=await api('');const room=data.rooms.find(r=>!r[5]&&r[2]==='waiting'&&r[6]&&!Number(r[7]));if(room)location.assign('/games/ludo/'+room[0]);else notice('No open opponent tables right now. Create a public room or play AI.')}catch(e){problem(e)}};
+  $('quickJoin').onclick=async()=>{if(pending)return;try{const data=await api('');const room=data.rooms.find(r=>Number(r[3])===4&&!r[5]&&r[2]==='waiting'&&r[6]&&!Number(r[7]));if(room)location.assign('/games/ludo/'+room[0]);else notice('No open opponent tables right now. Create a public room or play AI.')}catch(e){problem(e)}};
   $('refresh').onclick=poll;
 }else{
   document.addEventListener('pointerdown',unlockAudio);

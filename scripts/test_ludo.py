@@ -138,3 +138,24 @@ def test_solo_seat_enforcement():
         ludo.auto_play(g,1)
     with pytest.raises(ludo.RuleError):
         ludo.auto_play(table(),1)
+
+
+@pytest.mark.parametrize("seat", range(4))
+@pytest.mark.parametrize("chosen", range(4))
+def test_classic_player_picks_own_token(seat, chosen):
+    g = table(count=4, pieces=4)
+    g["turn"] = seat
+    roll(g, 6)
+    assert g["positions"] == [[-1]*4]*4
+    assert ludo.legal(g) == [0, 1, 2, 3]
+    ludo.play(g, seat, "move", chosen, 12)
+    assert g["turn"] == seat
+    assert g["positions"][seat] == [0 if i == chosen else -1 for i in range(4)]
+    roll(g, 6)
+    assert ludo.legal(g) == [0, 1, 2, 3]
+    ludo.play(g, seat, "move", chosen, 14)
+    assert g["positions"][seat][chosen] == 6
+    roll(g, 3)
+    assert ludo.legal(g) == [chosen]
+    with pytest.raises(ludo.RuleError):
+        ludo.play(g, seat, "move", (chosen+1)%4, 15)

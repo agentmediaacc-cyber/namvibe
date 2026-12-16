@@ -129,3 +129,8 @@ body[data-skin=dune]{background:radial-gradient(ellipse at top left,#633447,#211
 .focused .tools{margin:6px 0}
 .focused #game>div:first-child{min-width:0}
 @media(max-width:380px){.tools button{font-size:12px;padding:6px 8px}}
+.classic{padding:12px 14px;border-radius:14px;background:#ffffff0c;border:1px solid #ffffff20}
+.classic b{color:var(--mint)}
+.classic small{display:block;margin-top:4px}
+#choices button{flex:1 0 21%;min-width:0;overflow-wrap:anywhere}
+@media(max-width:520px){#choices button{flex-basis:45%}}
