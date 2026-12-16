@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>Vibe Cards · NamVibe</title>
+<link rel="stylesheet" href="/static/css/cards.css?v=1">
+{% if code %}<script defer src="/static/vendor/livekit-client-2.26.3.umd.min.js"></script>{% endif %}
+<script defer src="/static/js/cards.js?v=1"></script></head>
+<body data-code="{{ code }}"><main>
+<nav><a href="{{ '/games/cards' if code else '/games' }}">‹ {{ 'Lobby' if code else 'Games' }}</a><b>Nam<span>Vibe</span></b><button id="rules">Rules</button></nav>
+<div id="notice" role="alert" hidden></div>
+{% if not code %}
+<div class="layout"><div>
+<section class="poster"><small>NAMVIBE ORIGINAL &nbsp; / &nbsp; 2–10 PLAYERS</small>
+<h1>Vibe <i>Cards</i></h1>
+<p>Match a colour or symbol. Be the first to empty your hand.</p><div id="fan" aria-hidden="true"></div></section>
+<section><h2>Weekly Cup</h2><p>Top scores since Monday in Namibia</p><ol id="leaders"></ol><div id="stats"></div></section></div>
+<div><section><small>CHOOSE YOUR TABLE</small><h2>Deal me in</h2>
+<button class="main" data-mode="cup">Enter Weekly Cup <span>→</span></button>
+<button data-mode="public">Open a public table</button><button data-mode="private">Invite friends privately</button>
+<div class="line"><select id="bots" aria-label="Computer opponents">{% for i in range(1,10) %}<option value="{{ i }}">{{ i }} AI {{ 'player' if i==1 else 'players' }}</option>{% endfor %}</select><button data-mode="ai">Play AI</button></div>
+<form id="find"><input aria-label="Room code" placeholder="Room code" maxlength="8" required autocomplete="off"><button>Join</button></form></section>
+<section><h2>Available tables</h2><div id="rooms">Checking for games…</div></section></div></div>
+{% else %}
+<div class="line"><small id="mode">VIBE CARDS</small><button id="invite" hidden>Share · {{ code }}</button><button id="exit" hidden>Leave</button></div>
+<div id="table">
+<div id="seats"></div>
+<div class="felt"><div id="reactions" aria-live="polite"></div><h2 id="turn">Opening table…</h2>
+<div id="center" hidden><button id="draw" class="back" disabled aria-label="Draw one card">V</button><div id="discard"></div></div>
+<div id="label"></div><p id="event" role="status"></p><button id="go" class="main" hidden></button></div>
+<div id="rail" hidden><div class="line"><b id="mine">Your hand</b><strong id="clock"></strong></div><div id="hand"></div></div>
+</div>
+<div id="social" hidden><div id="emotes">{% for e in emotes %}<button>{{ e }}</button>{% endfor %}</div>
+<div class="line"><button id="voice">Join voice</button><button id="mic" hidden>Unmute</button><span id="audioStatus"></span></div><div id="audio"></div></div>
+<dialog id="picker"><form method="dialog"><button>Cancel</button></form><h2>Choose the next colour</h2><div id="colors"></div></dialog>
+{% endif %}
+<dialog id="help"><form method="dialog"><button>Close</button></form><h2>How to play</h2>
+<p>Each player starts with seven cards from a 108-card deck. Match the active colour or the symbol on top. Play a highlighted card, or tap the deck to draw one and end your turn if you have no match.</p>
+<p><b>Skip</b> passes over the next player. <b>Reverse</b> changes direction and skips your rival with two players. <b>Draw 2</b> makes the next player take two cards and miss a turn. <b>Pulse</b> can always be played and sets the next colour.</p>
+<p>Empty your hand to win. When a table is open, a legal play or draw happens automatically after 15 seconds. Return through the lobby within 12 hours of activity.</p>
+<p>Numbers earn 10 points, powers 20 and a win 100 extra. Only completed member games without forfeits count toward XP. Gain a level every 500 XP. Weekly Cup tables are public. Cup points reset Monday at midnight in Namibia.</p>
+<p>Voice is optional during member games. Join muted, then choose Unmute to speak to everyone at the table.</p></dialog>
+</main></body></html>
