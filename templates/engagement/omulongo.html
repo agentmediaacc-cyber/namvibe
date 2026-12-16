@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>Omulongo Live · NamVibe</title>
+<link rel="stylesheet" href="/static/css/omulongo.css?v=1">
+{% if code %}<script defer src="/static/vendor/livekit-client-2.26.3.umd.min.js"></script>{% endif %}
+<script defer src="/static/js/omulongo.js?v=1"></script></head>
+<body data-code="{{ code }}"><main>
+<nav><a href="{{ '/games/omulongo' if code else '/games' }}">‹ {{ 'Lobby' if code else 'Games' }}</a><b>Nam<span>Vibe</span></b><button id="rules">Rules</button></nav>
+<div id="notice" role="alert" hidden></div>
+{% if not code %}
+<div class="layout"><div>
+<section class="poster"><small>NAMIBIA · 52 CARDS</small>
+<h1>Omulongo <i>Live</i></h1>
+<p>Build your number. Back your partner. Bring the 10♦ Home.</p>
+<div id="fan" aria-hidden="true"></div></section>
+<section><h2>Weekly standings</h2><p>Member matches · Wins, then points</p><ol id="leaders"></ol></section></div>
+<div><section><small>CHOOSE YOUR TABLE</small><h2>Start a game</h2>
+<label>Seats <select id="size"><option value="4">Four · Partners</option><option value="2">Two · Head to head</option></select></label>
+<button class="main" data-mode="private">Invite friends <span>→</span></button>
+<button data-mode="public">Open a public table</button>
+<button data-mode="ai">Practise with AI</button>
+<form id="find"><input aria-label="Room code" placeholder="Room code" maxlength="8" required autocomplete="off"><button>Join</button></form></section>
+<section><h2>Open tables &amp; your games</h2><div id="rooms">Checking for games…</div></section></div></div>
+{% else %}
+<div class="line"><small id="mode">OMULONGO LIVE</small><button id="invite" hidden>Share · {{ code }}</button><button id="exit" hidden>Leave</button></div>
+<div class="felt">
+<div id="seats"></div>
+<div class="line"><h2 id="turn">Opening table…</h2><strong id="clock"></strong></div>
+<div id="reactions"></div>
+<div id="homes"></div>
+<div id="board" aria-label="Cards and builds on the table"></div>
+<p id="event" role="status"></p><div id="score"></div>
+</div>
+<section id="controls">
+<div id="instructions"></div><div id="hand"></div>
+<div id="actions"></div>
+</section>
+<div id="social" hidden><div id="emotes">{% for e in emotes %}<button>{{ e }}</button>{% endfor %}</div>
+<div class="line"><button id="voice">Join voice</button><button id="mic" hidden>Unmute</button><span id="audioStatus"></span></div><div id="audio"></div></div>
+{% endif %}
+<dialog id="help"><form method="dialog"><button>Close</button></form><h2>How to play Omulongo</h2>
+<p>South opens. Play continues West, North, East, then South. North and South are partners against West and East. Two players sit opposite one another and play two deals of 13 with the same table and Homes.</p>
+<p><b>Drop</b> a card separately. To <b>Eat</b>, select your card and a matching rank, matching sets or loose numbers adding to it. J, Q and K match their own rank. Ace is 1.</p>
+<p><b>Build</b> up to 10 with your card and loose cards or an unlocked build. Keep a physical card matching the result. A build containing that rank is locked against increases.</p>
+<p><b>Support</b> your team’s build with the same number or another combination equal to it. For example, add 2 and a loose 4 to your partner’s 6. <b>Drop + support</b> plays your card separately while loose numbers reinforce the build.</p>
+<p>Select the opposing Home to use only the exposed card. <b>Restore</b> matches it with your card or your card plus loose numbers. Your team must still hold the target. After building you can take matching exposed cards one at a time.</p>
+<p><b>Double</b> uses both matching cards from your hand with the matching top of the opposing Home. They stay beside Home. Until you spend a later turn settling them you can eat or drop, but cannot build.</p>
+<p><b>Hold</b> during a numeric capture reserves the pile for a partner holding the matching rank until their next turn. Arrange your capture from bottom to top, keeping a matching rank on top. Only the top is exposed.</p>
+<p>Turns last 60 seconds. At timeout a move is played for you. In an online match keep a table open for timed moves. Use Lobby to return within 12 hours.</p>
+<h2>Points</h2><p>Each Ace 1 · 10♦ 2 · 2♠ 1 · seven or more spades 1 · most cards 1. The last team to eat receives all remaining table cards. The higher score wins. Tied card counts award neither side the majority point.</p>
+</dialog></main></body></html>

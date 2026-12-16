@@ -4763,6 +4763,8 @@ from api_routes.snakes_routes import bp as snakes_bp
 app.register_blueprint(snakes_bp)
 from api_routes.vibe_cards_routes import bp as cards_bp
 app.register_blueprint(cards_bp)
+from api_routes.omulongo_routes import bp as omulongo_bp
+app.register_blueprint(omulongo_bp)
 app.register_blueprint(messages_bp)
 app.register_blueprint(registration_bp)
 app.register_blueprint(human_verification_bp)
