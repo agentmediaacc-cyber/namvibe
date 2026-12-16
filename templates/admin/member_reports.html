@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Member reports · NamVibe</title><link rel="stylesheet" href="/static/css/admin-overview.css?v=16a"></head>
+<body class="inbox"><main><a href="/admin">← Overview</a><h1>Member reports</h1>
+<p>Open and pending reports, newest first. Viewing a report leaves its status unchanged.</p>
+<section class="panel">
+{% for kind,ref,target,reason,date in reports %}
+<article class="event"><small>{{ date }} · Report #{{ ref }}</small><h2>{{ kind }} #{{ target }}</h2>
+<p>{{ reason or 'No reason provided.' }}</p>
+{% if kind in links and target %}<a href="{{ links[kind] }}{{ target }}">View {{ kind|lower }} →</a>{% endif %}</article>
+{% else %}<p>No open reports on this page.</p>{% endfor %}
+</section>
+<nav class="tools">{% if page>1 %}<a href="?page={{ page-1 }}">← Previous</a>{% endif %}Page {{ page }}{% if more %}<a href="?page={{ page+1 }}">Next →</a>{% endif %}</nav>
+</main></body></html>

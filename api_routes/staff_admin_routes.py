@@ -89,67 +89,163 @@ def _mutating_staff_action(capability, *, owner_only=True):
     return decorator
 
 
+_REPORTS = """
+    SELECT 'Profile' AS kind,id::text AS ref,reported_id AS target,reason::text AS reason,created_at
+    FROM profile_reports WHERE status IN ('pending','open')
+    UNION ALL SELECT 'Post',id::text,post_id,reason::text,created_at FROM post_reports WHERE status IN ('pending','open')
+    UNION ALL SELECT 'Live',id::text,stream_id,reason::text,created_at FROM live_reports WHERE status IN ('pending','open')
+    UNION ALL SELECT 'Reel',id::text,reel_id,reason::text,created_at FROM reel_reports WHERE status IN ('pending','open')
+"""
+
+# One definition for each count, its authorized destination and its label.
+_QUEUES = (
+    ("Deposits", "/admin/finance/topups", "Within the five-minute review window",
+     """wallet_topups t LEFT JOIN wallet_requests r ON r.topup_id=t.id
+        WHERE t.status='pending' AND coalesce(r.created_at,t.created_at)>now()-interval '5 minutes'"""),
+    ("Withdrawals", "/admin/finance/payouts", "Held or processing",
+     "wallet_requests WHERE kind='withdraw' AND state IN ('held','processing')"),
+    ("Registrations", "/admin/registrations", "Waiting for account review",
+     "registration_account r JOIN users u ON u.id=r.user_id WHERE u.account_status='pending_admin_review'"),
+    ("Identity documents", "/admin/review/documents", "Waiting for ID review",
+     """profile_verification WHERE provider='namvibe_admin' AND verification_type='government_id'
+        AND status='pending' AND user_id<>(SELECT id FROM me)"""),
+    ("Profile photos", "/admin/media", "Pending, flagged or awaiting retake",
+     "profile_media WHERE media_type='profile_photo' AND review_status IN ('pending','flagged','retake_required')"),
+    ("Member reports", "/admin/member-reports", "Profiles, posts, reels and live shows", "(" + _REPORTS + ") reports"),
+    ("Group reports", "/admin/review/group-moderation", "Pending group chat reviews",
+     "chat_group_reports r JOIN chat_groups g ON g.id=r.group_id WHERE r.status='pending'"),
+    ("Support", "/admin/support", "Open or in progress",
+     "support_requests s JOIN users u ON u.id=s.user_id WHERE s.status IN ('open','in_progress')"),
+    ("Work orders", "/admin/work-orders", "Unfinished assignments",
+     "owner_work_orders WHERE status IN ('open','assigned','in_progress','waiting')"),
+)
+
+
+def _dashboard_response(template, **values):
+    response = Response(render_template(template, **values))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @staff_admin_bp.get("/admin")
 def admin_home():
     context, denied = _require("admin.access")
     if denied:
         return denied
     with _db() as conn:
-        row = conn.execute(
-            """
-            SELECT
-              (SELECT COUNT(*) FROM users WHERE account_status NOT IN ('deleted','deactivated','blocked')),
-              (SELECT COUNT(*) FROM users WHERE created_at >= CURRENT_DATE),
-              (SELECT COUNT(*) FROM users WHERE account_status = 'pending_admin_review'),
-              (SELECT COUNT(*) FROM users WHERE account_status = 'verified'),
-              (SELECT COUNT(*) FROM users WHERE account_status = 'suspended'),
-              (SELECT COUNT(*) FROM staff_accounts WHERE status = 'active'),
-              (SELECT COUNT(*) FROM profile_media WHERE COALESCE(review_status, moderation_status) = 'pending'),
-              (SELECT COUNT(*) FROM profile_reports WHERE status IN ('pending','open')) +
-              (SELECT COUNT(*) FROM post_reports WHERE status IN ('pending','open')) +
-              (SELECT COUNT(*) FROM live_reports WHERE status IN ('pending','open')) +
-              (SELECT COUNT(*) FROM reel_reports WHERE status IN ('pending','open')),
-              (SELECT COUNT(*) FROM support_requests WHERE status IN ('open', 'in_progress')),
-              (SELECT COUNT(*) FROM ad_campaigns WHERE status IN ('active', 'scheduled')),
-              (SELECT COUNT(*) FROM ad_campaigns WHERE status IN ('pending','pending_review')),
-              (SELECT COUNT(*) FROM wallet_transactions WHERE created_at >= CURRENT_DATE AND type ILIKE '%coin%'),
-              (SELECT COUNT(*) FROM subscriptions WHERE status = 'active')
-            """
-        ).fetchone()
-        activity = conn.execute(
-            """
-            SELECT a.created_at, a.action, a.target_type, a.target_id, u.username
-            FROM admin_audit_log a LEFT JOIN users u ON u.id=a.actor_user_id
-            ORDER BY a.created_at DESC, a.id DESC LIMIT 12
-            """
-        ).fetchall()
-    counters = {
-        "eligible_users": row[0], "registrations_today": row[1],
-        "pending_registrations": row[2], "active_users": row[3],
-        "suspended_users": row[4], "active_staff": row[5],
-        "pending_media": row[6], "pending_reports": row[7],
-        "open_support": row[8], "active_ads": row[9],
-        "pending_ad_approvals": row[10], "coin_purchases_today": row[11],
-        "active_premium": row[12],
-    }
-    nav = _owner_navigation(context)
-    return render_template(
-        "admin/home.html", context=context, counters=counters, activity=activity,
-        navigation=nav, app_name=_app().APP_NAME,
-    )
+        can_review_id = False
+        if "registrations.review" in context["capabilities"]:
+            from services.profile_service import is_account_active
+            uid = context["user_id"]
+            can_review_id = member_authz.communication_access(conn, uid)[0] and is_account_active(conn, uid)
+        nav = _owner_navigation(context, can_review_id=can_review_id)
+        paths = {i["href"] for group in nav for i in group["items"]}
+        queues = [q for q in _QUEUES if q[1] in paths]
+        metrics = []
+        if "/admin/users" in paths:
+            metrics.extend([
+                ("New today", "users WHERE created_at >= (date_trunc('day',now() AT TIME ZONE 'Africa/Windhoek') AT TIME ZONE 'Africa/Windhoek')"),
+                ("Verified accounts", "users WHERE account_status='verified'"),
+                ("Suspended", "users WHERE account_status='suspended'"),
+            ])
+        if "/admin/staff" in paths:
+            metrics.append(("Active staff", "staff_accounts WHERE status='active'"))
+        if "/admin/advertising" in paths:
+            metrics.append(("Active ads", "ad_campaigns WHERE status='active'"))
+        if "/admin/finance" in paths:
+            metrics.append(("Premium subscribers", "(SELECT DISTINCT user_id FROM subscriptions WHERE status='active' AND user_id IS NOT NULL) premium"))
+        # Only fixed SQL fragments above enter the query. Bind the actual viewer.
+        columns = ["username", "to_char(now() AT TIME ZONE 'Africa/Windhoek','DD Mon · HH24:MI:SS')"]
+        columns.extend(f"(SELECT count(*) FROM {source})" for _, source in metrics)
+        columns.extend(f"(SELECT count(*) FROM {q[3]})" for q in queues)
+        activity = []
+        row = conn.execute("WITH me AS (SELECT id,username FROM users WHERE id=%s) SELECT "
+                           + ", ".join(columns) + " FROM me", (context["user_id"],)).fetchone()
+        if not row:
+            abort(403)
+        if "/admin/audit" in paths:
+            activity = conn.execute("""
+                SELECT to_char(a.created_at AT TIME ZONE 'Africa/Windhoek','DD Mon · HH24:MI'),
+                       a.action, a.target_type, a.target_id, u.username
+                FROM admin_audit_log a LEFT JOIN users u ON u.id=a.actor_user_id
+                ORDER BY a.created_at DESC, a.id DESC LIMIT 8
+            """).fetchall()
+    cards = [(m[0], row[i+2]) for i,m in enumerate(metrics)]
+    tasks = [(*q[:3], row[i+2+len(cards)]) for i,q in enumerate(queues)]
+    tasks.sort(key=lambda q: not q[3])
+    return _dashboard_response("admin/home.html", context=context, username=row[0], updated=row[1],
+                               metrics=cards, queues=tasks, paths=paths, activity=activity,
+                               navigation=nav, app_name=_app().APP_NAME)
 
 
-def _owner_navigation(context):
-    """Only expose routes that exist and are authorized in this release."""
-    capabilities = context.get("capabilities", set())
-    definitions = (
-        ("Operations", (("Dashboard", "/admin", "admin.access"), ("Work Orders", "/admin/work-orders", "staff.manage"), ("Staff", "/admin/staff", "staff.manage"), ("Users", "/admin/users", "users.view"), ("Registrations", "/admin/registrations", "registrations.review"), ("Verification", "/admin/verification", "registrations.review"), ("Moderation", "/admin/media", "media.moderate"), ("Support", "/admin/support", "support.manage"))),
-        ("Content", (("Marketing & story review", "/admin/marketing", "ads.manage" if "ads.manage" in capabilities else "media.moderate"), ("Posts", "/admin/posts", "users.view"), ("Reels", "/admin/reels", "reels.moderate"), ("View live shows", "/admin/live", "admin.access"), ("Advertising", "/admin/advertising", "ads.manage"), ("Engagement", "/admin/engagement", "engagement.manage"))),
-        ("Business", (("Finance", "/admin/finance", "admin.access"), ("Reports", "/admin/reports", "audit.view"), ("Exports", "/admin/exports/users.csv", "audit.view"), ("Audit Log", "/admin/audit", "audit.view"))),
-        ("System", (("System Settings", "/admin/settings", "admin.access"), ("WhatsApp Verification", "/admin/settings/whatsapp-verification", "admin.access"), ("System Status", "/admin/system-status", "admin.access"))),
+@staff_admin_bp.get("/admin/member-reports")
+def member_reports():
+    context, denied = _require("reports.review")
+    if denied:
+        return denied
+    if "admin.access" not in context["capabilities"]:
+        abort(403)
+    page = min(1000000, max(1, request.args.get("page", 1, type=int)))
+    with _db() as conn:
+        rows = conn.execute("SELECT kind,ref,target,reason,to_char(created_at AT TIME ZONE 'Africa/Windhoek',"
+                            "'DD Mon YYYY · HH24:MI') FROM (" + _REPORTS + ") AS inbox "
+                            "ORDER BY created_at DESC,kind,ref LIMIT 31 OFFSET %s", ((page-1)*30,)).fetchall()
+    links = {"Reel": "/reels/", "Live": "/live/", "Post": "/posts/"}
+    if "users.view" in context["capabilities"]:
+        links["Profile"] = "/admin/users/"
+    return _dashboard_response("admin/member_reports.html", reports=rows[:30], page=page,
+                               more=len(rows)>30, links=links)
+
+
+def _owner_navigation(context, *, can_review_id=False):
+    capabilities = context["capabilities"]
+    groups = (
+        ("Workspace", (
+            ("Overview", "/admin", "admin.access"),
+            ("Members", "/admin/users", "users.view"),
+            ("Staff", "/admin/staff", "staff.manage"),
+            ("Work orders", "/admin/work-orders", "owner"),
+            ("Support", "/admin/support", "support.manage"),
+        )),
+        ("Verification", (
+            ("Registrations", "/admin/registrations", "registrations.review"),
+            ("Identity documents", "/admin/review/documents", "registrations.review"),
+            ("Camera evidence", "/admin/verification", "registrations.review"),
+            ("WhatsApp requests", "/admin/review/whatsapp/page", "registrations.review"),
+            ("Profile photos", "/admin/media", "media.moderate"),
+        )),
+        ("Community", (
+            ("Member reports", "/admin/member-reports", "reports.review"),
+            ("Group reports", "/admin/review/group-moderation", "reports.review"),
+            ("Posts", "/admin/posts", "users.view"),
+            ("Reel review", "/admin/reels", "reels.moderate"),
+            ("View live shows", "/admin/live", "admin.access"),
+            ("Marketing & stories", "/admin/marketing", "ads.manage" if "ads.manage" in capabilities else "media.moderate"),
+            ("Advertising", "/admin/advertising", "ads.manage"),
+            ("Engagement", "/admin/engagement", "engagement.manage"),
+        )),
+        ("Finance", (
+            ("Finance overview", "/admin/finance", "owner"),
+            ("Deposits", "/admin/finance/topups", "owner"),
+            ("Withdrawals", "/admin/finance/payouts", "owner"),
+        )),
+        ("Administration", (
+            ("Platform statistics", "/admin/reports", "audit.view"),
+            ("Audit log", "/admin/audit", "audit.view"),
+            ("Export members · CSV", "/admin/exports/users.csv", "audit.view"),
+            ("Settings", "/admin/settings", "owner"),
+            ("WhatsApp settings", "/admin/settings/whatsapp-verification", "owner"),
+            ("System status", "/admin/system-status", "owner"),
+        )),
     )
-    return [{"section": section, "items": [{"label": label, "href": href} for label, href, capability in items if capability in capabilities]}
-            for section, items in definitions]
+    result = []
+    for title, entries in groups:
+        items = [dict(label=label, href=href) for label, href, cap in entries
+                 if (context.get("is_platform_owner") if cap == "owner" else cap in capabilities)
+                 and (href != "/admin/review/documents" or can_review_id)]
+        if items:
+            result.append(dict(section=title, items=items))
+    return result
 
 
 def _require_owner():
@@ -322,18 +418,22 @@ def user_directory():
     context, denied = _require("users.view")
     if denied:
         return denied
-    query = (request.args.get("q") or "").strip()[:80]
+    query = (request.args.get("q") or "").strip().lstrip("@")[:80]
     status = (request.args.get("status") or "").strip()[:40]
     page = max(1, request.args.get("page", 1, type=int) or 1)
     where = ["1=1"]
     params = []
     if query:
-        where.append("(lower(u.username) LIKE %s OR u.id::text = %s)")
-        params.extend([f"%{query.lower()}%", query])
+        where.append("(strpos(lower(u.username), %s)>0 OR u.id::text = %s)")
+        params.extend([query.lower(), query])
     if status:
         where.append("u.account_status = %s")
         params.append(status)
-    params.extend([50, (page - 1) * 50])
+    order = "u.created_at DESC,u.id DESC"
+    if query:
+        order = "(u.id::text = %s) DESC, (lower(u.username) = %s) DESC NULLS LAST, " + order
+        params.extend([query, query.lower()])
+    params.extend([51, (page - 1) * 50])
     with _db() as conn:
         rows = conn.execute(
             f"""SELECT u.id,u.username,u.account_status,u.verified,u.premium,u.created_at,
@@ -341,9 +441,9 @@ def user_directory():
                        ra.email_verification_state
                 FROM users u LEFT JOIN profile_onboarding po ON po.user_id=u.id
                 LEFT JOIN registration_account ra ON ra.user_id=u.id
-                WHERE {' AND '.join(where)} ORDER BY u.created_at DESC,u.id DESC LIMIT %s OFFSET %s""", params,
+                WHERE {' AND '.join(where)} ORDER BY {order} LIMIT %s OFFSET %s""", params,
         ).fetchall()
-    return render_template("admin/users.html", context=context, rows=rows, query=query, status=status, page=page,
+    return _dashboard_response("admin/users.html", context=context, rows=rows[:50], more=len(rows)>50, query=query, status=status, page=page,
                            navigation=_owner_navigation(context), app_name=_app().APP_NAME)
 
 
