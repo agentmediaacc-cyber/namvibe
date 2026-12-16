@@ -72,3 +72,60 @@ small,.hint{color:var(--dim);font-size:13px;display:block}
 .solo #messages{height:145px}
 .solo #clock{color:var(--mint)}
 @media(max-width:380px){.opponents span{font-size:14px;padding:12px 9px}.poster p{font-size:13px}.solo #players{gap:3px}.solo #players .player{font-size:12px}}
+
+/* Classic dice and active seat */
+.die{width:64px;padding:10px;gap:5px;border:1px solid #ddd;background:linear-gradient(145deg,#fff 35%,#e9e5df);border-radius:12px;box-shadow:0 5px 0 #aaa39b,0 8px 12px #0006}
+.die i{background:#171717;box-shadow:inset 0 1px 2px #0008}
+.yard{position:relative}
+.yard.active-yard{outline:3px solid white;outline-offset:-4px;box-shadow:inset 0 0 20px white,0 0 12px var(--c);z-index:1}
+.yard-label{position:absolute;top:2%;font-size:clamp(7px,1.5vw,11px);font-weight:900;color:#171717;background:#fff;border-radius:5px;padding:1px 5px}
+.player.up{background:color-mix(in srgb,var(--c) 25%,#24203d);box-shadow:inset 0 0 8px var(--c)}
+@media(prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .24s linear infinite}@keyframes tumble{0%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}50%{transform:perspective(180px) rotateX(35deg) rotateZ(14deg) translateY(-5px)}100%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}}}
+@media(max-width:760px){.die{width:49px;padding:7px;gap:4px}}
+
+/* Premium arena */
+#game{align-items:start}
+#players{gap:8px}
+.player{position:relative;display:flex;align-items:center;gap:5px;flex-wrap:wrap;white-space:normal;min-height:60px;padding:8px}
+.seat-avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--c);color:#15142c;font-size:11px;font-weight:900;flex:none}
+.seat-status{width:100%;color:var(--c);font-size:9px;letter-spacing:.12em}
+.player.up .seat-avatar{outline:2px solid white;outline-offset:2px}
+#board{background:#b4a6a0;border-color:#e9d9bc;box-shadow:0 8px 0 #8b725b,0 18px 30px #0006}
+.yard{background:linear-gradient(145deg,color-mix(in srgb,var(--c) 72%,white),var(--c))}
+.nest{box-shadow:inset 0 2px 7px #0003,0 3px 5px #0002}
+.pawn{background:radial-gradient(circle at 32% 20%,white,var(--c) 40%,color-mix(in srgb,var(--c) 70%,black));box-shadow:0 4px 0 #352544,0 6px 7px #0005}
+.console{background:linear-gradient(145deg,#322a50,#201c35);border-color:#ffffff30}
+#victory{text-align:center}#victory .trophy{font-size:70px}#victory button{float:none;margin:6px 0}#victory form{margin-top:8px}
+@media(max-width:760px){.player{min-height:48px;padding:5px;font-size:12px}.seat-avatar{width:24px;height:24px}.seat-status{font-size:8px}#game{gap:10px}}
+
+#clockBar{width:100%;height:6px;accent-color:var(--mint)}#quickJoin{margin-top:12px}
+
+/* Table finishes and race controls */
+.tools,#skins{display:flex;align-items:center;gap:3px}
+.tools{justify-content:space-between;margin:0 0 12px}
+#skins{padding:3px;background:#09092080;border:1px solid #ffffff20;border-radius:16px}
+.tools button{font-size:13px;min-height:38px;padding:7px 11px;background:transparent;color:#d6d3ea}
+.tools [aria-pressed=true]{background:var(--mint);color:#10232b}
+#focusMode{border:1px solid #ffffff40}
+body[data-skin=night]{background:radial-gradient(ellipse at top,#162f51,#060e1e 75%);--mint:#87edff}
+[data-skin=night] :is(#board,#sample){background:#0a1022;border-color:#495b82;box-shadow:0 7px #152042,0 12px 30px #0008}
+[data-skin=night] .tile:not(.path){background:#293858;color:#f6dc85}
+[data-skin=night] .poster{background:radial-gradient(circle at bottom right,#13879e,#232361 66%,#0d1732)}
+body[data-skin=dune]{background:radial-gradient(ellipse at top left,#633447,#211526 70%);--mint:#ffda92}
+[data-skin=dune] .poster{background:linear-gradient(145deg,#723144,#b45536 68%,#ffbe61)}
+[data-skin=dune] :is(#board,#sample){border-color:#dca965;background:#87502b;box-shadow:0 7px #78412e,0 12px 30px #0008}
+[data-skin=dune] .tile:not(.path){background:#ffebc9}
+[data-skin=pearl] #board{border-color:#faf6ff;background:#c9c0dc;box-shadow:0 7px #968bae,0 12px 30px #0006}
+.yard:not(.active-yard){box-shadow:inset 0 0 0 2px #ffffff55,inset 0 -6px 14px #28174325}
+#meters label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;margin-top:12px;font-size:14px}
+#meters b{color:var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#meters progress{grid-column:1/-1;display:block;width:100%;height:9px;accent-color:var(--c)}
+#meters progress::-webkit-progress-bar{background:#100e24;border-radius:9px}
+#meters progress::-webkit-progress-value{background:var(--c);border-radius:9px}
+#choices button{min-width:92px;border:1px solid #ffffff30}
+#choices small{display:block;color:var(--mint);font-weight:600}
+.focused #game{grid-template-columns:minmax(0,1fr);max-width:min(660px, max(400px, 100dvh - 300px));margin:auto}
+.focused #game .side,.focused .tools #skins,.focused header{display:none}
+.focused .tools{margin:6px 0}
+.focused #game>div:first-child{min-width:0}
+@media(max-width:380px){.tools button{font-size:12px;padding:6px 8px}}

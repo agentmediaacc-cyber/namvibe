@@ -83,7 +83,15 @@ def lobby():
             AND NOT EXISTS (SELECT 1 FROM profile_blocked WHERE
                 (blocker_id=%s AND blocked_id=ANY(r.members)) OR (blocked_id=%s AND blocker_id=ANY(r.members)))
             ORDER BY 6 DESC,r.updated_at DESC LIMIT 30""",(uid,uid,uid,uid)).fetchall()
-        return {"rooms":rooms}
+        stats=db.execute("""SELECT solo,count(*),count(*) FILTER (WHERE won)
+            FROM ludo_results WHERE user_id=%s GROUP BY solo""",(uid,)).fetchall()
+        leaders=db.execute("""SELECT u.username,count(*) FILTER (WHERE r.won),count(*)
+            FROM ludo_results r JOIN users u ON u.id=r.user_id
+            WHERE NOT r.solo GROUP BY u.id,u.username
+            ORDER BY 2 DESC,3 ASC,u.id LIMIT 20""").fetchall()
+        history=db.execute("""SELECT won,solo,pieces,finished_at::text FROM ludo_results
+            WHERE user_id=%s ORDER BY finished_at DESC LIMIT 20""",(uid,)).fetchall()
+        return {"rooms":rooms,"stats":stats,"leaders":leaders,"history":history}
 
 
 def snapshot(db,uid,code,members,g,public):
@@ -110,6 +118,7 @@ def room(code):
         if not can_share(db,uid,members):
             return {"error":"This room is unavailable."},403
         now=int(time.time())
+        phase=g["phase"]
         solo=g.get("bots",0)
         if solo and uid not in members:
             abort(403)
@@ -174,6 +183,11 @@ def room(code):
                 raise ludo.RuleError("That action is unavailable.")
         if action!="chat":
             g["revision"]+=1
+        if g["phase"]=="finished" and action!="chat" and phase=="playing":
+            for i,member in enumerate(members):
+                db.execute("""INSERT INTO ludo_results(room_code,finish_revision,user_id,won,solo,pieces)
+                    VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                    (code,g["revision"],member,i==g["winner"],bool(solo),g["pieces"]))
         db.execute("""UPDATE ludo_rooms SET members=%s,game=%s,updated_at=clock_timestamp()
             WHERE code=%s""",(members,Jsonb(g),code))
         if action=="leave":
