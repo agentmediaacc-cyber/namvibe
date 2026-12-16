@@ -1,0 +1,95 @@
+from unittest.mock import patch
+
+import pytest
+
+from services import ludo
+
+
+def table(count=2,pieces=1):
+    g=ludo.new_game(pieces)
+    with patch.object(ludo.secrets,"randbelow",return_value=0):
+        ludo.start(g,count,10)
+    return g
+
+
+def roll(g,n):
+    with patch.object(ludo.secrets,"randbelow",return_value=n-1):
+        ludo.play(g,g["turn"],"roll",None,11)
+
+
+def test_six_opens_and_rewards_another_turn():
+    g=table()
+    roll(g,5)
+    assert g["turn"]==1 and not ludo.legal(g)
+    roll(g,6)
+    with pytest.raises(ludo.RuleError):
+        roll(g,6)
+    assert ludo.legal(g)==[0]
+    ludo.play(g,1,"move",0,12)
+    assert g["positions"]==[[-1],[0]] and g["turn"]==1
+
+
+@pytest.mark.parametrize("target,caught",[(8,False),(13,False),(26,False),(34,False),(45,True),(50,True)])
+def test_capture_across_relative_tracks(target,caught):
+    g=table(4)
+    g["positions"][0]=[target-1]
+    g["positions"][1]=[(target-26)%52]
+    roll(g,1)
+    ludo.play(g,0,"move",0,12)
+    assert (g["positions"][1][0]==-1) is caught
+
+
+def test_home_lane_is_private_and_exact():
+    g=table()
+    g["positions"]=[[50],[26]]
+    roll(g,2)
+    ludo.play(g,0,"move",0,13)
+    assert g["positions"]==[[52],[26]]
+    g["turn"]=0
+    roll(g,5)
+    assert g["turn"]==1
+    g["turn"]=0
+    roll(g,4)
+    ludo.play(g,0,"move",0,15)
+    assert g["phase"]=="finished" and g["winner"]==0
+
+
+def test_classic_requires_four_finishes():
+    g=table(3,4)
+    g["positions"][0]=[56,55,54,-1]
+    roll(g,1)
+    assert ludo.legal(g)==[1,2]
+    for bad in [-1,0,3,4,None]:
+        with pytest.raises(ludo.RuleError):
+            ludo.play(g,0,"move",bad,12)
+    ludo.play(g,0,"move",1,12)
+    assert g["phase"]=="playing"
+
+
+def test_timeouts_and_resignation():
+    g=table(3)
+    assert not ludo.timeout(g,69)
+    assert ludo.timeout(g,70) and g["turn"]==1
+    ludo.forfeit(g,2,72)
+    assert ludo.timeout(g,130) and g["turn"]==0
+    assert ludo.timeout(g,190) and g["winner"]==1
+
+
+def test_wrong_player_cannot_roll():
+    with pytest.raises(ludo.RuleError):
+        ludo.play(table(),1,"roll",None,10)
+
+
+@pytest.mark.parametrize("count",[2,3,4])
+def test_random_games_terminate(count):
+    import random
+    rng=random.Random(count)
+    g=table(count,4)
+    with patch.object(ludo.secrets,"randbelow",side_effect=rng.randrange):
+        for now in range(3000):
+            if g["phase"]=="finished":
+                break
+            ludo.play(g,g["turn"],"roll",None,now)
+            if g["die"]:
+                ludo.play(g,g["turn"],"move",rng.choice(ludo.legal(g)),now)
+    assert g["winner"] is not None and g["positions"][g["winner"]]==[56]*4
