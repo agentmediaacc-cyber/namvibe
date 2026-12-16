@@ -200,6 +200,11 @@ def act(g,seat,d,now):
     parts=[x for t in ts for x in t["cards"]]
     value=sum(t["value"] for t in ts)
     steal=d.get("steal",False) is True
+    if action=="remove" or (action=="double" and v<=10 and sum(rank(x)==v for x in hand)==3):
+        check(steal and not ts and home and rank(home[-1])==v and v<=10
+              and sum(rank(x)==v for x in hand)>=2,
+              "Choose a matching number and the exposed Home card.")
+        action="rebuild"
     if steal:
         check(home and action in ("build","support","rebuild","double"),"Select a usable exposed card.")
     exposed=rank(home[-1]) if steal else 0

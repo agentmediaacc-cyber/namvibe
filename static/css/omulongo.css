@@ -143,3 +143,9 @@ section{padding:14px}.poster{margin-top:8px}.poster p{margin:5px 0}#fan{height:1
 #board{font-size:12px}
 #arena .seat.active{outline-offset:1px}
 }
+#hand .match:not(.selected){outline:2px solid #87ebbd;outline-offset:1px}
+#board .pile .spread{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:5px}
+#board .pile .mini{display:grid;place-items:center;min-width:29px;background:#fffcf2;color:#182535;border:1px solid #fff;border-radius:5px;box-shadow:0 2px #b8ac93;padding:3px;line-height:1;font:700 15px/1 Georgia,serif}
+#board .pile .mini.red{color:#be193b}
+#board .mini i{font-style:normal;font-size:18px}
+@media(max-width:480px){#board .pile .mini{min-width:23px;font-size:13px}#board .mini i{font-size:15px}}

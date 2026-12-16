@@ -137,7 +137,7 @@ function paint(){
     n.setAttribute('aria-pressed',String(chosen));
     n.append(el('b',g.size===4?(i?'E/W Home':'N/S Home'):cap));
     if(can&&!mine&&h.top!==null&&g.hand.filter(c=>rank(c)===rank(h.top)).length>=2&&!g.temp[me]){
-      n.classList.add('ready');n.append(el('span','Pair ready'));
+      n.classList.add('ready');n.append(el('span',h.top%13<10?'Remove':'Pair ready'));
     }
     if(h.top===null)n.append(el('span','Empty','outlineCard'));
     else{
@@ -156,7 +156,16 @@ function paint(){
   g.table.forEach((p,j)=>{
     const toggle=()=>{if(!can)return;tiles=tiles.includes(j)?tiles.filter(x=>x!==j):[...tiles,j];paint()};
     const n=p.owner===null?card(p.cards[0],toggle):button((p.locked?'🔒 ':'')+ranks[p.value-1]+' · '+team(g,p.owner),toggle,'pile team'+p.owner);
-    if(p.owner!==null)n.append(el('span',p.cards.map(label).join(' ')+(p.held!=null?' · Held for '+name(g,p.held):'')));
+    if(p.owner!==null){
+      const faces=el('span','','spread');
+      for(const c of p.cards){
+        const face=el('span','','mini'+(c%52>=13&&c<39?' red':''));
+        face.setAttribute('aria-label',label(c));
+        face.append(el('b',rank(c)),el('i',symbol(c)));faces.append(face);
+      }
+      n.append(faces);
+      if(p.held!=null)n.append(el('span','Held for '+name(g,p.held)));
+    }
     if(tiles.includes(j))n.classList.add('selected');
     n.disabled=!can||p.held!=null&&p.held!==me;
     n.ondragover=e=>e.preventDefault();
@@ -200,15 +209,18 @@ function paint(){
   if(temp)offer('Settle '+temp+' cards','settle');
   const exposed=g.homes[1-t].top;
   const matching=g.hand.filter(c=>exposed!==null&&rank(c)===rank(exposed));
+  const numericPair=exposed!==null&&exposed%13<10&&matching.length>=2;
+  const triple=numericPair&&matching.length===3;
   const targets=tiles.map(i=>g.table[i]);
   const hasBuild=targets.some(p=>p.owner===t);
   if(steal){
     info.textContent='Exposed '+label(exposed)+' · '+matching.length+' matching in hand. ';
     if(!tiles.length&&!temp&&matching.length>=2){
-      info.textContent+='Remove a pair to park beside Home, or select a card for another move.';
-      if(selected==null){
+      info.textContent+=numericPair?'Pick one '+rank(exposed)+' from your hand to put both cards face up in the middle.':'Remove a pair to park beside Home.';
+      if(numericPair)[...hand.children].forEach((n,j)=>n.classList.toggle('match',matching.includes(g.hand[j])));
+      if(selected==null&&!triple){
         offer('Remove with a pair','double','main',{move:JSON.stringify({card:matching[0],steal:true})});
-        if(exposed%13<10)offer('Restore '+rank(exposed),'rebuild','',{move:JSON.stringify({card:matching[0],steal:true})});
+
       }
     }else info.textContent+='Choose a hand card and any table cards to combine.';
   }
@@ -224,8 +236,10 @@ function paint(){
   }
   if(hasBuild){offer('Support','support');if(!steal&&tiles.length>1)offer('Drop + support','side')}
   if(steal&&!temp){
-    if(exposed%13<10&&targets.every(p=>p.owner===null)&&total===2*(exposed%13+1))offer('Restore '+rank(exposed),'rebuild');
-    if(!tiles.length&&matching.includes(selected)&&matching.length>=2){
+    if(!tiles.length&&numericPair&&matching.includes(selected)){
+      offer('Remove '+label(exposed)+' → middle','remove','main');
+    }else if(exposed%13<10&&targets.every(p=>p.owner===null)&&total===2*(exposed%13+1))offer('Restore '+rank(exposed),'rebuild');
+    if(!tiles.length&&!triple&&matching.includes(selected)&&matching.length>=2){
       offer('Remove with a pair','double','main');
     }
     if(!actions.children.length)info.textContent+='No match yet. Try another card or a team build.';

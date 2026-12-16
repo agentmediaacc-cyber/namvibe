@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Omulongo Live · NamVibe</title>
-<link rel="stylesheet" href="/static/css/omulongo.css?v=seats2">
+<link rel="stylesheet" href="/static/css/omulongo.css?v=middle3">
 {% if code %}<script defer src="/static/vendor/livekit-client-2.26.3.umd.min.js"></script>{% endif %}
-<script defer src="/static/js/omulongo.js?v=seats2"></script></head>
+<script defer src="/static/js/omulongo.js?v=middle3"></script></head>
 <body data-code="{{ code }}"><main>
 <nav><a href="{{ '/games/omulongo' if code else '/games' }}">‹ {{ 'Lobby' if code else 'Games' }}</a><b>Nam<span>Vibe</span></b><button id="rules">Rules</button></nav>
 <div id="notice" role="alert" hidden></div>
@@ -46,7 +46,8 @@
 <p><b>Build</b> up to 10 with your card and loose cards or an unlocked build. Keep a physical card matching the result. A build containing that rank is locked against increases.</p>
 <p><b>Support</b> your team’s build with the same number or another combination equal to it. For example, add 2 and a loose 4 to your partner’s 6. <b>Drop + support</b> plays your card separately while loose numbers reinforce the build.</p>
 <p>Select the opposing Home to use only the exposed card. <b>Restore</b> matches it with your card or your card plus loose numbers. Your team must still hold the target. After building you can take matching exposed cards one at a time.</p>
-<p><b>Double</b> uses both matching cards from your hand with the matching top of the opposing Home. They stay beside Home. Until you spend a later turn settling them you can eat or drop, but cannot build.</p>
+<p><b>Remove to middle</b> · With two or three matching number cards, select the opposing Home and choose one matching hand card. Both cards form a locked, face-up build. With three 10s, you keep the other two.</p>
+<p><b>Remove with a pair</b> uses both matching cards from your hand with the matching top of the opposing Home. They stay beside Home. Until you spend a later turn settling them you can eat or drop, but cannot build.</p>
 <p><b>Hold</b> during a numeric capture reserves the pile for a partner holding the matching rank until their next turn. Arrange your capture from bottom to top, keeping a matching rank on top. Only the top is exposed.</p>
 <p>Turns last 60 seconds. At timeout a move is played for you. In an online match keep a table open for timed moves. Use Lobby to return within 12 hours.</p>
 <h2>Points</h2><p>Each Ace 1 · 10♦ 2 · 2♠ 1 · seven or more spades 1 · most cards 1. The last team to eat receives all remaining table cards. The higher score wins. Tied card counts award neither side the majority point.</p>

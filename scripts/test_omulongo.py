@@ -143,3 +143,27 @@ def test_numeric_pair_restores_while_preserving_second_eight():
     assert g["hands"][0]==[20] and g["table"][0]["locked"]
     play(g,"take")
     assert g["homes"][1]==[] and g["turn"]==1
+
+
+@pytest.mark.parametrize("held",[[9,35],[9,35,48]])
+def test_remove_one_selected_ten_to_middle(held):
+    g=game()
+    g["hands"][0]=held.copy()
+    g["homes"][1]=[0,22]
+    play(g,"remove",35,steal=True)
+    assert g["hands"][0]==[c for c in held if c!=35]
+    assert g["homes"][1]==[0] and not g["temp"][0]
+    for viewer in range(4):
+        data=o.view(g,viewer,[],11)
+        assert data["table"]==[dict(value=10,owner=0,locked=True,cards=[35,22])]
+        assert data["homes"][1]==dict(count=1,top=0)
+    assert g["turn"]==1
+
+
+def test_three_tens_cannot_accidentally_park_two():
+    g=game()
+    g["hands"][0]=[9,35,48]
+    g["homes"][1]=[22]
+    play(g,"double",9,steal=True)
+    assert g["hands"][0]==[35,48] and not g["temp"][0]
+    assert g["table"][0]["cards"]==[9,22]
