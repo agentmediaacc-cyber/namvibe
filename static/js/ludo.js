@@ -156,12 +156,30 @@ function chime(notes){
 }
 function unlockAudio(){if(!sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}}
 function tick(){if(!sound||!audio||audio.state!=='running')return;const t=audio.currentTime,b=audio.createBuffer(1,Math.floor(audio.sampleRate*.055),audio.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/d.length*8);const n=audio.createBufferSource(),f=audio.createBiquadFilter(),v=audio.createGain();n.buffer=b;f.type='lowpass';f.frequency.value=1800;v.gain.value=.22;n.connect(f).connect(v).connect(audio.destination);n.start(t)}
-function rolling(){clearInterval(rollTimer);$('die').classList.add('rolling');tick();rollTimer=setInterval(()=>{face(1+Math.floor(Math.random()*6));tick()},55)}
+function rolling(){
+  clearInterval(rollTimer);
+  $('die').classList.add('rolling');
+  tick();rollTimer=setInterval(tick,85);
+}
 function stopRolling(){clearInterval(rollTimer);$('die').classList.remove('rolling')}
+const sides=[[0,0],[0,90],[90,0],[-90,0],[0,-90],[0,180]];
 function face(value){
-  const pips=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][value];
-  const box=$('die');box.replaceChildren();
-  for(let i=0;i<9;i++)box.append(el('i','',pips.includes(i)?'':'off'));
+  const box=$('die');
+  if(!box.firstChild){
+    const cube=el('div','','cube');
+    sides.forEach(([x,y],index)=>{
+      const side=el('div','','cube-side');
+      side.style.transform='rotateX('+x+'deg) rotateY('+y+'deg) translateZ(var(--half))';
+      const pips=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][index];
+      for(let i=0;i<9;i++)side.append(el('i','',pips.includes(i)?'':'off'));
+      cube.append(side);
+    });
+    box.append(cube);
+    box.removeAttribute('aria-hidden');box.setAttribute('role','img');
+  }
+  const [x,y]=sides[value-1];
+  box.firstChild.style.transform='rotateX(-12deg) rotateY(15deg) rotateY('+(-y)+'deg) rotateX('+(-x)+'deg)';
+  box.setAttribute('aria-label','Die showing '+value);
 }
 function dice(value){stopRolling();face(value);
 }
@@ -182,7 +200,8 @@ function render(g){
   }
   $('entry').hidden=true;$('game').hidden=false;
   const old=current;current=g;
-  ends=Date.now()+(g.deadline-g.now)*1000;
+  if(!g.bots||old?.revision!==g.revision)
+    ends=Date.now()+(g.bots?15:Math.min(15,g.deadline-g.now))*1000;
   if(!old||JSON.stringify(old.messages)!==JSON.stringify(g.messages))chat(g.messages);
   if(old&&old.revision===g.revision)return;
   clearTimeout(aiTimer);
@@ -259,15 +278,15 @@ function scheduleAI(){
 }
 function clock(){
   if(!current)return;
-  if(current.bots){
-    $('clockBar').hidden=true;
-    $('clock').textContent=current.phase!=='playing'?'':current.turn===current.me?'Take your time':current.die?'Choosing a piece…':'Rolling…';
-    return;
-  }
+  const playing=current.phase==='playing';
+  const bot=current.bots&&current.turn!==current.me;
   const left=Math.max(0,Math.ceil((ends-Date.now())/1000));
-  $('clock').textContent=current.phase==='playing'?left+'s remaining':'';
-  $('clockBar').hidden=current.phase!=='playing';$('clockBar').value=Math.min(60,left);
-  if(!left&&current.phase==='playing'&&!document.hidden&&!pending&&!reading)act('timeout');
+  $('clockBar').hidden=!playing||!!bot;
+  $('clockBar').value=left;
+  $('clock').classList.toggle('urgent',playing&&!bot&&left<=5);
+  $('clock').textContent=!playing?'':bot?(current.die?'Choosing a token…':'Rolling…'):
+    left?left+'s to '+(current.die?'move':'roll')+' · Auto at 0':'Playing automatically…';
+  if(!left&&playing&&!bot&&!document.hidden&&!pending&&!reading&&!(current.bots&&$('help').open))act('timeout');
 }
 async function poll(){
   if(pending||reading||document.hidden)return;
@@ -284,7 +303,7 @@ async function poll(){
 async function act(action,extra={}){
   if(pending||(reading&&action==='auto'))return;
   pending=true;epoch++;
-  const isRoll=action==='roll'||(action==='auto'&&!current?.die);
+  const isRoll=action==='roll'||((action==='auto'||action==='timeout')&&!current?.die);
   // Run the minimum spin alongside the request so slow responses add no extra wait.
   const spin=isRoll?new Promise(resolve=>setTimeout(resolve,220)):null;
   if(isRoll){rolling();$('action').disabled=true;}
@@ -293,6 +312,7 @@ async function act(action,extra={}){
     if(spin)await spin;
     render(data);
     if(action==='chat')$('send').reset();
+    if(action==='timeout'&&data.deadline>data.now&&ends<=Date.now())ends=Date.now()+1000;
   }catch(e){problem(e);ends=Date.now()+4000;setTimeout(poll,250);if(action==='auto')scheduleAI()}
   finally{if(isRoll){stopRolling();face(current?.last||6);$('action').disabled=false;}pending=false}
 }
@@ -340,7 +360,7 @@ if(!code){
   $('send').onsubmit=e=>{e.preventDefault();act('chat',{message:e.target.elements.message.value})};
   $('emotes').onclick=e=>{if(e.target.tagName==='BUTTON')act('chat',{message:e.target.textContent})};
   $('mute').onclick=()=>{const box=$('conversation');box.hidden=!box.hidden;$('mute').textContent=box.hidden?'Show chat':'Hide chat'};
-  setInterval(clock,1000);
+  setInterval(clock,250);
 }
 document.addEventListener('visibilitychange',poll);
 poll();setInterval(()=>{if(!current?.bots||failure)poll()},code?2200:14000);

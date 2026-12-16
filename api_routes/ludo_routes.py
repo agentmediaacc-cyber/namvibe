@@ -161,12 +161,14 @@ def room(code):
             elif action=="leave" and phase=="playing":
                 ludo.forfeit(g,seat,now)
                 g["event"]=name+" left the race"
+            elif action=="timeout" and expected!=g["revision"]:
+                return snapshot(db,uid,code,members,g,public)
             elif expected!=g["revision"] and not same_finish:
                 return {"error":"Table changed. Check the latest turn."},409
             elif action=="auto":
                 ludo.auto_play(g,now)
                 ludo.react(g)
-            elif not solo and ludo.timeout(g,now):
+            elif (not solo or action=="timeout") and ludo.timeout(g,now):
                 pass
             elif action=="timeout":
                 return snapshot(db,uid,code,members,g,public)
@@ -180,7 +182,7 @@ def room(code):
                     g["pieces"]=4
                     ludo.start(g,len(members)+solo,now)
             elif action in ("roll","move"):
-                ludo.play(g,seat,action,request.form.get("piece",type=int),now)
+                ludo.human_play(g,seat,action,request.form.get("piece",type=int),now)
                 g["event"]=name+" · "+g["event"]
                 ludo.react(g)
             else:

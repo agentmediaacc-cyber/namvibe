@@ -4,7 +4,7 @@ import secrets
 START = (0, 26, 13, 39)
 SAFE = frozenset((0, 8, 13, 21, 26, 34, 39, 47))
 HOME = 56
-TURN = 60
+TURN = 15
 
 
 class RuleError(ValueError):
@@ -65,14 +65,27 @@ def timeout(g,now):
     if g["phase"]!="playing" or now<g["deadline"]:
         return False
     seat=g["turn"]
-    g["misses"][seat]+=1
-    if g["misses"][seat]>=2:
-        forfeit(g,seat,now)
-        g["event"]="Player timed out and left the race"
-    else:
-        advance(g,now)
-        g["event"]="Time’s up · turn skipped"
+    if g.get("bots") and seat:
+        return False
+    if not g["die"]:
+        play(g,seat,"roll",None,now)
+    if g["die"]:
+        piece=secrets.choice(legal(g))
+        play(g,seat,"move",piece,now)
+        g["event"]=f"Token {piece+1} · "+g["event"]
+    g["event"]="Auto · "+(f"Rolled {g['last']} · " if not g["event"].startswith("Rolled") else "")+g["event"]
     return True
+
+
+def human_play(g,seat,action,piece,now):
+    play(g,seat,action,piece,now)
+    if action!="roll" or not 1<=g["die"]<=5:
+        return
+    active=[j for j,pos in enumerate(g["positions"][seat]) if 0<=pos<HOME]
+    if len(active)==1 and active[0] in legal(g):
+        j=active[0]
+        play(g,seat,"move",j,now)
+        g["event"]=f"Rolled {g['last']} · Token {j+1} · "+g["event"]
 
 
 def play(g,seat,action,piece,now):

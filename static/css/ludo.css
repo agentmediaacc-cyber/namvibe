@@ -54,8 +54,6 @@ small,.hint{color:var(--dim);font-size:13px;display:block}
 .pawn.playable{outline:3px solid white;box-shadow:0 0 0 5px #5b2598,0 4px 14px #221546;z-index:3}
 .console{padding:13px;display:flex;align-items:center;gap:12px;border-radius:18px}
 .turn{min-width:0;flex:1;overflow-wrap:anywhere}.console button{width:auto;max-width:42%}
-.die{width:51px;aspect-ratio:1;flex:none;background:white;border-radius:14px;box-shadow:0 4px 0 #beb6d5;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3px;padding:8px}
-.die i{background:#38274f;border-radius:50%}.die i.off{opacity:0}
 #choices,#emotes{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}#choices button{flex:1;padding:7px;font-size:14px}#emotes button{padding:6px 10px;font-size:15px}
 #messages{height:235px;overflow:auto;padding:10px 0;overscroll-behavior:contain;color:var(--dim);font-size:14px;overflow-wrap:anywhere}
 #messages b{color:var(--mint)}#messages p,.hint{margin:6px 0}
@@ -74,14 +72,10 @@ small,.hint{color:var(--dim);font-size:13px;display:block}
 @media(max-width:380px){.opponents span{font-size:14px;padding:12px 9px}.poster p{font-size:13px}.solo #players{gap:3px}.solo #players .player{font-size:12px}}
 
 /* Classic dice and active seat */
-.die{width:64px;padding:10px;gap:5px;border:1px solid #ddd;background:linear-gradient(145deg,#fff 35%,#e9e5df);border-radius:12px;box-shadow:0 5px 0 #aaa39b,0 8px 12px #0006}
-.die i{background:#171717;box-shadow:inset 0 1px 2px #0008}
 .yard{position:relative}
 .yard.active-yard{outline:3px solid white;outline-offset:-4px;box-shadow:inset 0 0 20px white,0 0 12px var(--c);z-index:1}
 .yard-label{position:absolute;top:2%;font-size:clamp(7px,1.5vw,11px);font-weight:900;color:#171717;background:#fff;border-radius:5px;padding:1px 5px}
 .player.up{background:color-mix(in srgb,var(--c) 25%,#24203d);box-shadow:inset 0 0 8px var(--c)}
-@media(prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .16s linear infinite}@keyframes tumble{0%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}50%{transform:perspective(180px) rotateX(35deg) rotateZ(14deg) translateY(-5px)}100%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}}}
-@media(max-width:760px){.die{width:49px;padding:7px;gap:4px}}
 
 /* Premium arena */
 #game{align-items:start}
@@ -134,3 +128,21 @@ body[data-skin=dune]{background:radial-gradient(ellipse at top left,#633447,#211
 .classic small{display:block;margin-top:4px}
 #choices button{flex:1 0 21%;min-width:0;overflow-wrap:anywhere}
 @media(max-width:520px){#choices button{flex-basis:45%}}
+#die{--half:clamp(17px,5.1vw,24px);width:calc(var(--half)*2);aspect-ratio:1;flex:none;position:relative;perspective:310px;margin:9px}
+#die:before{content:"";position:absolute;inset:87% -12% -24%;background:#07041d99;filter:blur(4px);border-radius:50%}
+.cube,.cube-side{position:absolute;inset:0;transform-style:preserve-3d}
+.cube-side{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:9%;padding:13%;border-radius:15%;background:linear-gradient(140deg,#fff,#ece8dd);box-shadow:inset 0 0 0 1px #0002,inset 0 -2px 4px #453d502e;backface-visibility:hidden}
+.cube-side i{background:radial-gradient(circle at 65% 75%,#393445,#090817);border-radius:50%;box-shadow:0 1px 0 white,inset 0 1px 2px #000a}
+.cube-side i.off{visibility:hidden}
+.cube-side:first-child i{background:#d52342;scale:1.26}
+#clock{font-weight:700;font-variant-numeric:tabular-nums}
+#clock.urgent{color:#ff9c9c}
+#clock.urgent+#clockBar{accent-color:#ff7979}
+@media(prefers-reduced-motion:no-preference){
+  .rolling .cube{animation:castDie .32s linear infinite}
+  @keyframes castDie{
+    from{transform:translateY(0) rotateX(-12deg) rotateY(15deg)}
+    50%{transform:translateY(-8px) rotateX(168deg) rotateY(195deg)}
+    to{transform:translateY(0) rotateX(348deg) rotateY(375deg)}
+  }
+}
