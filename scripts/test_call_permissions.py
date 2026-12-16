@@ -4,6 +4,21 @@ import pytest
 from conftest import _ensure_test_user
 
 
+@pytest.fixture
+def signing_secret(monkeypatch):
+    """Exercise the real token signer offline without production credentials."""
+    import secrets
+    from services import livekit_service as livekit
+
+    secret = secrets.token_hex(32)
+    monkeypatch.setattr(livekit, "_LIVEKIT_API_KEY", secrets.token_hex(12))
+    monkeypatch.setattr(livekit, "_LIVEKIT_API_SECRET", secret)
+    monkeypatch.setattr(livekit, "_LIVEKIT_URL", "https://livekit.invalid")
+    monkeypatch.setattr(livekit, "_LIVEKIT_WS_URL", "wss://livekit.invalid")
+    monkeypatch.setattr(livekit, "_ready", True)
+    return secret
+
+
 class TestCallPermissions:
     def _u(self, name):
         from app import app
@@ -75,7 +90,7 @@ class TestCallPermissions:
             cid = self._make(conn, a, b)
             assert cancel_call(conn, b, cid)["error"] == "not_owner"
 
-    def test_token_requires_active_member(self):
+    def test_token_requires_active_member(self, signing_secret):
         from app import app, _db
         from services.call_service import create_call, end_call, get_call_token
         a = self._u("cp_tok_a")
@@ -95,7 +110,7 @@ class TestCallPermissions:
             result = get_call_token(conn, a, cid)
             assert result["error"] == "call_not_active"
 
-    def test_token_does_not_include_secrets(self):
+    def test_token_does_not_include_secrets(self, signing_secret):
         from app import app, _db
         from services.call_service import create_call, get_call_token
         a = self._u("cp_se_a")
@@ -105,6 +120,7 @@ class TestCallPermissions:
             cid = self._make(conn, a, b)
             result = get_call_token(conn, a, cid)
             assert result["ok"]
+            assert signing_secret not in str(result)
             payload = result["token"]
             import os
             for secret in ("LIVEKIT_API_SECRET",):
