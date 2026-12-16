@@ -61,3 +61,14 @@ small,.hint{color:var(--dim);font-size:13px;display:block}
 #messages b{color:var(--mint)}#messages p,.hint{margin:6px 0}
 @media(prefers-reduced-motion:no-preference){.playable{animation:bob 1s ease-in-out infinite alternate}.rolled{animation:spin .36s ease-out}@keyframes bob{to{outline-color:#ffef6a;box-shadow:0 0 0 6px #542590,0 0 14px 6px #fffb}}@keyframes spin{from{transform:rotate(-180deg) scale(.7)}}}
 @media(max-width:760px){main{max-width:560px;padding:0 12px 42px}.arena{grid-template-columns:minmax(0,1fr);gap:14px}header{padding:10px 0}header button,.line button{padding:9px}section{padding:16px}.poster{min-height:186px}.poster p{font-size:14px;max-width:46%}.poster small{font-size:10px}.poster h1{font-size:44px}.stars{display:none}#sample{width:44%;right:-4%;top:21%;bottom:auto;border-width:4px;gap:0}#sample .pawn{font-size:0;border-width:1px;box-shadow:none}#sample .tile{font-size:7px}#sample .goal{font-size:11px}.console{gap:8px;padding:10px}.turn strong{font-size:14px}.turn small{font-size:12px}#messages{height:155px}.console button{padding:10px}.die{width:43px}.pawn{border-width:1px}.player{padding:5px}#board{border-width:5px}}
+
+.opponents{margin-bottom:12px}
+#solo:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;margin-bottom:12px;border-radius:16px;background:#15142c}
+#solo label{font-size:13px;color:var(--dim);min-width:0}
+#solo small{grid-column:1/-1;color:var(--mint)}
+#solo select{display:block;font:600 15px system-ui;color:#fff;background:#342e50;border:1px solid #554a7b;border-radius:12px;width:100%;margin-top:5px;min-height:44px;padding:5px}
+#solo:not([hidden])~#create{margin-top:14px}
+.solo #players .player b{display:inline-block;vertical-align:middle;width:10px;height:10px;border-radius:50%;background:var(--c);font-size:0;color:transparent}
+.solo #messages{height:145px}
+.solo #clock{color:var(--mint)}
+@media(max-width:380px){.opponents span{font-size:14px;padding:12px 9px}.poster p{font-size:13px}.solo #players{gap:3px}.solo #players .player{font-size:12px}}

@@ -93,3 +93,48 @@ def test_random_games_terminate(count):
             if g["die"]:
                 ludo.play(g,g["turn"],"move",rng.choice(ludo.legal(g)),now)
     assert g["winner"] is not None and g["positions"][g["winner"]]==[56]*4
+
+@pytest.mark.parametrize("count",[1,2,3])
+@pytest.mark.parametrize("level",["easy","smart","expert"])
+def test_solo_completion(count,level):
+    import random
+    rng=random.Random(count)
+    g=ludo.new_game(4)
+    with patch.object(ludo.secrets,"randbelow",side_effect=rng.randrange):
+        ludo.solo(g,count,level,0)
+        for now in range(5000):
+            if g["phase"]=="finished":
+                break
+            if g["turn"]:
+                ludo.auto_play(g,now)
+            elif g["die"]:
+                ludo.play(g,0,"move",rng.choice(ludo.legal(g)),now)
+            else:
+                ludo.play(g,0,"roll",None,now)
+    assert g["phase"]=="finished" and g["positions"][g["winner"]]==[56]*4
+
+
+def test_expert_capture_and_home():
+    g=ludo.new_game(4)
+    ludo.solo(g,1,"expert",0)
+    g.update(turn=1,die=3,positions=[[35,-1,-1,-1],[6,1,2,3]])
+    assert ludo.choose(g)==0
+    ludo.auto_play(g,10)
+    assert g["positions"][0][0]==-1
+    g.update(turn=1,die=3,positions=[[35,-1,-1,-1],[6,53,2,3]])
+    assert ludo.choose(g)==1
+
+
+def test_solo_seat_enforcement():
+    g=ludo.new_game(1)
+    for count in (0,4):
+        with pytest.raises(ludo.RuleError):
+            ludo.solo(g,count,"expert",0)
+    with pytest.raises(ludo.RuleError):
+        ludo.solo(g,1,"bad",0)
+    ludo.solo(g,2,"easy",0)
+    g["turn"]=0
+    with pytest.raises(ludo.RuleError):
+        ludo.auto_play(g,1)
+    with pytest.raises(ludo.RuleError):
+        ludo.auto_play(table(),1)

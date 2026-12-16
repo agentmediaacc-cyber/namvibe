@@ -109,3 +109,90 @@ def play(g,seat,action,piece,now):
                     tokens[i]=-1
                     g["event"]="Capture! Back to the yard"
     advance(g,now,extra=d==6)
+
+
+# AI seats only exist inside a private game. They never become user accounts.
+RIVALS = ("AI Kito", "AI Nala", "AI Zuri")
+
+
+def solo(g, count, level, now):
+    if count not in (1,2,3) or level not in ("easy","smart","expert"):
+        raise RuleError("Choose one to three AI players and a difficulty.")
+    g.update(bots=count,level=level)
+    start(g,count+1,now)
+    g["messages"]=[[RIVALS[0],"Let’s play! 🎲"]]
+
+
+def danger(g, seat, pos):
+    """Count opposing pieces within a single throw behind an exposed square."""
+    tile=(START[seat]+pos)%52
+    if not 0<=pos<=50 or tile in SAFE:
+        return 0
+    count=0
+    for rival,row in enumerate(g["positions"]):
+        if rival==seat or rival in g["out"]:
+            continue
+        target=(tile-START[rival])%52
+        count+=sum(0<=p<target<=50 and target-p<=6 for p in row)
+    return count
+
+
+def value(g, seat, piece):
+    old=g["positions"][seat][piece]
+    new=0 if old==-1 else old+g["die"]
+    if new==HOME:
+        return 200
+    tile=(new+START[seat])%52
+    # Kito chases captures, Nala protects pieces and Zuri pushes for home.
+    attack,defence,race=((1.5,.8,1),(.9,1.6,1),(1,1,1.6))[seat-1]
+    points=race*(new/5+(25 if old<51<=new else 0))
+    if old<0:
+        points+=22
+    if tile in SAFE and new<=50:
+        points+=14*defence
+    elif new<=50:
+        for rival,row in enumerate(g["positions"]):
+            if rival!=seat and rival not in g["out"]:
+                points+=attack*sum(50+p for p in row if 0<=p<=50 and (START[rival]+p)%52==tile)
+    risk=12 if g["level"]=="smart" else 25
+    return points+defence*risk*(danger(g,seat,old)-danger(g,seat,new))
+
+
+def choose(g):
+    options=legal(g)
+    if not options:
+        raise RuleError("No move available.")
+    if g["level"]=="easy" or (g["level"]=="smart" and secrets.randbelow(6)==0):
+        return secrets.choice(options)
+    scores={p:value(g,g["turn"],p) for p in options}
+    best=max(scores.values())
+    return secrets.choice([p for p,s in scores.items() if s==best])
+
+
+def auto_play(g,now):
+    seat=g["turn"]
+    if not g.get("bots") or not seat or g["phase"]!="playing":
+        raise RuleError("It isn’t an AI turn.")
+    if g["die"]:
+        play(g,seat,"move",choose(g),now)
+    else:
+        play(g,seat,"roll",None,now)
+    g["event"]=RIVALS[seat-1]+" · "+g["event"]
+
+
+def react(g):
+    if not g.get("bots"):
+        return
+    event=g["event"]
+    speaker=secrets.choice(RIVALS[:g["bots"]])
+    if g["phase"]=="finished":
+        text="Good game! 👏" if g["winner"]==0 else "That was fun! Rematch? 🎲"
+    elif "Capture!" in event:
+        text=secrets.choice(("Ouch! 😅","Back to the yard!","What a move 🔥"))
+    elif "Home!" in event:
+        text="One more home! 👏"
+    elif "Rolled 6" in event and secrets.randbelow(3)==0:
+        text="Six! 🔥"
+    else:
+        return
+    g["messages"]=(g["messages"]+[[speaker,text]])[-40:]

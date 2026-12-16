@@ -6,7 +6,7 @@ const colors=['#ff758b','#78acff','#5cdeb4','#ffcd56'];
 const names=['Coral','Blue','Mint','Gold'];
 const corners=[0,2,1,3];
 const token=document.querySelector('meta[name=csrf-token]').content;
-let current, pending=false, reading=false, epoch=0, ends=0, messageTimer, failure=false;
+let aiTimer, current, pending=false, reading=false, epoch=0, ends=0, messageTimer, failure=false;
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n};
 const paint=(n,i)=>n.style.setProperty('--c',colors[i]);
 function notice(text){
@@ -83,10 +83,10 @@ function problem(err){notice(err.name==='AbortError'||err instanceof TypeError?'
 function lobby(data){
   $('rooms').replaceChildren();
   if(!data.rooms.length)$('rooms').textContent='No open tables yet. Start one and invite friends.';
-  for(const [id,host,phase,pieces,count,mine,open] of data.rooms){
-    const a=el('a',(mine?'Open':'Join')+' · @'+host+' →');
+  for(const [id,host,phase,pieces,count,mine,open,bots] of data.rooms){
+    const a=el('a',bots?'NamVibe AI · '+bots+' opponent'+(bots==='1'?'':'s')+' →':(mine?'Open':'Join')+' · @'+host+' →');
     a.href='/games/ludo/'+id;
-    a.append(el('small',[pieces==='1'?'Quick':'Classic',count+'/4',phase,open?'Public':'Invite only'].join(' · ')));
+    a.append(el('small',[pieces==='1'?'Quick':'Classic',bots?'Solo':count+'/4',phase,open?'Public':'Invite only'].join(' · ')));
     $('rooms').append(a);
   }
 }
@@ -116,6 +116,15 @@ function render(g){
   ends=Date.now()+(g.deadline-g.now)*1000;
   if(!old||JSON.stringify(old.messages)!==JSON.stringify(g.messages))chat(g.messages);
   if(old&&old.revision===g.revision)return;
+  clearTimeout(aiTimer);
+  if(g.bots){
+    document.body.classList.add('solo');
+    $('chatTitle').textContent='AI reactions';
+    $('send').hidden=true;
+    $('hint').textContent='Solo · '+g.level+' difficulty. These are computer players. Return to Lobby to pause. Resume within 12 hours.';
+    $('leave').textContent='End';
+    if(g.phase==='playing'&&g.turn!==g.me)scheduleAI();
+  }
   const playing=g.phase==='playing',waiting=g.phase==='waiting',mine=g.turn===g.me;
   $('invite').hidden=!waiting;$('leave').hidden=g.phase==='finished'||g.out.includes(g.me);
   $('players').replaceChildren();
@@ -145,13 +154,25 @@ function render(g){
     }
   }else{
     $('turn').textContent=g.winner===g.me?'You won!':g.names[g.winner]+' won!';
-    $('event').textContent=g.again.length+' of '+g.names.length+' ready for another game';
+    $('event').textContent=g.bots?'Play again with the same opponents':g.again.length+' of '+g.names.length+' ready for another game';
     if(!g.again.includes(g.me))set('Rematch','again');
   }
   clock();
 }
+function scheduleAI(){
+  clearTimeout(aiTimer);
+  aiTimer=setTimeout(()=>{
+    if(!current?.bots||current.phase!=='playing'||current.turn===current.me)return;
+    if(document.hidden||pending||reading||$('help').open){scheduleAI();return}
+    act('auto');
+  },(current.die?700:980)+Math.random()*600);
+}
 function clock(){
   if(!current)return;
+  if(current.bots){
+    $('clock').textContent=current.phase!=='playing'?'':current.turn===current.me?'Take your time':current.die?'Choosing a piece…':'Rolling…';
+    return;
+  }
   const left=Math.max(0,Math.ceil((ends-Date.now())/1000));
   $('clock').textContent=current.phase==='playing'?left+'s remaining':'';
   if(!left&&current.phase==='playing'&&!document.hidden&&!pending&&!reading)act('timeout');
@@ -175,11 +196,20 @@ async function act(action,extra={}){
     const data=await api('/'+code,{action,revision:current?.revision,...extra});
     render(data);
     if(action==='chat')$('send').reset();
-  }catch(e){problem(e);ends=Date.now()+4000;setTimeout(poll,250)}
+  }catch(e){problem(e);ends=Date.now()+4000;setTimeout(poll,250);if(action==='auto')scheduleAI()}
   finally{pending=false}
 }
 if(!code){
   draw($('sample'),{positions:[[4,-1,18,-1],[-1,8,-1,32],[2,-1,11,25],[-1,0,13,-1]],out:[]},true);
+  function mode(){
+    const fields=$('make').elements;
+    const ai=fields.mode.value==='solo';
+    $('solo').hidden=!ai;fields.bots.disabled=!ai;
+    fields.open.disabled=ai;fields.open.closest('label').hidden=ai;
+    $('create').textContent=ai?'Play NamVibe AI':'Create room';
+    $('rivals').textContent=['Kito hunts captures','Nala defends','Zuri races home'].slice(0,Number(fields.bots.value)).join(' · ');
+  }
+  $('make').onchange=mode;mode();
   $('make').onsubmit=async e=>{
     e.preventDefault();if(pending)return;pending=true;
     try{const room=await api('',new FormData(e.target));location.assign('/games/ludo/'+room.code)}
@@ -193,7 +223,7 @@ if(!code){
   $('refresh').onclick=poll;
 }else{
   $('join').onclick=()=>act('join');
-  $('leave').onclick=()=>{if(confirm('Leave this table? During a game this forfeits your place.'))act('leave')};
+  $('leave').onclick=()=>{if(confirm(current?.bots?'End this solo game? Use Lobby to pause instead.':'Leave this table? During a game this forfeits your place.'))act('leave')};
   $('invite').onclick=async()=>{
     try{
       if(navigator.share)await navigator.share({title:'Play NamVibe Ludo',url:location.href});
@@ -206,5 +236,5 @@ if(!code){
   setInterval(clock,1000);
 }
 document.addEventListener('visibilitychange',poll);
-poll();setInterval(poll,code?2200:14000);
+poll();setInterval(()=>{if(!current?.bots||failure)poll()},code?2200:14000);
 })();

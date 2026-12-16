@@ -1,6 +1,5 @@
 """Private, server-authoritative Ludo tables shared by all app workers."""
 import secrets
-import string
 import time
 
 from flask import Blueprint, abort, redirect, render_template, request, session
@@ -65,13 +64,18 @@ def lobby():
             if not _rate_check("ludo-create",6,60):
                 abort(429)
             g=ludo.new_game(request.form.get("pieces",type=int))
+            bots=request.form.get("bots","0")
+            if bots not in ("0","1","2","3"):
+                raise ludo.RuleError("Invalid player count.")
+            if bots!="0":
+                ludo.solo(g,int(bots),request.form.get("level","smart"),int(time.time()))
             db.execute("DELETE FROM ludo_rooms WHERE updated_at < clock_timestamp()-interval '12 hours'")
             code="".join(secrets.choice(ALPHABET) for _ in range(8))
             db.execute("INSERT INTO ludo_rooms(code,public,members,game) VALUES(%s,%s,%s,%s)",
-                       (code,request.form.get("open")=="yes",[uid],Jsonb(g)))
+                       (code,bots=="0" and request.form.get("open")=="yes",[uid],Jsonb(g)))
             return {"code":code},201
         rooms=db.execute(f"""SELECT r.code,u.username,r.game->>'phase',r.game->>'pieces',
-            cardinality(r.members),%s=ANY(r.members),r.public
+            cardinality(r.members),%s=ANY(r.members),r.public,r.game->>'bots'
             FROM ludo_rooms r JOIN users u ON u.id=r.members[1]
             WHERE r.{RECENT} AND (%s=ANY(r.members) OR
                 (r.public AND r.game->>'phase'='waiting' AND cardinality(r.members)<4
@@ -85,7 +89,7 @@ def lobby():
 def snapshot(db,uid,code,members,g,public):
     names=dict(db.execute("SELECT id,username FROM users WHERE id=ANY(%s)",(members,)).fetchall())
     return dict(g,code=code,public=public,me=members.index(uid),now=int(time.time()),
-                legal=ludo.legal(g),names=[names.get(i,"Former player") for i in members])
+                legal=ludo.legal(g),names=[names.get(i,"Former player") for i in members]+list(ludo.RIVALS[:g.get("bots",0)]))
 
 
 @bp.route("/api/ludo/<code>",methods=["GET","POST"])
@@ -106,6 +110,9 @@ def room(code):
         if not can_share(db,uid,members):
             return {"error":"This room is unavailable."},403
         now=int(time.time())
+        solo=g.get("bots",0)
+        if solo and uid not in members:
+            abort(403)
         if uid not in members:
             if g["phase"]!="waiting" or len(members)>=4:
                 return {"error":"The table is full or the game has started."},409
@@ -125,6 +132,9 @@ def room(code):
             # even when another player voted during the last poll interval.
             same_finish=(phase=="finished" and action=="again" and
                          g["revision"]-len(g["again"])<=expected<=g["revision"])
+            if solo and action=="leave":
+                db.execute("DELETE FROM ludo_rooms WHERE code=%s",(code,))
+                return {"left":True}
             if action=="chat":
                 msg=" ".join(request.form.get("message","").split())
                 if not 1<=len(msg)<=160 or not _rate_check("ludo-chat",18,30):
@@ -141,7 +151,10 @@ def room(code):
                 g["event"]=name+" left the race"
             elif expected!=g["revision"] and not same_finish:
                 return {"error":"Table changed. Check the latest turn."},409
-            elif ludo.timeout(g,now):
+            elif action=="auto":
+                ludo.auto_play(g,now)
+                ludo.react(g)
+            elif not solo and ludo.timeout(g,now):
                 pass
             elif action=="timeout":
                 return snapshot(db,uid,code,members,g,public)
@@ -152,10 +165,11 @@ def room(code):
                     return snapshot(db,uid,code,members,g,public)
                 g["again"].append(seat)
                 if len(g["again"])==len(members):
-                    ludo.start(g,len(members),now)
+                    ludo.start(g,len(members)+solo,now)
             elif action in ("roll","move"):
                 ludo.play(g,seat,action,request.form.get("piece",type=int),now)
                 g["event"]=name+" · "+g["event"]
+                ludo.react(g)
             else:
                 raise ludo.RuleError("That action is unavailable.")
         if action!="chat":
