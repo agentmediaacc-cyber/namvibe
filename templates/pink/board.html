@@ -1,9 +1,9 @@
 {% if show.phase=='live' %}
-<section class="pf-board"><a href="/pink-friday">Pink Friday · {{ 'On air' if show.on else 'Waiting for host video' }}</a>
-{% if show.on %}
+<section class="pf-board" {% if show.host==uid %}data-host-round{% endif %}><a href="/pink-friday">Pink Friday · {{ 'On air' if show.on else 'Waiting for host video' }}</a>
+{% if show.on %}<p>{{ show.audience }} watching · Vote for a player to match with the lead. One vote per viewer. The contestants decide.</p>
 <div class="pf-lineup">{% for id,name,region,role,confirmed,decision in people if confirmed %}
 <div class="pf-person {{ decision or '' }}"><span aria-hidden="true">{{ '★' if role=='lead' else '✧' if decision=='pop' else '🎈' }}</span>
-<strong>@{{ name }}</strong><small>{{ region }}</small><b>{{ 'Lead' if role=='lead' else 'Popped' if decision=='pop' else 'Kept' if decision=='keep' else 'Deciding' }}</b></div>{% endfor %}</div>
+<strong>@{{ name }}</strong><small>{{ region }}</small><b>{{ 'Lead' if role=='lead' else 'Popped' if decision=='pop' else 'Kept' if decision=='keep' else 'Deciding' }}</b>{% if role=='player' and decision!='pop' %}<small>{{ votes.get(id,0) }} votes</small>{% if uid and uid!=show.host and not (mine and mine.confirmed) %}<button data-decision="vote" data-player="{{ id }}" data-show="{{ show.id }}">{{ '✓ Voted' if chosen==id else 'Vote' }}</button>{% endif %}{% endif %}</div>{% endfor %}</div>
 {% if mine and mine.confirmed and mine.role=='player' and mine.decision!='pop' %}
 <div class="pf-choices">{% if not mine.decision %}<button data-decision="keep" data-show="{{ show.id }}">♡ Keep mine</button>{% endif %}
 <button data-decision="pop" data-show="{{ show.id }}">Pop my balloon</button></div>

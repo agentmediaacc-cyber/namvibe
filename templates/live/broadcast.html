@@ -1,6 +1,6 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}Broadcast - {{ app_name }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/css/pink.css?v=pf1"><script src="/static/js/pink.js?v=pf1" defer></script><link rel="stylesheet" href="/static/css/live.css?v=rewards16">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/pink.css?v=pf2"><script src="/static/js/pink.js?v=pf2" defer></script><link rel="stylesheet" href="/static/css/live.css?v=rewards16">{% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Broadcast{% endblock %}
 {% block content %}
@@ -17,4 +17,4 @@
 </section>{% include 'live/partials/support.html' %}<details class="live-host-details"><summary>Guests <span id="live-guest-request-count" class="live-badge"></span></summary><form id="live-invite-form" class="live-chat-composer"><input id="live-invite-username" class="live-chat-composer__input" placeholder="Username" aria-label="Guest username"><button class="live-chat-composer__send" type="submit">Invite</button></form><div id="live-guest-list" class="live-guest-list"></div></details><details class="live-host-details"><summary>Moderators</summary><form id="live-mod-form" class="live-chat-composer"><input id="live-mod-username" class="live-chat-composer__input" placeholder="Username" aria-label="Moderator username"><button class="live-chat-composer__send" type="submit">Add</button></form><div id="live-mod-list" class="live-guest-list"></div></details><details class="live-host-details"><summary>Bans</summary><div id="live-ban-list" class="live-guest-list"></div></details></aside>
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=pf1"></script><script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': true, 'my_role': 'host', 'my_status': 'joined'}, 'token': token, 'wsUrl': ws_url}|tojson }};</script>{% endblock %}
+{% block scripts %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=pf2"></script><script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': true, 'my_role': 'host', 'my_status': 'joined'}, 'token': token, 'wsUrl': ws_url}|tojson }};</script>{% endblock %}

@@ -584,8 +584,11 @@
         actions += '<button class="btn btn--outline btn--small" data-action="remove" data-uid="' + g.user_id + '">Remove</button>';
       }
       if (g.status === 'approved' || g.status === 'joined') {
-        actions += '<button class="btn btn--outline btn--small" data-action="mute" data-uid="' + g.user_id + '">' +
-          (g.is_muted ? 'Unmute' : 'Mute') + '</button>';
+        if(isHost && document.querySelector('[data-host-round]')){
+          for(const kind of ['audio','video']) actions+='<button class="btn btn--outline btn--small" data-action="cut-'+kind+'" data-uid="'+g.user_id+'">'+(kind==='audio'?'Mute mic':'Pause camera')+'</button>';
+        }
+        actions += '<button class="btn btn--outline btn--small" data-action="mute"  data-uid="' + g.user_id + '">' +
+          (g.is_muted ? 'Unmute chat' : 'Mute chat') + '</button>';
       }
       actions += '<button class="btn btn--outline btn--small" data-action="promote" data-uid="' + g.user_id + '">Mod</button>';
       actions += '<button class="btn btn--outline btn--small" data-action="ban" data-uid="' + g.user_id + '">Ban</button>';
@@ -658,7 +661,13 @@
       var uid = parseInt(btn.getAttribute('data-uid'), 10);
       var guestList = document.getElementById('live-guest-list');
       var row = btn.closest('.live-guest-row');
-      if (action === 'approve') {
+      if(action==='cut-audio'||action==='cut-video'){
+        btn.disabled=true;
+        setTimeout(()=>btn.disabled=false,10000);
+        api('/pink-friday/mute-track','POST',{target:uid,stream:Number(streamId),kind:action.slice(4)},r=>{
+          btn.disabled=false; showToast(r.ok?'Track muted':'Could not mute. Check the guest is on stage and publishing.');
+        });
+      } else if (action === 'approve') {
         api('/api/live/' + streamId + '/guests/' + uid + '/approve', 'POST', {}, refreshHostPanel);
       } else if (action === 'invite') {
         api('/api/live/' + streamId + '/invite', 'POST', { user_id: uid }, refreshHostPanel);
@@ -669,7 +678,7 @@
       } else if (action === 'unmod') {
         api('/api/live/' + streamId + '/moderators/' + uid, 'DELETE', {}, refreshHostPanel);
       } else if (action === 'mute') {
-        var muted = btn.textContent === 'Mute';
+        var muted = btn.textContent === 'Mute chat';
         api('/api/live/' + streamId + '/mute', 'POST', { user_id: uid, muted: muted }, refreshHostPanel);
       } else if (action === 'ban') {
         api('/api/live/' + streamId + '/ban', 'POST', { user_id: uid, duration_seconds: 3600 }, refreshHostPanel);

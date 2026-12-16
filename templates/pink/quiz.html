@@ -1,0 +1,22 @@
+<form method="post" data-quiz>{{ fields() }}
+<progress max="30" value="0" aria-label="Answered questions"></progress>
+<small data-progress>Preferences first · 30 questions</small>
+<div data-step>
+<label>Your region<select name="region" required><option value="">Choose your region</option>{% for region in regions if show.edition in ('National',region) %}<option>{{ region }}</option>{% endfor %}</select></label>
+<label>What are you looking for?<select name="goal" required><option value="">Choose a goal</option>{% for g in goals %}<option>{{ g }}</option>{% endfor %}</select></label>
+<div class="pf-age"><label>Minimum age<input type="number" name="min_age" min="18" max="110" required></label><label>Maximum age<input type="number" name="max_age" min="18" max="110" required></label></div>
+<label>Where can your match live?<select name="area" required><option value="">Choose distance</option><option value="all">Anywhere in Namibia</option><option value="local">My region only</option></select></label>
+<p>Your Dating preferences also apply. Everyone answers the same questions. Each answer counts equally. Closer answers give a higher similarity score.</p></div>
+{% for topic in topics %}{% set start=loop.index0*5 %}
+<div data-step><small>{{ loop.index }} / 6</small><h2>{{ topic }}</h2>
+{% for n in range(start,start+5) %}
+<fieldset><legend>{{ n+1 }}. {{ questions[n] }}</legend>
+<div class="pf-scale">{% for option in ['Strongly disagree','Disagree','Neutral','Agree','Strongly agree'] %}<label><input type="radio" required name="q{{ n }}" value="{{ loop.index }}" aria-label="{{ option }}"><span>{{ loop.index }}</span></label>{% endfor %}</div>
+<div class="pf-ends"><span>Strongly disagree</span><span>Strongly agree</span></div></fieldset>
+{% endfor %}</div>{% endfor %}
+<div data-step><h2>One last introduction</h2>
+<label>A little about you<textarea name="intro" maxlength="180" required rows="3" placeholder="Leave out contact details."></textarea></label>
+<p>Only the Master Admin reviews your introduction. Your individual answers stay private. The admin sees similarity scores. Confirmed pairs see their own score.</p>
+<label class="tick"><input type="checkbox" name="consent" value="yes" required>I’m 18 or older and agree to matching for this episode. An invitation is optional.</label></div>
+<div class="pf-move"><button type="button" class="quiet" data-back hidden>Back</button><button type="button" data-next hidden>Continue →</button>
+<button name="action" value="apply">Apply for Pink Friday</button></div></form>
