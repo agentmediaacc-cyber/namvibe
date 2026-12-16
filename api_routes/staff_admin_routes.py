@@ -7,6 +7,8 @@ import io
 import json
 import re
 from functools import wraps
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from flask import (
     Blueprint, Response, abort, jsonify, redirect, render_template, request, session,
@@ -361,6 +363,11 @@ def work_orders():
         category = (request.form.get("category") or "other").strip()
         assigned = request.form.get("assigned_staff_id", type=int)
         due_at = (request.form.get("due_at") or "").strip() or None
+        if due_at:
+            try:
+                due_at = datetime.strptime(due_at, "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo("Africa/Windhoek"))
+            except ValueError:
+                return jsonify({"error": "Enter a valid Windhoek date and time."}), 400
         if not title or priority not in {"low", "normal", "high", "urgent"} or category not in {"moderation", "support", "finance", "advertising", "content", "verification", "technical", "other"}:
             return jsonify({"error": "Valid title, priority, and category are required."}), 400
         with _db() as conn:
@@ -379,18 +386,21 @@ def work_orders():
                               new_state={"title": title, "priority": priority, "category": category, "assigned_staff_id": assigned},
                               request_ip=_request_ip())
         return jsonify({"ok": True, "work_order_id": row[0]}), 201
+    page = max(1, min(100000, request.args.get("page", 1, type=int)))
     with _db() as conn:
         rows = conn.execute(
-            """SELECT w.id,w.title,w.priority,w.category,w.status,w.due_at,w.created_at,
-                      u.username, s.id
+            """SELECT w.id,w.title,w.priority,w.category,w.status,
+                      to_char(w.due_at AT TIME ZONE 'Africa/Windhoek','DD Mon YYYY HH24:MI'),
+                      to_char(w.created_at AT TIME ZONE 'Africa/Windhoek','DD Mon YYYY HH24:MI'),
+                      u.username, s.id,w.description
                FROM owner_work_orders w
                LEFT JOIN staff_accounts s ON s.id=w.assigned_staff_id
                LEFT JOIN users u ON u.id=s.user_id
-               ORDER BY CASE w.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
-                        w.updated_at DESC LIMIT 100"""
+               ORDER BY (w.status IN ('completed','cancelled')), CASE w.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+                        w.updated_at DESC,w.id DESC LIMIT 26 OFFSET %s""", ((page-1)*25,)
         ).fetchall()
         staff = conn.execute("SELECT s.id,u.username,s.role_code FROM staff_accounts s JOIN users u ON u.id=s.user_id WHERE s.status='active' ORDER BY u.username").fetchall()
-    return render_template("admin/work_orders.html", context=context, rows=rows, staff=staff,
+    return _dashboard_response("admin/work_orders.html", context=context, rows=rows[:25], staff=staff, page=page, more=len(rows)>25,
                            navigation=_owner_navigation(context), app_name=_app().APP_NAME)
 
 
@@ -465,7 +475,7 @@ def user_detail(user_id):
         if not row:
             abort(404)
         staff = conn.execute("SELECT s.id,s.role_code,s.status,s.is_platform_owner FROM staff_accounts s WHERE s.user_id=%s", (user_id,)).fetchone()
-        events = conn.execute("SELECT created_at,action,target_type,reason FROM admin_audit_log WHERE target_id=%s OR target_id=%s ORDER BY created_at DESC,id DESC LIMIT 30", (str(user_id), str(row[0]))).fetchall()
+        events = conn.execute("SELECT created_at,action,target_type,reason FROM admin_audit_log WHERE target_type='user' AND target_id=%s ORDER BY created_at DESC,id DESC LIMIT 30", (str(user_id),)).fetchall()
     return render_template("admin/user_detail.html", context=context, row=row, staff=staff, events=events,
                            navigation=_owner_navigation(context), app_name=_app().APP_NAME)
 
@@ -592,6 +602,7 @@ def staff_list():
     context, denied = _require("staff.manage")
     if denied:
         return denied
+    page = max(1, min(100000, request.args.get("page", 1, type=int)))
     with _db() as conn:
         rows = conn.execute(
             """
@@ -605,14 +616,14 @@ def staff_list():
             JOIN staff_roles r ON r.code = s.role_code
             LEFT JOIN users creator ON creator.id = s.created_by
             ORDER BY s.created_at ASC, s.id ASC
-            LIMIT 100
-            """
+            LIMIT 26 OFFSET %s
+            """, ((page-1)*25,)
         ).fetchall()
         roles = conn.execute(
             "SELECT code, name FROM staff_roles ORDER BY CASE WHEN code='super_admin' THEN 0 ELSE 1 END, name"
         ).fetchall()
-    return render_template(
-        "admin/staff.html", context=context, rows=rows, roles=roles,
+    return _dashboard_response(
+        "admin/staff.html", context=context, rows=rows[:25], page=page, more=len(rows)>25, roles=roles,
         role_descriptions=ROLE_DESCRIPTIONS,
         app_name=_app().APP_NAME,
     )
@@ -623,14 +634,10 @@ def staff_search():
     context, denied = _require("staff.manage", json_denial=True)
     if denied:
         return denied
-    query = (request.args.get("q") or "").strip()[:80]
-    if not query:
+    query = (request.args.get("q") or "").strip().lstrip("@")[:80]
+    if not query and request.accept_mimetypes.best == "application/json":
         return jsonify({"results": []})
-    params = [f"%{query.lower()}%"]
-    id_clause = ""
-    if query.isdigit():
-        id_clause = " OR u.id = %s"
-        params.append(int(query))
+    params = [query.lower(), query, query, query.lower()]
     with _db() as conn:
         rows = conn.execute(
             f"""
@@ -638,11 +645,11 @@ def staff_search():
                    s.id, s.role_code, s.status, s.is_platform_owner
             FROM users u
             LEFT JOIN staff_accounts s ON s.user_id = u.id
-            WHERE lower(u.username) LIKE %s{id_clause}
-            ORDER BY lower(u.username), u.id
+            WHERE strpos(lower(u.username), %s)>0 OR u.id::text = %s
+            ORDER BY (u.id::text=%s) DESC, (lower(u.username)=%s) DESC, lower(u.username), u.id
             LIMIT 25
             """, params,
-        ).fetchall()
+        ).fetchall() if query else []
     results = [
         {"user_id": row[0], "username": row[1], "account_status": row[2],
          "created_at": row[3].isoformat() if row[3] else None,
@@ -656,7 +663,15 @@ def staff_search():
         roles = conn.execute(
             "SELECT code, name FROM staff_roles ORDER BY CASE WHEN code='super_admin' THEN 0 ELSE 1 END, name"
         ).fetchall()
-    return render_template("admin/staff_search.html", context=context, results=results,
+        for item in results:
+            item["eligible"] = (
+                context["is_platform_owner"] and not item["staff_id"]
+                and item["user_id"] != context["user_id"]
+                and item["username"].casefold() not in PROTECTED_FIXTURE_USERNAMES
+                and item["account_status"] not in {"deleted", "suspended", "deactivated", "rejected", "blocked"}
+                and member_authz.member_access(conn, item["user_id"])[0]
+            )
+    return _dashboard_response("admin/staff_search.html", context=context, results=results,
                            roles=roles, role_descriptions=ROLE_DESCRIPTIONS,
                            query=query, app_name=_app().APP_NAME)
 
@@ -857,7 +872,7 @@ def audit_log():
     if action:
         where = "WHERE a.action = %s"
         params.append(action)
-    params.extend([page_size, (page - 1) * page_size])
+    params.extend([page_size + 1, (page - 1) * page_size])
     with _db() as conn:
         rows = conn.execute(
             f"""
@@ -871,8 +886,8 @@ def audit_log():
             """, params,
         ).fetchall()
     return render_template(
-        "admin/audit.html", context=context, rows=rows, page=page,
-        action=action, has_next=len(rows) == page_size, app_name=_app().APP_NAME,
+        "admin/audit.html", context=context, rows=rows[:page_size], page=page,
+        action=action, has_next=len(rows) > page_size, app_name=_app().APP_NAME,
     )
 
 @staff_admin_bp.route('/admin/dating/finance',methods=['GET','POST'])

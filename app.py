@@ -1635,8 +1635,8 @@ def login():
 
     locked, remaining, attempts = is_login_locked(email)
     if locked:
-        flash(f"Account temporarily locked. Try again in {remaining // 60} minutes.", "error")
-        logger.warning("Login lock active for %s (ip=%s)", email, client_ip)
+        flash(f"Account temporarily locked. Try again in {max(1, (remaining + 59) // 60)} min.", "error")
+        logger.warning("Login lock active")
         return render_template("login.html")
 
     ip_locked, ip_remaining, _ = is_login_locked(f"ip:{client_ip}")
@@ -1649,12 +1649,19 @@ def login():
             "SELECT id, username, password_hash FROM users WHERE email = %s",
             (email,)
         )
+        if not row:
+            # Older registrations may have retained mixed case. Never guess between matches.
+            matches = _query(
+                "SELECT id, username, password_hash FROM users WHERE lower(btrim(email)) = %s LIMIT 2",
+                (email,),
+            )
+            row = matches[0] if len(matches) == 1 else None
         if not row or not verify_password(password, row[2]):
             new_attempts = increment_login_attempts(email)
             increment_login_attempts(f"ip:{client_ip}")
             apply_login_lock(email, new_attempts)
             flash("Invalid email or password.", "error")
-            logger.info("Login failed for %s (attempt %d, ip=%s)", email, new_attempts, client_ip)
+            logger.info("Login failed (attempt %d)", new_attempts)
             return render_template("login.html")
 
         reset_login_attempts(email)
@@ -1667,7 +1674,7 @@ def login():
                     "UPDATE users SET password_hash = %s WHERE id = %s",
                     (new_hash, row[0])
                 )
-                logger.info("Upgraded password hash for user %s (id=%d)", email, row[0])
+                logger.info("Upgraded password hash for user id=%d", row[0])
             except Exception as e:
                 logger.error("Password hash upgrade failed for %s: %s", email, e)
 

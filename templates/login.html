@@ -8,6 +8,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css">
+  <script defer src="/static/js/login-assist.js?v=16"></script>
+  <style>
+    .auth-form .password-wrap{display:flex;align-items:center;gap:6px;min-width:0}
+    .password-wrap input{flex:1;min-width:0}
+    .auth-form #show-password{background:#eeeafa;color:#482492;border:none;border-radius:10px;font:inherit;font-weight:600;min-height:44px;padding:8px 12px;width:auto}
+    #show-password[hidden],#caps-warning[hidden]{display:none}
+    #caps-warning{color:#983606;font-weight:600}
+    .auth-form input{font-size:16px}
+  </style>
 </head>
 <body class="page-auth">
   <div class="auth-wrap">
@@ -18,17 +27,20 @@
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           {% for category, message in messages %}
-            <div class="alert alert-{{ category }}">{{ message }}</div>
+            <div role="alert" class="alert alert-{{ category }}">{{ message }}</div>
           {% endfor %}
         {% endif %}
       {% endwith %}
       <form class="auth-form" method="POST" action="{{ url_for('login') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
-        <label for="email">Email</label>
-        <input type="email" id="email" name="email" placeholder="you@example.com" required autocomplete="email">
+        <input type="hidden" name="next" value="{{ request.form.get('next',request.args.get('next','')) }}">
+        <label for="email">Registered email address</label>
+        <input type="email" id="email" name="email" placeholder="you@example.com" required autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ request.form.get('email','')|trim }}">
         <label for="password">Password</label>
-        <input type="password" id="password" name="password" placeholder="Your password" required autocomplete="current-password">
+        <div class="password-wrap"><input type="password" id="password" name="password" placeholder="Your password" required autocomplete="current-password" aria-describedby="caps-warning">
+          <button hidden type="button" id="show-password" aria-label="Show password" aria-controls="password">Show</button>
+        </div>
+        <small hidden role="status" id="caps-warning">Caps Lock is on</small>
         <button type="submit" class="btn btn-primary btn-full">Log In</button>
       </form>
       <p class="auth-footer">Don't have an account? <a href="/auth/register">Sign up free</a></p>
