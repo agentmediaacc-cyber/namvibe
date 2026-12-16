@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Omulongo Live · NamVibe</title>
-<link rel="stylesheet" href="/static/css/omulongo.css?v=1">
+<link rel="stylesheet" href="/static/css/omulongo.css?v=seats2">
 {% if code %}<script defer src="/static/vendor/livekit-client-2.26.3.umd.min.js"></script>{% endif %}
-<script defer src="/static/js/omulongo.js?v=1"></script></head>
+<script defer src="/static/js/omulongo.js?v=seats2"></script></head>
 <body data-code="{{ code }}"><main>
 <nav><a href="{{ '/games/omulongo' if code else '/games' }}">‹ {{ 'Lobby' if code else 'Games' }}</a><b>Nam<span>Vibe</span></b><button id="rules">Rules</button></nav>
 <div id="notice" role="alert" hidden></div>
@@ -26,11 +26,11 @@
 {% else %}
 <div class="line"><small id="mode">OMULONGO LIVE</small><button id="invite" hidden>Share · {{ code }}</button><button id="exit" hidden>Leave</button></div>
 <div class="felt">
-<div id="seats"></div>
+
 <div class="line"><h2 id="turn">Opening table…</h2><strong id="clock"></strong></div>
 <div id="reactions"></div>
-<div id="homes"></div>
-<div id="board" aria-label="Cards and builds on the table"></div>
+<div id="arena"><div id="seats"></div><div id="homes"></div>
+<div id="board" aria-label="Cards and builds on the table"></div></div>
 <p id="event" role="status"></p><div id="score"></div>
 </div>
 <section id="controls">

@@ -101,19 +101,61 @@ function clock(){
   if(document.hidden||busy)return;
   if(!left||(g.bots&&g.turn!==0&&Date.now()>botTimer&&hold===0))send('tick');
 }
+let photoKey='',portraits=[];
+async function showPeople(g){
+  const key=JSON.stringify(g.names);
+  if(key!==photoKey){
+    photoKey=key;portraits=[];
+    try{
+      const r=await fetch('/api/omulongo/'+code+'/photos',{cache:'no-store'});
+      if(!r.ok)return;
+      const data=await r.json();
+      if(photoKey!==key)return;
+      portraits=data.photos;
+    }catch{return}
+  }
+  portraits.forEach((src,i)=>{
+    const frame=$('seats').querySelector('[data-seat="'+i+'"] .portrait');
+    if(!frame||!src)return;
+    const img=el('img');img.alt='';img.referrerPolicy='no-referrer';
+    img.onload=()=>frame.replaceChildren(img);
+    img.src=src;
+  });
+}
 function paint(){
   const g=state,me=g.me,t=me%2,mine=me===g.turn,playing=g.phase==='playing',can=mine&&playing;
   const info=$('instructions'),hand=$('hand'),board=$('board'),homes=$('homes');
   for(const n of [actions,hand,board,homes])n.replaceChildren();
   g.homes.forEach((h,i)=>{
-    const n=button(team(g,i)+' · '+h.count+' · '+(h.top===null?'Empty':label(h.top)),()=>{
+    const mine=i===t, chosen=steal&&!mine, take=mine===false&&g.phase==='support'&&me===g.turn;
+    const n=button('',()=>{
+      if(take){send('take');return}
       steal=!steal;paint();
-    },'team'+i+(steal&&i!==t?' selected':''));
-    n.disabled=!can||i===t||!h.count;n.title='Home · exposed card';homes.append(n);
+    },'home team'+i+(chosen?' selected':''));
+    const cap=team(g,i)+' Home';
+    n.setAttribute('aria-label',cap+', '+h.count+' cards'+(h.top===null?'':', exposed '+label(h.top)));
+    n.setAttribute('aria-pressed',String(chosen));
+    n.append(el('b',g.size===4?(i?'E/W Home':'N/S Home'):cap));
+    if(can&&!mine&&h.top!==null&&g.hand.filter(c=>rank(c)===rank(h.top)).length>=2&&!g.temp[me]){
+      n.classList.add('ready');n.append(el('span','Pair ready'));
+    }
+    if(h.top===null)n.append(el('span','Empty','outlineCard'));
+    else{
+      const face=card(h.top);face.classList.add('exposed');
+      n.append(face);
+    }
+    n.append(el('span',h.count+' cards'));
+    g.temp.forEach((count,k)=>{
+      if(count&&k%2===i)n.append(el('span',name(g,k)+' · '+count+' aside','asidePile'));
+    });
+    n.disabled=!take&&(!can||mine||!h.count);n.title=n.getAttribute('aria-label');homes.append(n);
+    if(take)n.classList.add('ready');
+    n.ondragover=e=>e.preventDefault();
+    n.ondrop=e=>{e.preventDefault();if(!n.disabled&&can&&drag!=null){selected=drag;steal=true;paint()}};
   });
   g.table.forEach((p,j)=>{
     const toggle=()=>{if(!can)return;tiles=tiles.includes(j)?tiles.filter(x=>x!==j):[...tiles,j];paint()};
-    const n=p.owner===null?card(p.cards[0],toggle):button((p.locked?'🔒 ':'')+ranks[p.value-1]+' · '+team(g,p.owner),toggle,'pile');
+    const n=p.owner===null?card(p.cards[0],toggle):button((p.locked?'🔒 ':'')+ranks[p.value-1]+' · '+team(g,p.owner),toggle,'pile team'+p.owner);
     if(p.owner!==null)n.append(el('span',p.cards.map(label).join(' ')+(p.held!=null?' · Held for '+name(g,p.held):'')));
     if(tiles.includes(j))n.classList.add('selected');
     n.disabled=!can||p.held!=null&&p.held!==me;
@@ -156,15 +198,37 @@ function paint(){
   const temp=g.temp[me];
   info.textContent=temp?'Beside Home · '+temp+' cards. Settle, capture, drop or support.':'Choose a hand card, then tap table cards or the opposing Home.';
   if(temp)offer('Settle '+temp+' cards','settle');
-  if(selected==null)return;
-  const hasBuild=tiles.some(j=>g.table[j].owner===t);
+  const exposed=g.homes[1-t].top;
+  const matching=g.hand.filter(c=>exposed!==null&&rank(c)===rank(exposed));
+  const targets=tiles.map(i=>g.table[i]);
+  const hasBuild=targets.some(p=>p.owner===t);
+  if(steal){
+    info.textContent='Exposed '+label(exposed)+' · '+matching.length+' matching in hand. ';
+    if(!tiles.length&&!temp&&matching.length>=2){
+      info.textContent+='Remove a pair to park beside Home, or select a card for another move.';
+      if(selected==null){
+        offer('Remove with a pair','double','main',{move:JSON.stringify({card:matching[0],steal:true})});
+        if(exposed%13<10)offer('Restore '+rank(exposed),'rebuild','',{move:JSON.stringify({card:matching[0],steal:true})});
+      }
+    }else info.textContent+='Choose a hand card and any table cards to combine.';
+  }
+  if(selected==null){
+    if(tiles.length||steal)actions.append(button('Clear',()=>{reset();paint()}));
+    return;
+  }
   if(!tiles.length&&!steal)offer('Drop '+label(selected),'drop','main');
   if(tiles.length&&!steal)offer('Eat','eat','main');
-  if((tiles.length||steal)&&!temp)offer('Build / raise','build');
+  const total=selected%13+1+targets.reduce((sum,p)=>sum+p.value,0)+(steal?exposed%13+1:0);
+  if((tiles.length||steal)&&!temp&&total<=10&&!targets.some(p=>p.locked)&&targets.filter(p=>p.owner!==null).length<=1&&g.hand.some(c=>c!==selected&&c%13+1===total)){
+    offer('Build '+total,'build');
+  }
   if(hasBuild){offer('Support','support');if(!steal&&tiles.length>1)offer('Drop + support','side')}
   if(steal&&!temp){
-    offer('Restore','rebuild');
-    if(!tiles.length)offer('Double','double');
+    if(exposed%13<10&&targets.every(p=>p.owner===null)&&total===2*(exposed%13+1))offer('Restore '+rank(exposed),'rebuild');
+    if(!tiles.length&&matching.includes(selected)&&matching.length>=2){
+      offer('Remove with a pair','double','main');
+    }
+    if(!actions.children.length)info.textContent+='No match yet. Try another card or a team build.';
   }
   actions.append(button('Clear',()=>{reset();paint()}));
 }
@@ -185,14 +249,29 @@ function render(g){
   $('seats').replaceChildren();actions.replaceChildren();
   for(let i=0;i<g.size;i++){
     const p=el('div','','seat team'+i%2+' s'+(g.size===2?i*2:i)+(!waiting&&!done&&g.turn===i?' active':''));
-    const title=name(g,i)+' · '+(g.me===i?'You':g.names[i]||'Open');
-    p.title=title;p.append(el('b',title));
-    if(!waiting)p.append(el('span',g.counts[i]+' cards'+(g.temp[i]?' · '+g.temp[i]+' parked':'')));
+    const player=g.names[i],role=g.me===i?'You':g.size===4&&i%2===g.me%2?'Partner':'';
+    const title=name(g,i)+' · '+(player||'Open');
+    p.dataset.seat=i;p.title=title;
+    const frame=el('div','','portrait look'+i);
+    if(player){
+      frame.append(el('i','','shoulders'),el('i','','head'));
+      if(!waiting&&g.counts[i]){
+        const fan=el('div','','fan');
+        for(let k=0;k<Math.min(3,g.counts[i]);k++)fan.append(el('i'));
+        frame.append(fan);
+      }
+    }else frame.append(el('strong','+'));
+    const text=el('div','','identity');
+    text.append(el('span',name(g,i)+(role?' · '+role:''),'direction'),el('b',player||'Open seat'));
+    if(!waiting)text.append(el('span',g.counts[i]+' cards'));
+    p.append(frame,text);
     if(waiting&&g.size===4&&g.me===0&&g.names.length>=3&&i%2===1&&g.names[i]){
       p.append(button('Partner',()=>send('partner',{seat:i})));
     }
     $('seats').append(p);
   }
+  $('arena').classList.toggle('duel',g.size===2);
+  showPeople(g);
   if(waiting){
     $('turn').textContent=g.names.length+'/'+g.size+' seated';
     $('instructions').textContent=g.me===0?'Invite friends. In teams, choose your North partner before dealing.':'Waiting for the host to deal.';

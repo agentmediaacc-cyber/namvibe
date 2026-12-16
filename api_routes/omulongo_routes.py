@@ -196,3 +196,16 @@ def room(code):
         names=dict(db.execute("SELECT id,username FROM users WHERE id=ANY(%s)",(members,)).fetchall())
         return cards.view(g,members.index(uid),[names.get(i,"Member") for i in members]+
                           [f"AI {i+1}" for i in range(g["bots"])],now)
+
+
+@bp.get("/api/omulongo/<code>/photos")
+def photos(code):
+    from services.media_service import get_profile_avatar_url
+    if not valid(code):
+        abort(404)
+    with _db() as db:
+        uid=member(db)
+        row=db.execute(f"SELECT members FROM omulongo_rooms WHERE code=%s AND {RECENT}",(code,)).fetchone()
+        if not row or uid not in row[0] or not can_share(db,uid,row[0]):
+            abort(403)
+        return {"photos":[get_profile_avatar_url(db,i,viewer_id=uid) for i in row[0]]}

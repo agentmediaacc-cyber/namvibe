@@ -87,3 +87,59 @@ section{padding:14px}.poster{margin-top:8px}.poster p{margin:5px 0}#fan{height:1
 #turn{font-size:16px}#social{padding:10px}#emotes{gap:3px}.line{font-size:14px;margin:6px 0}
 }
 @media(prefers-reduced-motion:no-preference){.deal .playing{animation:deal .22s both;animation-delay:var(--delay)}@keyframes deal{from{opacity:0;transform:translateY(-18px) rotate(-9deg)}}}
+
+/* Keep every seat facing the shared playing area. */
+#arena{display:grid;grid-template-columns:clamp(104px,16vw,168px) minmax(0,1fr) clamp(104px,16vw,168px);grid-template-rows:auto minmax(140px,auto) auto;gap:10px;align-items:center;position:relative;isolation:isolate;padding:6px 0}
+#arena:before{content:"";position:absolute;inset:9% 4%;border-radius:32%;background:radial-gradient(ellipse,#21765d,#084d40 78%);border:5px solid #976739;box-shadow:inset 0 0 0 2px #e8c89280,inset 0 0 34px #002b26cc,0 3px 0 #513122;z-index:-1}
+#seats,#homes{display:contents}
+#seats:before{display:none}
+#arena .team0{--team:#7ed9ff}
+#arena .team1{--team:#ff9f79}
+#arena .seat{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;padding:8px 6px;border:2px solid var(--team);color:white;background:linear-gradient(#153438,#081d24);box-shadow:0 5px 0 #06171c;border-radius:22px;justify-self:center;width:100%;max-width:225px}
+#arena .seat.active{outline:2px solid #fff0a0;outline-offset:3px;box-shadow:0 0 19px #ffd84f66}
+#arena .seat.active .direction:before{content:'● ';color:#ffe880}
+#arena .identity{min-width:0;max-width:100%;flex:1 1 72px}
+#arena .identity b{white-space:normal;overflow-wrap:anywhere}
+#arena .direction{font-size:11px;font-weight:800;color:var(--team)}
+#arena .portrait{width:51px;height:51px;border:2px solid var(--team);border-radius:50%;background:radial-gradient(circle at 50% 30%,#fff5,#0002),#244747;display:grid;place-items:center;position:relative;flex:none;--skin:#ad623d}
+.portrait img{width:100%;height:100%;object-fit:cover;border-radius:50%;position:absolute}
+.portrait .head{position:absolute;width:47%;height:54%;top:10%;background:var(--skin);border-radius:47% 47% 55% 55%;box-shadow:inset 0 5px #281e22}
+.head:before{content:"";position:absolute;top:48%;left:23%;width:10%;height:10%;border-radius:50%;background:#221724;box-shadow:.53em 0 #221724}
+.head:after{content:"";position:absolute;top:65%;left:32%;width:36%;height:12%;border-radius:50%;border-bottom:1px solid white}
+.portrait .shoulders{position:absolute;bottom:1%;width:76%;height:39%;border-radius:60% 60% 40% 40%;background:var(--team)}
+#arena .look1{--skin:#784331}
+#arena .look2{--skin:#dc9660}
+#arena .look3{--skin:#955031}
+.look1 .head,.look2 .head{box-shadow:inset 0 5px #211b24,0 -2px 0 4px #211b24}
+.look2 .head{border-radius:42% 42% 50% 50%}
+.portrait .fan{position:absolute;bottom:-5%;left:36%;width:28%;height:37%}
+.fan i{position:absolute;inset:0;background:repeating-linear-gradient(45deg,#254049 0 2px,var(--team) 2px 3px);border:1px solid white;border-radius:2px;transform-origin:bottom}
+.fan i:first-child{transform:rotate(-28deg)}.fan i:last-child{transform:rotate(28deg)}
+#board{grid-area:2/2;margin:0;align-self:stretch;align-content:center;min-width:0}
+#arena .pile{max-width:100%;overflow-wrap:anywhere;border:2px solid var(--team);color:var(--team)}
+#homes .home{display:grid;gap:4px;place-items:center;justify-self:center;color:var(--team);font-size:12px;line-height:1.15;background:#082e2bcc;border:1px solid var(--team);width:100%;max-width:110px;padding:6px 2px;opacity:1;min-width:0;overflow-wrap:anywhere}
+.home.team0{grid-area:3/1}.home.team1{grid-area:1/3}
+#arena .home:enabled{cursor:pointer;box-shadow:0 0 10px #ffda7466}
+#arena .home.ready,#arena .home.selected{outline:3px solid var(--lime)}
+.home .playing,.outlineCard{width:42px;height:56px;font-size:15px;min-height:0}
+.home .playing i{font-size:18px}
+.outlineCard{border:1px dashed currentColor;display:grid;place-items:center;border-radius:6px;opacity:.8;font-size:10px}
+.home .exposed{box-shadow:2px 2px #657a78,4px 4px #dfd9c6;margin-bottom:4px}
+.home .asidePile{font-size:10px;background:#fff3;color:#fff;padding:2px;border-radius:4px}
+#arena .seat button{padding:4px;font-size:11px;min-height:32px}
+#arena.duel #board{grid-column:1/-1;padding:0 10%}
+@media(max-width:650px){
+#arena{grid-template-columns:clamp(65px,20vw,99px) minmax(0,1fr) clamp(65px,20vw,99px);gap:7px;grid-template-rows:auto minmax(104px,auto) auto}
+#arena .seat{padding:5px 2px;border-radius:14px;gap:3px}
+#arena .portrait{width:36px;height:36px}
+#arena .seat b{font-size:11px}
+#arena .direction{font-size:10px}
+#arena .identity{flex-basis:62px}
+#homes .home{font-size:10px;gap:2px;padding:4px 1px}
+.home .playing,.outlineCard{width:34px;height:46px;font-size:12px}
+.home .playing i{font-size:16px}.outlineCard{font-size:9px}
+#board .pile{padding:5px;font-size:12px}
+#board .playing{width:37px;height:55px}
+#board{font-size:12px}
+#arena .seat.active{outline-offset:1px}
+}
