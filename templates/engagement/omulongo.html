@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Omulongo Live · NamVibe</title>
-<link rel="stylesheet" href="/static/css/omulongo.css?v=middle3">
+<link rel="stylesheet" href="/static/css/omulongo.css?v=turns4">
 {% if code %}<script defer src="/static/vendor/livekit-client-2.26.3.umd.min.js"></script>{% endif %}
-<script defer src="/static/js/omulongo.js?v=middle3"></script></head>
+<script defer src="/static/js/omulongo.js?v=turns4"></script></head>
 <body data-code="{{ code }}"><main>
 <nav><a href="{{ '/games/omulongo' if code else '/games' }}">‹ {{ 'Lobby' if code else 'Games' }}</a><b>Nam<span>Vibe</span></b><button id="rules">Rules</button></nav>
 <div id="notice" role="alert" hidden></div>
@@ -25,10 +25,12 @@
 <section><h2>Open tables &amp; your games</h2><div id="rooms">Checking for games…</div></section></div></div>
 {% else %}
 <div class="line"><small id="mode">OMULONGO LIVE</small><button id="invite" hidden>Share · {{ code }}</button><button id="exit" hidden>Leave</button></div>
+<section id="opening" hidden></section>
 <div class="felt">
 
 <div class="line"><h2 id="turn">Opening table…</h2><strong id="clock"></strong></div>
 <div id="reactions"></div>
+<div id="latest" aria-live="polite" hidden></div>
 <div id="arena"><div id="seats"></div><div id="homes"></div>
 <div id="board" aria-label="Cards and builds on the table"></div></div>
 <p id="event" role="status"></p><div id="score"></div>
@@ -37,11 +39,12 @@
 <div id="instructions"></div><div id="hand"></div>
 <div id="actions"></div>
 </section>
+<details id="record" hidden><summary>Play history</summary><ol id="moves"></ol></details>
 <div id="social" hidden><div id="emotes">{% for e in emotes %}<button>{{ e }}</button>{% endfor %}</div>
 <div class="line"><button id="voice">Join voice</button><button id="mic" hidden>Unmute</button><span id="audioStatus"></span></div><div id="audio"></div></div>
 {% endif %}
 <dialog id="help"><form method="dialog"><button>Close</button></form><h2>How to play Omulongo</h2>
-<p>South opens. Play continues West, North, East, then South. North and South are partners against West and East. Two players sit opposite one another and play two deals of 13 with the same table and Homes.</p>
+<p>Ask who starts and vote before dealing. Most votes wins. South opens by default. Play circles South → West → North → East → South. The player immediately before the opener deals and plays last in each rotation. After a loss, the losing side opens the rematch. Tied votes go to the next eligible seat in rotation. A drawn game keeps all seats eligible. North and South are partners against West and East. Two players sit opposite one another and play two deals of 13 with the same table and Homes.</p>
 <p><b>Drop</b> a card separately. To <b>Eat</b>, select your card and a matching rank, matching sets or loose numbers adding to it. J, Q and K match their own rank. Ace is 1.</p>
 <p><b>Build</b> up to 10 with your card and loose cards or an unlocked build. Keep a physical card matching the result. A build containing that rank is locked against increases.</p>
 <p><b>Support</b> your team’s build with the same number or another combination equal to it. For example, add 2 and a loose 4 to your partner’s 6. <b>Drop + support</b> plays your card separately while loose numbers reinforce the build.</p>

@@ -25,14 +25,36 @@ def new(size,bots=0):
                 event="Waiting for players",out=[],turn=0,deadline=0)
 
 
+def direction(g,i):
+    return "North" if g["size"]==2 and i==1 else SEATS[i]
+
+
+def opening(g):
+    """Resolve votes in rotation order. Only the losers can open a rematch."""
+    n=g["size"]
+    choices=list(range(n))
+    if g.get("result"):
+        a,b=[r["total"] for r in g["result"]]
+        first=(g.get("opener",0)+1)%n
+        choices=[(first+i)%n for i in range(n)]
+        if a!=b:
+            choices=[i for i in choices if i%2==int(b<a)]
+    votes=g.get("votes",{})
+    opener=max(choices,key=lambda i:list(votes.values()).count(i))
+    return dict(choices=choices,votes=votes,opener=opener,dealer=(opener-1)%n,
+                asked=g.get("asked"))
+
+
 def start(g,now):
+    first=opening(g)["opener"]
     deck=list(range(52))
     secrets.SystemRandom().shuffle(deck)
     n=g["size"]
-    g.update(phase="playing",match=secrets.token_hex(16),turn=0,deadline=now+TURN,
+    g.update(phase="playing",match=secrets.token_hex(16),turn=first,deadline=now+TURN,
+             opener=first,dealer=(first-1)%n,votes={},asked=None,history=[],
              hands=[deck[i*13:i*13+13] for i in range(n)],stock=deck[13*n:],deal=1,
              homes=[[],[]],table=[],temp=[[] for _ in range(n)],last=None,
-             pending=None,again=[],event="South opens the game.",result=None)
+             pending=None,again=[],event=direction(g,first)+" opens the game.",result=None)
 
 
 def score(homes):
@@ -55,7 +77,7 @@ def next_turn(g,now):
             return
     if g["stock"]:
         deck=g["stock"]
-        g.update(stock=[],hands=[deck[:13],deck[13:]],deal=2,turn=0,deadline=now+TURN,
+        g.update(stock=[],hands=[deck[:13],deck[13:]],deal=2,turn=g.get("opener",0),deadline=now+TURN,
                  event="Second deal · Homes and table carry over.")
         return
     if g["last"] is not None:
@@ -87,14 +109,14 @@ def park(g,i,now,order=None):
         cards=order
     g["homes"][i%2].extend(cards)
     g["last"]=i%2
-    g["event"]=SEATS[i]+" parked the capture."
+    g["event"]=direction(g,i)+" parked the capture."
     next_turn(g,now)
 
 
 def capture(g,i,cards,now):
     value=rank(cards[-1])
     g.update(phase="parking",deadline=now+30,pending=dict(seat=i,cards=cards,value=value),
-             event=SEATS[i]+" is arranging a capture.")
+             event=direction(g,i)+" is arranging a capture.")
 
 
 def possible(g,i,v,played):
@@ -139,6 +161,51 @@ def bonus(g,i,index,now):
 
 
 def act(g,seat,d,now):
+    """Log only played cards, exposed cards and public table selections."""
+    i=g["turn"]
+    phase=g["phase"]
+    check(phase in ("playing","parking","support"),"No active turn.")
+    deal=g.get("deal",1)
+    move=dict(d)
+    auto=bool((g["bots"] and i!=0) or now>=g["deadline"])
+    if phase=="parking" and d.get("action")=="hold" and now<g["deadline"]:
+        auto=False
+    if phase=="parking" and now<g["pending"].get("until",0) and auto:
+        return False
+    if phase=="playing" and auto:
+        move=choose_bot(g)
+    table=list(g["table"])
+    home=g["homes"][1-i%2]
+    exposed=home[-1] if home else None
+    previous=list(g["hands"][i])
+    if not _apply(g,seat,move,now):
+        return False
+    kind=move.get("action")
+    if phase=="parking" and (kind!="hold" or auto):
+        kind="park"
+    if phase=="support" and (kind!="take" or auto):
+        kind="end"
+    if kind=="end":
+        return True
+    event=dict(seat=seat if kind=="hold" else i,action=kind,deal=deal,auto=auto)
+    if phase=="playing":
+        event["played"]=[c for c in previous if c not in g["hands"][i]]
+        event["table"]=[] if kind=="settle" else [x for j in move.get("tiles",[]) for x in table[j]["cards"]]
+        if kind=="double" and len(event["played"])==1:
+            kind=event["action"]="rebuild"
+        if kind in ("build","rebuild","support","side","remove") and g["table"]:
+            event["value"]=g["table"][-1]["value"]
+        if kind!="settle" and move.get("steal") is True:
+            event["home"]=exposed
+    elif kind=="take":
+        event["home"]=exposed
+    if kind=="park" and g["homes"][i%2] and g["phase"]!="finished":
+        event["top"]=g["homes"][i%2][-1]
+    g.setdefault("history",[]).append(event)
+    return True
+
+
+def _apply(g,seat,d,now):
     i=g["turn"]
     team=i%2
     phase=g["phase"]
@@ -156,13 +223,13 @@ def act(g,seat,d,now):
         t=pile(p["cards"],p["value"],team)
         t["held"]=seat
         g["table"].append(t)
-        g["event"]=SEATS[seat]+" called Hold."
+        g["event"]=direction(g,seat)+" called Hold."
         next_turn(g,now)
         return True
     check(auto or seat==i,"Wait for your turn.")
     if phase=="parking":
         check(auto or action=="park","Arrange your capture first.")
-        check(auto or now>=g["pending"].get("until",0),"Give your partner a moment to call Hold.")
+        check(auto or now>=g["pending"].get("until",0),"Wait for the capture countdown to finish.")
         park(g,i,now,None if auto else d.get("order"))
         return True
     home=g["homes"][1-team]
@@ -176,12 +243,9 @@ def act(g,seat,d,now):
             t=table[p["index"]]
             t["cards"].append(home.pop())
             t["locked"]=True
-            g["event"]=SEATS[i]+" added the exposed card."
+            g["event"]=direction(g,i)+" added the exposed card."
             bonus(g,i,p["index"],now)
         return True
-    if auto:
-        d=choose_bot(g)
-        action=d["action"]
     hand=g["hands"][i]
     temp=g["temp"][i]
     if action=="settle":
@@ -257,12 +321,12 @@ def act(g,seat,d,now):
     for t in keep:
         if t.get("held")==i:
             t.pop("held")
-    g["event"]=SEATS[i]+" · "+dict(drop="Dropped",eat="Captured",double="Double beside Home",
+    g["event"]=direction(g,i)+" · "+dict(drop="Dropped",eat="Captured",double="Double beside Home",
         build="Built",support="Supported",side="Dropped and supported",rebuild="Rebuilt")[action]
     if action=="eat":
         capture(g,i,parts+[c],now)
         g["pending"]["holdable"]=v<=10 and any(t.get("held") is None for t in ts)
-        g["pending"]["until"]=now+6 if g["size"]==4 and v<=10 and (not g["bots"] or i==2) else now
+        g["pending"]["until"]=now+(8 if g["size"]==4 and v<=10 and (not g["bots"] or i==2) else 5)
     elif extra:
         keep.append(extra)
         g["event"]+=" "+str(extra["value"])
@@ -274,7 +338,10 @@ def act(g,seat,d,now):
 
 def view(g,seat,names,now):
     state={k:g[k] for k in ("size","bots","phase","turn","event","revision","deadline","again","round")}
-    state.update(me=seat,names=names,now=now)
+    state.update(me=seat,names=names,now=now,history=g.get("history",[]),
+                 opener=g.get("opener",0),dealer=g.get("dealer",g["size"]-1))
+    if g["phase"] in ("waiting","finished"):
+        state["opening"]=opening(g)
     if g["phase"]=="waiting":
         return state
     state.update(hand=g["hands"][seat],counts=list(map(len,g["hands"])),table=g["table"],

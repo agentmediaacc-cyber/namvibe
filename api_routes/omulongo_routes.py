@@ -132,7 +132,18 @@ def room(code):
                 abort(403)
             if action=="voice":
                 return audio_pass(g,uid,seat)
-            if action=="react":
+            if action in ("ask","vote"):
+                cards.check(before in ("waiting","finished") and not g["bots"]
+                            and len(members)==g["size"],"Wait for all seats to fill.")
+                cards.check(request.form.get("round",type=int)==g["round"],"That round ended.")
+                if action=="ask":
+                    g["asked"]=seat
+                else:
+                    choice=request.form.get("seat",type=int)
+                    cards.check(choice in cards.opening(g)["choices"],"Choose an eligible opener.")
+                    g.setdefault("votes",{})[str(seat)]=choice
+                changed=True
+            elif action=="react":
                 symbol=request.form.get("symbol")
                 cards.check(symbol in EMOTES and _rate_check("omulongo-emoji",20,30),"Try again shortly.")
                 g["reaction"]=[seat,symbol,now]
@@ -179,6 +190,8 @@ def room(code):
                     move["action"]=action
                     changed=cards.act(g,seat,move,now)
         if changed:
+            if before=="waiting" and action in ("leave","join","partner"):
+                g.update(asked=None,votes={})
             if action!="react":
                 g["revision"]+=1
             if before in ("playing","support","parking") and g["phase"]=="finished" and not g["bots"]:

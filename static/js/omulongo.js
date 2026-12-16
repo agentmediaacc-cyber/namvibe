@@ -81,7 +81,7 @@ async function send(action,extra={}){
     const data=await api({action,round:state?.round,revision:state?.revision,move:JSON.stringify(args()),...extra});
     if(data.left){location.assign('/games/omulongo');return}
     render(data);
-  }catch(e){notice(e.message);until=Date.now()+4000;setTimeout(poll,400)}
+  }catch(e){notice(e.message);botTimer=Date.now()+3000;setTimeout(poll,400)}
   finally{busy=false}
 }
 async function poll(){
@@ -97,7 +97,7 @@ function clock(){
   const left=Math.max(0,Math.ceil((until-Date.now())/1000)),hold=Math.max(0,Math.ceil((holdUntil-Date.now())/1000));
   $('clock').textContent=left+'s';
   const b=$('park');
-  if(b){b.disabled=!!hold;b.textContent=hold?'Partner window · '+hold+'s':'Park in Home'}
+  if(b){b.disabled=!!hold;b.textContent=hold?'Capture · '+hold+'s':'Park in Home'}
   if(document.hidden||busy)return;
   if(!left||(g.bots&&g.turn!==0&&Date.now()>botTimer&&hold===0))send('tick');
 }
@@ -172,7 +172,16 @@ function paint(){
     n.ondrop=e=>{e.preventDefault();if(can&&drag!=null&&!n.disabled){selected=drag;if(!tiles.includes(j))tiles.push(j);paint()}};
     board.append(n);
   });
-  if(!g.table.length)board.append(el('span','Table is clear'));
+  if(g.phase==='parking'){
+    const move=g.history?.[g.history.length-1];
+    if(move?.action==='eat'){
+      const strip=el('div','','captureStrip');
+      strip.append(el('b',g.names[move.seat]+' captures'));
+      for(const c of [...move.played,...move.table])strip.append(card(c));
+      board.append(strip);
+    }
+  }
+  if(!board.children.length)board.append(el('span','Table is clear'));
   if(g.phase==='finished'){
     const [a,b]=g.result;
     $('turn').textContent=a.total===b.total?'Draw':team(g,a.total>b.total?0:1)+' won!';
@@ -246,6 +255,49 @@ function paint(){
   }
   actions.append(button('Clear',()=>{reset();paint()}));
 }
+function describe(g,e){
+  const verbs={drop:'dropped',build:'built',eat:'captured',double:'took a pair',side:'dropped and supported',support:'supported',rebuild:'restored',remove:'removed',park:'parked in Home',settle:'settled the temporary pile',take:'took from Home',hold:'called Hold'};
+  const cards=(e.played||[]).map(label).join(' + ');
+  const target=(e.table||[]).map(label).join(' + ');
+  const who=g.names[e.seat]+' ('+name(g,e.seat)+')';
+  return who+(e.auto?' · Auto':'')+' '+verbs[e.action]+(cards?' '+cards:'')+
+    (target?(e.action==='eat'?' to eat ':' with ')+target:'')+
+    (e.home!=null?' · Home '+label(e.home):'')+(e.value?' → '+e.value:'')+
+    (e.top!=null?' · Top '+label(e.top):'');
+}
+function showRecord(g){
+  const h=g.history||[],last=h[h.length-1];
+  $('latest').hidden=$('record').hidden=!last;
+  if(!last)return;
+  const recent=last.action==='park'&&h.length>1?h.slice(-2):[last];
+  $('latest').replaceChildren();
+  for(const e of recent){
+    const line=el('div',describe(g,e),'team'+e.seat%2);
+    $('latest').append(line);
+  }
+  $('moves').replaceChildren();
+  for(const e of h.slice().reverse())$('moves').append(el('li','Deal '+e.deal+' · '+describe(g,e),'team'+e.seat%2));
+  $('record').querySelector('summary').textContent='Play history · '+h.length;
+}
+function showOpening(g){
+  const box=$('opening'),o=g.opening;
+  box.replaceChildren();
+  box.hidden=!o||g.names.length!==g.size;
+  if(box.hidden)return;
+  const who=i=>g.names[i]+' ('+name(g,i)+')';
+  if(o.asked!=null)box.append(el('b',who(o.asked)+' asks — Who starts?'));
+  const losing=g.phase==='finished'&&o.choices.length<g.size;
+  box.append(el('div',(losing?'Losing side opens · ':'')+who(o.opener)+' plays first · '+who(o.dealer)+' deals and plays last'));
+  if(g.bots)return;
+  const buttons=el('div','','ballot');
+  buttons.append(button('Who starts?',()=>send('ask')));
+  for(const seat of o.choices){
+    const count=Object.values(o.votes).filter(i=>i===seat).length;
+    const b=button('Vote '+name(g,seat)+' · '+count,()=>send('vote',{seat}));
+    b.setAttribute('aria-pressed',String(o.votes[g.me]===seat));b.title=who(seat);buttons.append(b);
+  }
+  box.append(buttons);
+}
 function render(g){
   if(g.join){$('turn').textContent=g.count+' of '+g.size+' seated';actions.replaceChildren();offer('Join table','join','main');return}
   if(g.reaction&&g.now-g.reaction[2]<5){
@@ -254,11 +306,12 @@ function render(g){
   }
   if(state?.revision===g.revision)return;
   const old=state;state=g;reset();order=g.arrange?.slice()||[];
-  until=Date.now()+(g.deadline-g.now)*1000;holdUntil=Date.now()+((g.until||0)-g.now)*1000;botTimer=Date.now()+950;
+  until=Date.now()+(g.deadline-g.now)*1000;holdUntil=Date.now()+((g.until||0)-g.now)*1000;botTimer=Date.now()+2800;
   const waiting=g.phase==='waiting',done=g.phase==='finished';
   if(done&&voice)leaveVoice();
   $('mode').textContent='OMULONGO · '+code+(g.deal?' · Deal '+g.deal:'');
   $('social').hidden=!!g.bots;$('voice').hidden=waiting||done;$('invite').hidden=!waiting;$('exit').hidden=done||(!waiting&&!g.bots);
+  showOpening(g);showRecord(g);
   $('event').textContent=g.event;$('clock').textContent='';$('score').replaceChildren();
   $('seats').replaceChildren();actions.replaceChildren();
   for(let i=0;i<g.size;i++){
@@ -278,6 +331,9 @@ function render(g){
     const text=el('div','','identity');
     text.append(el('span',name(g,i)+(role?' · '+role:''),'direction'),el('b',player||'Open seat'));
     if(!waiting)text.append(el('span',g.counts[i]+' cards'));
+    const roles=waiting?g.opening:g;
+    if(roles&&g.names.length===g.size&&(roles.dealer===i||roles.opener===i))
+      text.append(el('span',roles.dealer===i?'Dealer · last':'Opens','seatRole'));
     p.append(frame,text);
     if(waiting&&g.size===4&&g.me===0&&g.names.length>=3&&i%2===1&&g.names[i]){
       p.append(button('Partner',()=>send('partner',{seat:i})));
@@ -292,7 +348,8 @@ function render(g){
     if(g.me===0&&g.names.length===g.size)offer('Deal 13 each','start','main');
     return;
   }
-  $('turn').textContent=(g.me===g.turn?'Your turn':name(g,g.turn)+'’s turn')+(g.phase==='parking'?' · Parking':'');
+  const current=g.names[g.turn]+' · '+name(g,g.turn);
+  $('turn').textContent=current+(g.phase==='parking'?' · Arranging capture':g.phase==='support'?' · Supporting':g.me===g.turn?' · Your turn':' · Playing');
   $('hand').classList.toggle('deal',!old||old.deal!==g.deal||old.round!==g.round);
   paint();clock();
 }

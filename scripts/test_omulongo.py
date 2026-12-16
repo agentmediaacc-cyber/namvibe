@@ -121,7 +121,9 @@ def test_face_pairs_and_final_capture():
     g=game(2)
     g.update(hands=[[10],[]],stock=[],table=[o.pile([23],11),o.pile([22],10)])
     play(g,"eat",10,[0])
-    play(g,"park")
+    with pytest.raises(o.RuleError):
+        play(g,"park")
+    o.act(g,0,dict(action="park"),15)
     assert g["result"][0]["diamond"]==2 and g["result"][0]["count"]==3
 
 
@@ -167,3 +169,54 @@ def test_three_tens_cannot_accidentally_park_two():
     play(g,"double",9,steal=True)
     assert g["hands"][0]==[35,48] and not g["temp"][0]
     assert g["table"][0]["cards"]==[9,22]
+
+
+@pytest.mark.parametrize("size", [2,4])
+@pytest.mark.parametrize("loser", [0,1])
+def test_loser_opens_and_dealer_last(size,loser):
+    g=game(size)
+    scores=[6,6]
+    scores[loser]=3
+    g.update(phase="finished",result=[dict(total=x) for x in scores])
+    eligible=o.opening(g)["choices"]
+    assert all(i%2==loser for i in eligible)
+    first=eligible[-1]
+    g["votes"]={"0":first}
+    o.start(g,0)
+    assert g["turn"]==first and g["dealer"]==(first-1)%size
+    for k in range(size):
+        assert g["turn"]==(first+k)%size
+        play(g,"drop",g["hands"][g["turn"]][0])
+    assert g["history"][-1]["seat"]==g["dealer"]
+
+
+def test_two_deals_same_starter():
+    g=o.new(2)
+    g["votes"]={"0":1}
+    o.start(g,0)
+    for _ in range(26):
+        play(g,"drop",g["hands"][g["turn"]][0])
+    assert g["deal"]==2 and g["turn"]==1 and g["dealer"]==0
+    assert len(g["history"])==26 and all(h["deal"]==1 for h in g["history"])
+
+
+def test_capture_pause_and_record_privacy():
+    g=game()
+    g["table"]=[o.pile([2,15],6,1)]
+    g["hands"][0]=[5,22]
+    play(g,"eat",5,[0])
+    assert g["pending"]["until"]==18
+    with pytest.raises(o.RuleError):
+        o.act(g,0,{"action":"park"},17)
+    o.act(g,0,{"action":"park","order":[15,2,5]},18)
+    for seat in range(4):
+        h=o.view(g,seat,[],18)["history"]
+        assert h[0]["played"]==[5] and h[0]["table"]==[2,15]
+        assert h[1]["top"]==5 and "order" not in h[1]
+
+
+def test_auto_move_records_actual_card():
+    g=game()
+    g["hands"][0]=[3]
+    o.act(g,2,dict(action="tick"),60)
+    assert g["history"][-1]==dict(action="drop",deal=1,auto=True,seat=0,played=[3],table=[])

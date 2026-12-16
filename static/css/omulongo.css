@@ -149,3 +149,17 @@ section{padding:14px}.poster{margin-top:8px}.poster p{margin:5px 0}#fan{height:1
 #board .pile .mini.red{color:#be193b}
 #board .mini i{font-style:normal;font-size:18px}
 @media(max-width:480px){#board .pile .mini{min-width:23px;font-size:13px}#board .mini i{font-size:15px}}
+#opening,#record{margin:10px 0;padding:12px 15px;background:#102e31;border:1px solid #ffffff22;border-radius:14px;font-size:14px;overflow-wrap:anywhere}
+#opening b,.seat .seatRole{color:var(--lime);font-weight:800}
+.ballot,.captureStrip{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:8px}
+.ballot button{font-size:13px;padding:8px}
+.ballot [aria-pressed=true]{background:var(--lime);color:#0d2525}
+#latest{font-size:15px;overflow-wrap:anywhere;background:#071d25ad;border-radius:12px;padding:9px 12px;font-weight:700;margin-bottom:6px}
+#moves{padding-left:22px;max-height:330px;overflow:auto}
+#moves li{margin:8px 0}
+#record summary{cursor:pointer;font-weight:bold}
+.captureStrip{justify-content:center;background:#072524d9;border:1px solid var(--lime);border-radius:12px;padding:6px;max-width:100%}
+.captureStrip b{flex-basis:100%;font-size:13px;text-align:center;overflow-wrap:anywhere}
+#board .captureStrip .playing{width:36px;height:52px;font-size:13px}
+.captureStrip i{font-size:16px}
+@media(prefers-reduced-motion:no-preference){.captureStrip{animation:showCapture .65s ease-out}@keyframes showCapture{from{opacity:0;transform:translateY(-10px) scale(.92)}}}
