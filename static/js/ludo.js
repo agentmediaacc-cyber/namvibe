@@ -156,7 +156,7 @@ function chime(notes){
 }
 function unlockAudio(){if(!sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}}
 function tick(){if(!sound||!audio||audio.state!=='running')return;const t=audio.currentTime,b=audio.createBuffer(1,Math.floor(audio.sampleRate*.055),audio.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/d.length*8);const n=audio.createBufferSource(),f=audio.createBiquadFilter(),v=audio.createGain();n.buffer=b;f.type='lowpass';f.frequency.value=1800;v.gain.value=.22;n.connect(f).connect(v).connect(audio.destination);n.start(t)}
-function rolling(){clearInterval(rollTimer);$('die').classList.add('rolling');tick();rollTimer=setInterval(()=>{face(1+Math.floor(Math.random()*6));tick()},85)}
+function rolling(){clearInterval(rollTimer);$('die').classList.add('rolling');tick();rollTimer=setInterval(()=>{face(1+Math.floor(Math.random()*6));tick()},55)}
 function stopRolling(){clearInterval(rollTimer);$('die').classList.remove('rolling')}
 function face(value){
   const pips=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][value];
@@ -255,7 +255,7 @@ function scheduleAI(){
     if(!current?.bots||current.phase!=='playing'||current.turn===current.me)return;
     if(document.hidden||pending||reading||$('help').open){scheduleAI();return}
     act('auto');
-  },(current.die?700:980)+Math.random()*600);
+  },(current.die?340:260)+Math.random()*120);
 }
 function clock(){
   if(!current)return;
@@ -276,7 +276,7 @@ async function poll(){
     const data=await api(code?'/'+code:'');
     if(v!==epoch)return;
     if(failure){$('notice').hidden=true;failure=false;}
-    if(code){if(current&&current.phase==='playing'&&data.revision===current.revision+1&&!current.die&&data.event!==current.event&&/roll/i.test(data.event||'')){rolling();await new Promise(r=>setTimeout(r,650));stopRolling();if(v!==epoch)return;}render(data);}else lobby(data);
+    if(code){if(current&&current.phase==='playing'&&data.revision===current.revision+1&&!current.die&&data.event!==current.event&&/roll/i.test(data.event||'')){rolling();await new Promise(r=>setTimeout(r,160));stopRolling();if(v!==epoch)return;}render(data);}else lobby(data);
   }catch(e){
     if(v===epoch){failure=true;problem(e);if(!code)$('rooms').textContent='Tables unavailable.';else if(!current)$('entryNote').textContent=e.message;}
   }finally{reading=false;}
@@ -285,10 +285,12 @@ async function act(action,extra={}){
   if(pending||(reading&&action==='auto'))return;
   pending=true;epoch++;
   const isRoll=action==='roll'||(action==='auto'&&!current?.die);
+  // Run the minimum spin alongside the request so slow responses add no extra wait.
+  const spin=isRoll?new Promise(resolve=>setTimeout(resolve,220)):null;
   if(isRoll){rolling();$('action').disabled=true;}
   try{
     const data=await api('/'+code,{action,revision:current?.revision,...extra});
-    if(isRoll)await new Promise(r=>setTimeout(r,850));
+    if(spin)await spin;
     render(data);
     if(action==='chat')$('send').reset();
   }catch(e){problem(e);ends=Date.now()+4000;setTimeout(poll,250);if(action==='auto')scheduleAI()}

@@ -80,7 +80,7 @@ small,.hint{color:var(--dim);font-size:13px;display:block}
 .yard.active-yard{outline:3px solid white;outline-offset:-4px;box-shadow:inset 0 0 20px white,0 0 12px var(--c);z-index:1}
 .yard-label{position:absolute;top:2%;font-size:clamp(7px,1.5vw,11px);font-weight:900;color:#171717;background:#fff;border-radius:5px;padding:1px 5px}
 .player.up{background:color-mix(in srgb,var(--c) 25%,#24203d);box-shadow:inset 0 0 8px var(--c)}
-@media(prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .24s linear infinite}@keyframes tumble{0%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}50%{transform:perspective(180px) rotateX(35deg) rotateZ(14deg) translateY(-5px)}100%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}}}
+@media(prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .16s linear infinite}@keyframes tumble{0%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}50%{transform:perspective(180px) rotateX(35deg) rotateZ(14deg) translateY(-5px)}100%{transform:perspective(180px) rotateX(0) rotateZ(-12deg)}}}
 @media(max-width:760px){.die{width:49px;padding:7px;gap:4px}}
 
 /* Premium arena */
