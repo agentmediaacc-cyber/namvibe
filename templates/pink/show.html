@@ -1,0 +1,39 @@
+{% extends 'pink/base.html' %}
+{% block body %}
+<div data-pf-board data-key='{{ [show.id,show.phase,show.on,mine.role if mine else none,mine.confirmed if mine else none]|tojson }}'></div>
+{% if show.on %}<a class="pf-watch" href="/live/{{ show.stream }}">▶ Join the live show</a>{% endif %}
+<section><small>National casting · 18+</small><h2>Will you keep your balloon?</h2>
+<p>Singles from all 14 regions can apply. NamVibe invites one lead and up to five balloon players. Confirm your invitation to take part.</p>
+<ol><li>Meet on NamVibe Live. Request a camera spot when the host is ready.</li>
+<li>Players can keep their balloon to show interest or pop it to pass. Popping is final for the round.</li>
+<li>After the show, the lead can send a private Dating like to someone who chose Keep. Chat opens only after mutual acceptance.</li></ol>
+<a href="/safety">Safety and reporting →</a></section>
+{% if mine %}
+<section><small>Your entry · {{ mine.region }}</small>
+<h2>{{ {'lead':'Lead single','player':'Balloon player','applicant':'Application submitted','declined':'Not selected this time'}[mine.role] }}</h2>
+{% if show.phase=='closed' %}<p>This episode is over.</p>
+{% elif mine.confirmed %}<p>Your place is confirmed. {% if show.on %}Enter the show above for the guest camera and balloon controls.{% else %}Come back here when the host goes live.{% endif %}</p>
+{% elif mine.role in ('lead','player') and show.phase=='casting' %}
+<form method="post">{{ fields() }}<label class="tick"><input type="checkbox" required name="consent" value="yes">I agree to show my username, region, role and balloon decision publicly during this broadcast. Camera and microphone access are separate.</label><button name="action" value="confirm">Confirm my place</button></form>
+{% elif mine.role=='applicant' %}<p>Only selected applicants receive a lineup invitation.</p>{% endif %}
+<form method="post" data-check="Remove your entry from this episode?">{{ fields() }}<button class="quiet" name="action" value="withdraw">Withdraw my entry</button></form>
+</section>
+{% elif show.phase=='casting' %}
+<section><small>Join the lineup</small><h2>Represent your region</h2>
+{% if not uid %}<p>Sign in with an active adult Dating profile to apply.</p><a class="pf-watch" href="/auth/login?next=/pink-friday">Sign in to apply →</a><a href="/auth/register">Create an account</a>
+{% elif not ready %}<p>You need an eligible, active NamVibe Dating profile and a registered age of at least 18.</p><a class="pf-watch" href="/dating">Open Dating →</a>
+{% else %}
+<form method="post">{{ fields() }}
+<label>Region<select name="region" required><option value="">Choose your region</option>{% for region in regions %}<option>{{ region }}</option>{% endfor %}</select></label>
+<label>A little about you<textarea name="intro" maxlength="180" required rows="3" placeholder="What makes you a good match? Leave out contact details."></textarea></label>
+<p>Only the Master Admin sees your application. If selected, you’ll decide whether to appear publicly.</p>
+<label class="tick"><input type="checkbox" name="consent" value="yes" required>I’m 18 or older and want to be considered for this episode.</label>
+<button name="action" value="apply">Apply for Pink Friday</button></form>{% endif %}</section>
+{% endif %}
+{% if matches %}<section><small>Private · Your introductions</small><h2>They kept their balloons</h2>
+{% for other,name,state in matches %}<article><strong>@{{ name }}</strong>
+{% if state and state[0]=='accepted' %}<a href="/matches/dating/chat/{{ other }}">Open chat →</a>
+{% elif state %}<a href="/matches/dating?tab={{ 'sent' if state[1]==uid else 'incoming' }}">View interest →</a>
+{% else %}<form action="/matches/dating/interest/{{ other }}" method="post">{{ fields() }}<button name="action" value="send">Send a private like</button></form>{% endif %}</article>{% endfor %}</section>{% endif %}
+{% if uid %}<nav><a href="/matches/dating?tab=incoming">Dating invites</a><a href="/live">All live shows</a></nav>{% endif %}
+{% endblock %}

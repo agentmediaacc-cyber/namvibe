@@ -155,6 +155,9 @@
     if(!LK||!token||!wsUrl){mediaError('Live video unavailable. Reload to reconnect.');return}
     room=new LK.Room({adaptiveStream:true,dynacast:true,videoCaptureDefaults:{resolution:{width:1280,height:720,frameRate:24}}});
     const stage=document.querySelector('.live-stage'),host=document.querySelector('[data-stream-id]').dataset.host;
+    const guests=document.createElement('div');
+    guests.className='pf-videos';
+    stage.append(guests);
     const ph=stage.querySelector('.live-stage__placeholder');
     const expand=document.createElement('button');
     expand.type='button';expand.className='nv-expand';expand.textContent='⛶';
@@ -177,7 +180,7 @@
       }
       if(person.identity===host){
         document.getElementById('live-host-video')?.replaceChildren(el);ph.style.display='none';
-      }else{el.className='nv-guest-video';stage.append(el)}
+      }else{el.className='nv-guest-video';guests.append(el)}
     });
     room.on(LK.RoomEvent.TrackUnsubscribed,(track,pub,person)=>{
       track.detach().forEach(el=>el.remove());
@@ -205,7 +208,7 @@
       const el=pub.track.attach();el.muted=true;el.autoplay=true;el.playsInline=true;
       const target=document.getElementById('live-broadcast-video');
       if(target){target.replaceChildren(el);document.getElementById('live-broadcast-placeholder').style.display='none'}
-      else{el.className='nv-guest-video';document.querySelector('.live-stage').append(el)}
+      else{el.className='nv-guest-video';document.querySelector('.pf-videos').append(el)}
       videoOff=false;
     }catch{videoOff=true;mediaError('Camera unavailable. Allow access and tap Camera to retry.')}
   }
@@ -361,7 +364,7 @@
       if(invite) invite.hidden=data.my_status!=='invited';
       if(stageButton){
         stageButton.hidden=data.my_status!=='approved'||isGuest;
-        stageButton.onclick=()=>location.reload();
+        stageButton.onclick=()=>{joinedViewer=false;location.reload();};
       }
       if(isGuest && data.my_status==='removed'){room?.disconnect();location.replace('/live');return}
       const viewers=document.querySelector('[data-testid="live-viewer-count"],[data-testid="live-broadcast-viewers"]');
@@ -526,6 +529,7 @@
         api('/api/live/' + streamId + '/guests/accept-invite', 'POST', {}, function (res) {
           if (res && res.ok) {
             showToast('You joined the live 🎤');
+            joinedViewer=false;
             window.location.reload();
           }
         });

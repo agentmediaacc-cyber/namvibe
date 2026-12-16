@@ -1,0 +1,11 @@
+{% if show.phase=='live' %}
+<section class="pf-board"><a href="/pink-friday">Pink Friday · {{ 'On air' if show.on else 'Waiting for host video' }}</a>
+{% if show.on %}
+<div class="pf-lineup">{% for id,name,region,role,confirmed,decision in people if confirmed %}
+<div class="pf-person {{ decision or '' }}"><span aria-hidden="true">{{ '★' if role=='lead' else '✧' if decision=='pop' else '🎈' }}</span>
+<strong>@{{ name }}</strong><small>{{ region }}</small><b>{{ 'Lead' if role=='lead' else 'Popped' if decision=='pop' else 'Kept' if decision=='keep' else 'Deciding' }}</b></div>{% endfor %}</div>
+{% if mine and mine.confirmed and mine.role=='player' and mine.decision!='pop' %}
+<div class="pf-choices">{% if not mine.decision %}<button data-decision="keep" data-show="{{ show.id }}">♡ Keep mine</button>{% endif %}
+<button data-decision="pop" data-show="{{ show.id }}">Pop my balloon</button></div>
+{% endif %}{% endif %}</section>
+{% endif %}

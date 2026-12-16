@@ -1,0 +1,16 @@
+{% macro fields() %}<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="show" value="{{ show.id }}">{% endmacro %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}"><title>Pink Friday · NamVibe</title>
+<link rel="stylesheet" href="/static/css/pink.css?v=pf1"><script src="/static/js/pink.js?v=pf1" defer></script></head>
+<body class="pf-page"><main class="pf">
+<nav><a href="{{ '/admin' if admin else '/' }}">← {{ 'Master Admin' if admin else 'NamVibe' }}</a>
+{% if admin %}<a href="/pink-friday">Event page ↗</a>{% else %}<button data-pf-share>Share show ↗</button>{% endif %}</nav>
+<header class="pf-banner"><div class="pf-copy"><small>Namibia · Season {{ show.season }} / Episode {{ show.episode }}</small>
+<h1>Pink <em>Friday</em></h1><span>{{ 'Production desk' if admin else 'One country. A live lineup. Your choice.' }}</span></div>
+<span class="pf-art" aria-hidden="true"><i></i><i></i><i></i></span></header>
+<div class="pf-strip"><strong>{{ 'On air' if show.on else 'Broadcast paused' if show.phase=='live' else 'Applications open' if show.phase=='casting' else 'Episode closed' }}</strong>
+<span>{{ show.date.strftime('%a %d %b %Y · %H:%M CAT') if show.date else 'Show date to be announced' }}</span></div>
+{% for message in get_flashed_messages() %}<p class="pf-note" role="status">{{ message }}</p>{% endfor %}
+{% block body %}{% endblock %}
+</main></body></html>

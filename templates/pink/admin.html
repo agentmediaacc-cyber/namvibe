@@ -1,0 +1,26 @@
+{% extends 'pink/base.html' %}{% set admin=true %}
+{% block body %}
+{% if show.phase=='casting' %}
+<section><h2>Schedule a Friday</h2><form method="post">{{ fields() }}
+<label>Start time in Namibia<input type="datetime-local" name="date" value="{{ show.date.strftime('%Y-%m-%dT%H:%M') if show.date else '' }}" required></label>
+<button name="action" value="schedule">Publish show time</button></form></section>
+{% endif %}
+<section><h2>Production controls</h2>
+{% if show.phase!='closed' %}
+<p>Choose one lead and up to five compatible players. Every invitation needs confirmation. Start a live show with guest requests enabled and keep the host camera on. Return here to link it.</p>
+<a href="/live/studio" target="_blank" rel="noopener">Open Live Studio ↗</a>
+{% if streams %}<form method="post">{{ fields() }}<label>Host broadcast<select name="stream">{% for id,title in streams %}<option value="{{ id }}">{{ title }}</option>{% endfor %}</select></label>
+<button name="action" value="start">{{ 'Reconnect' if show.phase=='live' else 'Start the round' }}</button></form>
+{% else %}<p>No available broadcast. <a href="/admin/pink-friday">Refresh broadcasts</a></p>{% endif %}
+<form method="post" data-check="Close this episode? This stops balloon choices. End your video separately in Live.">{{ fields() }}<button class="quiet" name="action" value="close">Close episode</button></form>
+{% else %}<form method="post" data-check="Open a new casting call?">{{ fields() }}<button name="action" value="next">Open next episode</button><button class="quiet" name="action" value="season">Start new season</button></form>{% endif %}</section>
+<section><h2>Applications</h2><p>Selected members appear first. Changing a role requires a new confirmation.</p>
+{% for id,name,region,intro,role,confirmed in rows %}<article>
+<strong>@{{ name }} · {{ region }}</strong><p>{{ intro }}</p><b>{{ role|capitalize }}{{ ' · Confirmed' if confirmed else '' }}</b>
+{% if show.phase=='casting' %}<form method="post">{{ fields() }}<input type="hidden" name="target" value="{{ id }}">
+<select name="action" required aria-label="Decision for {{ name }}"><option value="">Choose action</option>
+{% for key,label in [('lead','Invite as lead'),('player','Invite as player'),('applicant','Return to applications'),('declined','Decline')] if key!=role %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+<button>Save and notify</button></form>{% endif %}</article>
+{% else %}<p>No applications on this page.</p>{% endfor %}
+<nav>{% if page>1 %}<a href="?page={{ page-1 }}">Previous</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">Next</a>{% endif %}</nav></section>
+{% endblock %}

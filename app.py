@@ -4755,6 +4755,8 @@ app.register_blueprint(media_bp)
 app.register_blueprint(matching_bp)
 from api_routes.dating_routes import dating_bp
 app.register_blueprint(dating_bp)
+from api_routes.pink_friday import bp as pink_bp
+app.register_blueprint(pink_bp)
 app.register_blueprint(messages_bp)
 app.register_blueprint(registration_bp)
 app.register_blueprint(human_verification_bp)

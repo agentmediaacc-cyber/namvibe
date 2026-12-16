@@ -352,6 +352,17 @@ def leave_stream(conn, user_id, stream_id):
 # Guests & moderation
 # ---------------------------------------------------------------------------
 
+def _pink_guest_allowed(conn, stream_id, user_id):
+    """During Pink Friday only the confirmed cast may join the host on stage."""
+    with conn.cursor() as cur:
+        cur.execute("""SELECT NOT EXISTS (
+            SELECT 1 FROM pink_friday f WHERE f.stream_id=%s AND f.phase='live'
+            AND NOT EXISTS (SELECT 1 FROM pink_entries e WHERE e.show_id=f.id
+                AND e.user_id=%s AND e.confirmed AND e.role IN ('lead','player')))""",
+            (stream_id, user_id))
+        return cur.fetchone()[0]
+
+
 def invite_guest(conn, host_id, stream_id, guest_id):
     stream = _stream_row(conn, stream_id)
     if not stream:
@@ -365,6 +376,8 @@ def invite_guest(conn, host_id, stream_id, guest_id):
     if _is_blocked_pair(conn, host_id, guest_id):
         return {"ok": False, "error": "blocked"}
 
+    if not _pink_guest_allowed(conn, stream_id, guest_id):
+        return {"ok": False, "error": "cast_only"}
     with conn.cursor() as cur:
         cur.execute(
             """INSERT INTO live_participants (stream_id, user_id, role, status, joined_at)
@@ -387,6 +400,8 @@ def approve_guest(conn, host_id, stream_id, user_id):
         return {"ok": False, "error": "not_found"}
     if stream["user_id"] != host_id:
         return {"ok": False, "error": "not_owner"}
+    if not _pink_guest_allowed(conn, stream_id, user_id):
+        return {"ok": False, "error": "cast_only"}
     with conn.cursor() as cur:
         cur.execute(
             """UPDATE live_participants SET status = 'approved', joined_at = COALESCE(joined_at, NOW()),
@@ -433,6 +448,8 @@ def request_guest(conn, user_id, stream_id):
         return {"ok": False, "error": "blocked"}
     if not stream["allow_requests"]:
         return {"ok": False, "error": "requests_disabled"}
+    if not _pink_guest_allowed(conn, stream_id, user_id):
+        return {"ok": False, "error": "cast_only"}
     with conn.cursor() as cur:
         cur.execute(
             """INSERT INTO live_participants (stream_id, user_id, role, status, joined_at)
@@ -457,6 +474,8 @@ def accept_invite(conn, guest_id, stream_id):
         return {"ok": False, "error": "not_live"}
     if _is_blocked_pair(conn, stream["user_id"], guest_id):
         return {"ok": False, "error": "blocked"}
+    if not _pink_guest_allowed(conn, stream_id, guest_id):
+        return {"ok": False, "error": "cast_only"}
     with conn.cursor() as cur:
         cur.execute(
             """UPDATE live_participants SET status = 'approved',
@@ -1028,6 +1047,8 @@ def get_stream(conn, stream_id, user_id=None):
         if _is_blocked_pair(conn, stream["user_id"], user_id) and stream["user_id"] != user_id:
             return None
         stream["is_host"] = stream["user_id"] == user_id
+        if not stream["is_host"] and not _pink_guest_allowed(conn, stream_id, user_id):
+            stream["allow_requests"] = False
         stream["can_moderate"] = _can_moderate(conn, user_id, stream_id)
         stream["is_banned"] = _is_active_ban(conn, stream_id, user_id)
         part = _participant(conn, stream_id, user_id)
@@ -1126,6 +1147,8 @@ def get_stream_token(conn, user_id, stream_id):
     status = (part or {}).get("status") or "none"
     can_publish = is_host or (
         role in ("cohost", "guest") and status in ("joined", "approved"))
+    if can_publish and not is_host and not _pink_guest_allowed(conn, stream_id, user_id):
+        can_publish = False
     token = create_access_token(
         identity=f"{identity}", name=display_name,
         room_name=stream["room_name"],

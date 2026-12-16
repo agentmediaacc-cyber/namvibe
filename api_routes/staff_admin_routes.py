@@ -217,6 +217,7 @@ def _owner_navigation(context, *, can_review_id=False):
             ("Profile photos", "/admin/media", "media.moderate"),
         )),
         ("Community", (
+            ("Pink Friday", "/admin/pink-friday", "owner"),
             ("Member reports", "/admin/member-reports", "reports.review"),
             ("Group reports", "/admin/review/group-moderation", "reports.review"),
             ("Posts", "/admin/posts", "users.view"),
