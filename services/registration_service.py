@@ -286,6 +286,8 @@ def validate_email(value):
     if not email or len(email) > 254 or not EMAIL_RE.match(email):
         return False, "", "Please enter a valid email address."
     local, domain = email.split("@", 1)
+    if domain.rstrip(".") == "namvibe.com":
+        return False, "", "This domain is reserved for NamVibe staff. Register with a personal email."
     if len(local) > 64:
         return False, "", "Please enter a valid email address."
     return True, email, ""

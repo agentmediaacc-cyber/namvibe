@@ -772,6 +772,21 @@ _CSRF_BYPASS_PATHS = {
 
 
 @app.before_request
+def check_owner_session():
+    uid = session.get("user_id")
+    if not uid or not (request.path == "/admin" or request.path.startswith("/admin/")):
+        return
+    from services.owner_credentials import credential_tag
+    row = _query_one("""SELECT u.password_hash FROM users u JOIN staff_accounts s ON s.user_id=u.id
+        WHERE u.id=%s AND s.is_platform_owner AND EXISTS (
+          SELECT 1 FROM admin_audit_log a WHERE a.actor_user_id=u.id AND a.action='owner.credentials_updated'
+        )""", (uid,))
+    if row and not hmac.compare_digest(session.get("login_tag", ""), credential_tag(app.secret_key, row[0])):
+        session.clear()
+        return redirect("/auth/login?next=/admin", 303)
+
+
+@app.before_request
 def protect_post():
     # L3: constant-time comparison so a timing side-channel cannot recover
     # the CSRF token via repeated length/comparison guesses.
@@ -1674,6 +1689,7 @@ def login():
                     "UPDATE users SET password_hash = %s WHERE id = %s",
                     (new_hash, row[0])
                 )
+                row = (row[0], row[1], new_hash)
                 logger.info("Upgraded password hash for user id=%d", row[0])
             except Exception as e:
                 logger.error("Password hash upgrade failed for %s: %s", email, e)
@@ -1684,6 +1700,8 @@ def login():
         session.clear()
         session["user_id"] = user[0]
         session["username"] = user[1]
+        from services.owner_credentials import credential_tag
+        session["login_tag"] = credential_tag(app.secret_key, user[2])
         session.permanent = True
         generate_csrf_token()
 

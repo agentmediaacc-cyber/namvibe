@@ -235,6 +235,7 @@ def _owner_navigation(context, *, can_review_id=False):
             ("Platform statistics", "/admin/reports", "audit.view"),
             ("Audit log", "/admin/audit", "audit.view"),
             ("Export members · CSV", "/admin/exports/users.csv", "audit.view"),
+            ("Master Admin sign-in", "/admin/settings/owner", "owner"),
             ("Settings", "/admin/settings", "owner"),
             ("WhatsApp settings", "/admin/settings/whatsapp-verification", "owner"),
             ("System status", "/admin/system-status", "owner"),
@@ -535,6 +536,42 @@ def export_users():
     writer.writerow(["user_id", "username", "account_status", "verified", "premium", "created_at"])
     writer.writerows([[_csv_cell(value) for value in row] for row in rows])
     return Response(stream.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=namvibe-users.csv", "Cache-Control": "private, no-store"})
+
+
+@staff_admin_bp.route("/admin/settings/owner", methods=["GET", "POST"])
+def owner_credentials():
+    from services.owner_credentials import update_owner
+    from services.password_service import verify_password
+    from services.rate_limit_service import rate_check
+    from psycopg.errors import UniqueViolation
+    context, denied = _require_owner()
+    if denied:
+        return denied
+    uid = context["user_id"]
+    with _db() as conn:
+        address, stored = conn.execute("SELECT email,password_hash FROM users WHERE id=%s",
+                                       (uid,)).fetchone()
+    error = None
+    if request.method == "POST":
+        if not rate_check(f"owner-change:{uid}", 5, 900):
+            error = "Too many attempts. Try again in 15 minutes."
+        elif not verify_password(request.form.get("current", ""), stored):
+            error = "Current password was not accepted."
+        else:
+            try:
+                with _db() as conn:
+                    update_owner(conn, uid, stored, request.form.get("address", ""),
+                                 request.form.get("password", ""), request.form.get("repeat", ""))
+            except ValueError as exc:
+                error = str(exc)
+            except UniqueViolation:
+                error = "This address is already assigned."
+            else:
+                from flask import flash
+                session.clear()
+                flash("Master Admin details saved. Sign in with your new password.", "success")
+                return redirect("/auth/login?next=/admin", 303)
+    return _dashboard_response("admin/owner_credentials.html", address=address, error=error)
 
 
 @staff_admin_bp.route("/admin/settings", methods=["GET"])
