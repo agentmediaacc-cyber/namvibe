@@ -14,13 +14,15 @@
       else{await audio.suspend();toggle.textContent='Pop sound off';}
     };
   }
-  let running=false, last=null, saving=false;
+  let running=false, last=null, saving=false, revision=0, latest=false;
   async function poll() {
     if (document.hidden || running || saving || (!card && !board)) return;
     running=true;
+    const version=revision;
     try {
       const url='/pink-friday/status'+(card?'?card=1':stream?'?stream='+stream:board.dataset.episode?'?episode='+board.dataset.episode:'');
       const response=await fetch(url,{cache:'no-store',signal:window.AbortSignal?.timeout?.(12000)});
+      if(version!==revision)return;
       if (!response.ok) throw Error();
       if (response.status===204) {
         if (board) board.replaceChildren();
@@ -28,6 +30,7 @@
         return;
       }
       const data=await response.json();
+      if(version!==revision)return;
       if (card) {
         const second=document.querySelector('[data-episode-link]');
         card.href=data.url;
@@ -58,13 +61,18 @@
           gain.gain.setValueAtTime(.11,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.12);
           osc.start();osc.stop(audio.currentTime+.13);
         }
-        if (data.html!==last) {board.innerHTML=data.html;last=data.html;}
+        if (data.html!==last || board.querySelector('button:disabled')) {
+          const top=board.querySelector('.pf-lineup')?.scrollTop||0;
+          board.innerHTML=data.html;last=data.html;
+          const list=board.querySelector('.pf-lineup');
+          if(list)list.scrollTop=top;
+        }
       }
     } catch {
       if (card) card.querySelector('[data-pf-link]').textContent="Explore the show →";
       if (card) card.querySelector('[data-pf-label]').textContent='National dating show';
-      if (board && last) {board.textContent='Reconnecting to Pink Friday…';last=null;}
-    } finally {running=false;}
+      if (board && version===revision && (last || board.querySelector("button:disabled"))) {board.textContent='Reconnecting to Pink Friday…';last=null;}
+    } finally {running=false;if(latest){latest=false;poll();}}
   }
   if (card || board) {
     poll();
@@ -75,14 +83,14 @@
     const button=e.target.closest('[data-decision]');
     if (!button || saving) return;
     if (button.dataset.decision==='pop' && !confirm('Pop your balloon? You cannot undo this for this round.')) return;
-    saving=true;
+    saving=true;revision++;
     board.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {
-      const response=await fetch('/pink-friday',{method:'POST',headers:{'X-CSRF-Token':csrf},
+      const response=await fetch('/pink-friday',{method:'POST',signal:window.AbortSignal?.timeout?.(15000),headers:{'X-CSRF-Token':csrf},
         body:new URLSearchParams({show:button.dataset.show,action:button.dataset.decision,player:button.dataset.player||""})});
       if (!response.ok || !(await response.json()).ok) throw Error();
     } catch {alert('Could not confirm your choice. Check the live round and try again.');}
-    finally {saving=false;last=null;poll();}
+    finally {saving=false;revision++;if(running)latest=true;else poll();}
   });
   document.querySelectorAll('form[data-check]').forEach(f=>f.onsubmit=()=>confirm(f.dataset.check));
   const share=document.querySelector('[data-pf-share]');

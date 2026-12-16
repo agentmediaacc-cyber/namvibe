@@ -1,7 +1,7 @@
 {% extends 'profile/base_profile.html' %}
 {% block title %}{{ stream.title if stream else 'Live' }} - {{ app_name }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/css/pink.css?v=pf3"><script src="/static/js/pink.js?v=pf3" defer></script>
-  <link rel="stylesheet" href="/static/css/live.css?v=rewards16">
+{% block head_extra %}<link rel="stylesheet" href="/static/css/pink.css?v=pf3"><script src="/static/js/pink.js?v=pf4" defer></script>
+  <link rel="stylesheet" href="/static/css/live.css?v=stage1">
 {% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Live{% endblock %}
@@ -21,8 +21,13 @@
     </div>
     {% if stream.status=="live" %}<div class="live-gift-bar"><button id="live-like-btn" class="live-icon-btn" type="button">♡ <span id="live-like-count">{{ stream.like_count or 0 }}</span></button><button id="live-share-btn" class="live-icon-btn" type="button">Share</button><button id="live-report-btn" class="live-icon-btn" type="button">Report</button></div>
     {% if stream.allow_requests and not stream.is_host and stream.status == 'live' and stream.my_status in ('none','joined','left') and stream.my_role not in ('guest','cohost') %}<button id="live-request-guest" class="btn btn--outline live-request-guest" type="button">Request to join</button>{% endif %}
-  <button type="button" id="live-accept-invite" class="btn btn--action" hidden>Accept invitation</button>
-  <button type="button" id="live-go-stage" class="btn btn--action" hidden>Join on camera</button>
+  <button type="button" id="live-accept-invite" class="btn btn--action" hidden>Accept and join with camera and microphone</button>
+  <button type="button" id="live-go-stage" class="btn btn--action" hidden>Join with camera and microphone</button>
+  <div id="guest-controls" hidden>
+    <button id="live-broadcast-mic" type="button">Mute</button>
+    <button id="live-broadcast-cam" type="button">Camera off</button>
+    <button id="live-broadcast-switch" type="button">Switch camera</button>
+  </div>
   {% endif %}</section>
   <aside class="live-side"><div data-pf-board data-stream="{{ stream.id }}"></div>
     {% include 'live/partials/support.html' %}
@@ -32,6 +37,6 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=pf2"></script>
+<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=stage1"></script>
 <script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': stream.is_host|default(false), 'my_role': stream.my_role|default('none'), 'my_status': stream.my_status|default('none')}, 'token': token, 'wsUrl': ws_url}|tojson if stream else '{}' }};</script>
 {% endblock %}

@@ -153,7 +153,7 @@
   function connectRoom(token, wsUrl, publish) {
     const LK=window.LivekitClient||window.LiveKitClient;
     if(!LK||!token||!wsUrl){mediaError('Live video unavailable. Reload to reconnect.');return}
-    room=new LK.Room({adaptiveStream:true,dynacast:true,videoCaptureDefaults:{resolution:{width:1280,height:720,frameRate:24}}});
+    room=new LK.Room({adaptiveStream:true,dynacast:true,publishDefaults:{simulcast:!isGuest},videoCaptureDefaults:{resolution:isGuest?{width:640,height:360,frameRate:15}:{width:1280,height:720,frameRate:24}}});
     const stage=document.querySelector('.live-stage'),host=document.querySelector('[data-stream-id]').dataset.host;
     const guests=document.createElement('div');
     guests.className='pf-videos';
@@ -180,7 +180,7 @@
       }
       if(person.identity===host){
         document.getElementById('live-host-video')?.replaceChildren(el);ph.style.display='none';
-      }else{el.className='nv-guest-video';guests.append(el)}
+      }else{el.className='nv-guest-video';el.muted=true;guests.append(el);el.play().catch(()=>{})}
     });
     room.on(LK.RoomEvent.TrackUnsubscribed,(track,pub,person)=>{
       track.detach().forEach(el=>el.remove());
@@ -192,6 +192,18 @@
     room.on(LK.RoomEvent.Disconnected,()=>{if(!isHost)mediaError('Stream disconnected. Refresh to reconnect.')});
     room.connect(wsUrl,token).then(()=>{
       if(!isHost)joinViewer();
+      if(isGuest){
+        const panel=document.getElementById('guest-controls');
+        panel.hidden=false;
+        document.getElementById('live-broadcast-mic').onclick=toggleMic;
+        document.getElementById('live-broadcast-cam').onclick=toggleCam;
+        document.getElementById('live-broadcast-switch').onclick=switchCam;
+        room.on(LK.RoomEvent.TrackMuted,(pub,who)=>{
+          if(who!==room.localParticipant)return;
+          if(pub.source==='microphone'){micMuted=true;renderMic();}
+          if(pub.source==='camera'){videoOff=true;renderCamera();}
+        });
+      }
       if(publish){
         if (!micMuted) setMic(true);
         enableCamera();
@@ -208,9 +220,9 @@
       const el=pub.track.attach();el.muted=true;el.autoplay=true;el.playsInline=true;
       const target=document.getElementById('live-broadcast-video');
       if(target){target.replaceChildren(el);document.getElementById('live-broadcast-placeholder').style.display='none'}
-      else{el.className='nv-guest-video';document.querySelector('.pf-videos').append(el)}
+      else{document.querySelector('[data-self-video]')?.remove();el.dataset.selfVideo='';el.className='nv-guest-video';document.querySelector('.pf-videos').prepend(el)}
       videoOff=false;
-    }catch{videoOff=true;mediaError('Camera unavailable. Allow access and tap Camera to retry.')}
+    }catch{videoOff=true;showToast('Camera unavailable. Allow access and retry.')}finally{renderCamera()}
   }
 
 
@@ -227,8 +239,12 @@
       var status = cfg.stream.my_status || 'none';
       if (isHost) { publish = true; }
       else if ((role === 'guest' || role === 'cohost') && (status === 'joined' || status === 'approved')) {
-        publish = true;
-        isGuest = true;
+        try {
+          const key='nv-join-'+streamId;
+          const stamp=Number(sessionStorage.getItem(key));
+          sessionStorage.removeItem(key);
+          publish=isGuest=stamp>0 && Math.abs(Date.now()-stamp)<30000;
+        } catch {}
       }
       connectRoom(cfg.token, cfg.wsUrl, publish);
       startWatchTimer();
@@ -364,7 +380,7 @@
       if(invite) invite.hidden=data.my_status!=='invited';
       if(stageButton){
         stageButton.hidden=data.my_status!=='approved'||isGuest;
-        stageButton.onclick=()=>{joinedViewer=false;location.reload();};
+        stageButton.onclick=joinStage;
       }
       if(isGuest && data.my_status==='removed'){room?.disconnect();location.replace('/live');return}
       const viewers=document.querySelector('[data-testid="live-viewer-count"],[data-testid="live-broadcast-viewers"]');
@@ -426,12 +442,12 @@
       busy=true;send.disabled=true;by('result').textContent='Confirming…';
       const body=JSON.stringify({...pending,pin:pin.value});pin.value='';
       try{
-        const r=await fetch(base+'/gifts',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken()},body,signal:AbortSignal.timeout(25000)});
+        const r=await fetch(base+'/gifts',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken()},body,signal:window.AbortSignal?.timeout?.(25000)});
         const res=await r.json();
         if(r.status>=500)throw Error();
         pending=null;try{sessionStorage.removeItem(pendingKey)}catch{}
         if(!res.ok){by('result').textContent=res.error||'Payment declined.';return}
-        dialog.close();showGiftAnimation({gift:res.gift||gift});
+        by('result').textContent='Payment confirmed';dialog.close();showGiftAnimation({gift:res.gift||gift});
         by('receipt').textContent=(res.replayed?'Already processed · ':'Sent '+price+' coins · ')+res.reference.slice(0,8);
         poll();
       }catch{by('result').textContent='No confirmation. Check your wallet or retry with the same reference.'}
@@ -507,6 +523,12 @@
     }
   }
 
+  function joinStage(){
+    try{sessionStorage.setItem('nv-join-'+streamId,String(Date.now()))}
+    catch{return showToast('Allow session storage to join on camera.')}
+    joinedViewer=false;
+    location.reload();
+  }
   function wireGuestActions() {
     var requestBtn = document.getElementById('live-request-guest');
     if (requestBtn) {
@@ -529,8 +551,7 @@
         api('/api/live/' + streamId + '/guests/accept-invite', 'POST', {}, function (res) {
           if (res && res.ok) {
             showToast('You joined the live 🎤');
-            joinedViewer=false;
-            window.location.reload();
+            joinStage();
           }
         });
       });
@@ -802,16 +823,31 @@
     else showToast('Waiting for connection…');
   }
 
+  function renderCamera(){
+    const btn=document.getElementById('live-broadcast-cam');
+    if(!btn)return;
+    btn.classList.toggle('live-control--active',videoOff);
+    btn.setAttribute('aria-pressed',String(videoOff));
+    if(isGuest)btn.textContent=videoOff?'Camera on':'Camera off';
+  }
   async function toggleCam(){
-    if(!room)return;
-    if(videoOff)await enableCamera();
-    else{
-      await room.localParticipant.setCameraEnabled(false);
-      videoOff=true;document.getElementById('live-broadcast-video').replaceChildren();
-      const ph=document.getElementById('live-broadcast-placeholder');
-      ph.style.display='flex';ph.querySelector('.live-stage__ph-text').textContent='Camera off';
-    }
-    document.getElementById('live-broadcast-cam').classList.toggle('live-control--active',videoOff);
+    if(room?.state!=='connected')return showToast('Waiting for connection…');
+    const btn=document.getElementById('live-broadcast-cam');
+    btn.disabled=true;
+    try{
+      if(videoOff)await enableCamera();
+      else{
+        await room.localParticipant.setCameraEnabled(false);
+        videoOff=true;
+        if(isGuest)document.querySelector('[data-self-video]')?.remove();
+        else{
+          document.getElementById('live-broadcast-video').replaceChildren();
+          const ph=document.getElementById('live-broadcast-placeholder');
+          ph.style.display='flex';ph.querySelector('.live-stage__ph-text').textContent='Camera off';
+        }
+      }
+    }catch{showToast('Unable to change camera. Please retry.')}
+    finally{btn.disabled=false;renderCamera()}
   }
   async function switchCam(){
     if(!room||videoOff)return showToast('Turn on the camera first.');

@@ -86,3 +86,20 @@ def test_two_viewers_and_concurrent_confirmation(accounts, wallet_test_credits):
         with _db() as db:
             db.execute("DELETE FROM live_streams WHERE id=%s",(sid,))
             db.execute("DELETE FROM users WHERE id=%s",(host,))
+
+def test_stage_approval_requires_active_request(accounts):
+    _,(host,viewer)=accounts
+    with _db() as db:
+        sid=live.start_stream(db,host,"Guest approval")["stream_id"]
+        try:
+            assert live.join_stream(db,viewer,sid)["ok"]
+            assert not live.approve_guest(db,host,sid,viewer)["ok"]
+            assert live.request_guest(db,viewer,sid)["ok"]
+            assert live.approve_guest(db,host,sid,viewer)["ok"]
+            assert not live.approve_guest(db,host,sid,viewer)["ok"]
+            assert live.leave_stream(db,viewer,sid)["ok"]
+            assert live.join_stream(db,viewer,sid)["ok"]
+            assert live.get_stream(db,sid,viewer)["my_role"]=="viewer"
+            assert not live.approve_guest(db,host,sid,viewer)["ok"]
+        finally:
+            db.execute("DELETE FROM live_streams WHERE id=%s",(sid,))

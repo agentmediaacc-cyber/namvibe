@@ -333,7 +333,8 @@ def leave_stream(conn, user_id, stream_id):
         return dict(ok=True,stream_id=stream_id)
     with conn.cursor() as cur:
         cur.execute(
-            """UPDATE live_participants SET status = 'left', left_at = NOW(), updated_at = NOW()
+            """UPDATE live_participants SET status = 'left', left_at = NOW(), updated_at = NOW(),
+               role = CASE WHEN role='guest' THEN 'viewer' ELSE role END
                WHERE stream_id = %s AND user_id = %s""",
             (stream_id, user_id),
         )
@@ -400,12 +401,15 @@ def approve_guest(conn, host_id, stream_id, user_id):
         return {"ok": False, "error": "not_found"}
     if stream["user_id"] != host_id:
         return {"ok": False, "error": "not_owner"}
+    if stream["status"] != "live" or _is_active_ban(conn,stream_id,user_id) or _is_blocked_pair(conn,host_id,user_id):
+        return {"ok":False,"error":"unavailable"}
     if not _pink_guest_allowed(conn, stream_id, user_id):
         return {"ok": False, "error": "cast_only"}
     with conn.cursor() as cur:
         cur.execute(
             """UPDATE live_participants SET status = 'approved', joined_at = COALESCE(joined_at, NOW()),
-               updated_at = NOW() WHERE stream_id = %s AND user_id = %s""",
+               updated_at = NOW() WHERE stream_id = %s AND user_id = %s
+               AND role='guest' AND status='requested' AND left_at IS NULL""",
             (stream_id, user_id),
         )
         if cur.rowcount == 0:

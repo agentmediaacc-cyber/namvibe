@@ -1097,3 +1097,8 @@
 .nv-rewards input,.nv-rewards button{display:block;min-height:44px;padding:10px 14px;border:none;border-radius:14px;background:white;color:#301448;font:inherit;max-width:100%;box-sizing:border-box}
 .nv-rewards button,.nv-rewards summary{cursor:pointer;font-weight:700}
 .nv-rewards button{background:#ffcee3}
+
+#guest-controls:not([hidden]){display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+#guest-controls button{flex:1;min-height:44px;background:#311839;border:0;border-radius:14px;color:white;font:600 14px system-ui;padding:8px}
+#guest-controls button[aria-pressed=true]{background:#ab1655}
+.live-watch #live-go-stage[hidden],.live-watch #live-accept-invite[hidden]{display:none!important}

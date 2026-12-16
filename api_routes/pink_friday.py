@@ -245,6 +245,8 @@ def participate():
                 abort(403)
             if mine["decision"]=="pop":
                 abort(409)
+            if action=="pop":
+                db.execute("DELETE FROM pink_votes WHERE show_id=%s AND player=%s",args)
             db.execute("UPDATE pink_entries SET decision=%s WHERE show_id=%s AND user_id=%s",(action,*args))
             return {"ok":True}
         else:
