@@ -2,7 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id),code=document.body.dataset.code;
 const jumps=JSON.parse(document.body.dataset.jumps),board=$('board');
-const colors=['#ff8075','#70caff','#ffd056','#c4a2ff'];
+const colors=['#ff8075','#70caff','#ffd056','#c4a2ff','#76efb0','#ff9dd1','#93eef8','#ffb067','#caec6c','#f4ece0'];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait=ms=>new Promise(r=>setTimeout(r,reduced?0:ms));
 function el(tag,text='',cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;return n}
@@ -63,18 +63,32 @@ async function api(data){
 }
 function lobby(data){
   $('rooms').replaceChildren();
-  for(const [id,host,phase,count,mine,open,solo] of data.rooms){
-    const a=el('a',solo?'Solo':(mine?'Your table':'@'+host)+' · '+count+'/4','room');
+  for(const [id,host,phase,count,mine,open,solo,battle] of data.rooms){
+    const a=el('a',solo?'Solo':(mine?'Your table':'@'+host)+' · '+count+(battle?'/10 Points':'/4 Classic'),'room');
     a.href='/games/snakes/'+id;
     a.append(el('span',!mine?'Join →':phase==='finished'?'Result →':phase==='waiting'?'Waiting →':'Resume →'));
     $('rooms').append(a);
   }
   if(!data.rooms.length)$('rooms').textContent='No tables yet. Start your own above.';
 }
-function die(d){
-  const pips=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][d];
-  $('die').replaceChildren();$('die').setAttribute('aria-label','Die showing '+d);
-  for(let i=0;i<9;i++)$('die').append(el('i','',pips.includes(i)?'':'off'));
+const sides=[[0,0],[0,90],[90,0],[-90,0],[0,-90],[0,180]];
+function die(value){
+  const box=$('die');
+  if(!box.firstChild){
+    const cube=el('div','','cube');
+    sides.forEach(([x,y],index)=>{
+      const side=el('div','','cube-side');
+      side.style.transform='rotateX('+x+'deg) rotateY('+y+'deg) translateZ(var(--half))';
+      const pips=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][index];
+      for(let i=0;i<9;i++)side.append(el('i','',pips.includes(i)?'':'off'));
+      cube.append(side);
+    });
+    box.append(cube);
+    box.removeAttribute('aria-hidden');box.setAttribute('role','img');
+  }
+  const [x,y]=sides[value-1];
+  box.firstChild.style.transform='rotateX(-12deg) rotateY(15deg) rotateY('+(-y)+'deg) rotateX('+(-x)+'deg)';
+  box.setAttribute('aria-label','Die showing '+value);
 }
 const tokens=[];
 function place(t,x,y){t.style.left=x+'%';t.style.top=y+'%'}
@@ -89,12 +103,20 @@ function position(g){
     const j=same.indexOf(i),shared=same.length>1;
     const [x,y]=point(n);
     t.hidden=false;t.title=g.names[i]+' · '+n;t.classList.toggle('shared',shared);
+    t.classList.toggle('pile',same.length>4);
+    t.textContent=String(i+1);
+    if(same.length>4){
+      t.hidden=i!==(same.includes(g.turn)?g.turn:same[0]);
+      t.textContent='×'+same.length;
+      t.title=same.map(k=>g.names[k]).join(', ');
+      place(t,x-.6,y-1);return;
+    }
     place(t,x-.6+(shared?(j%2?2.3:-2.3):0),y-1+(same.length>2?(j>1?2.3:-2.3):0));
   });
 }
 async function animate(m){
   const t=tokens[m.seat];if(!t||reduced||m.landing>100)return;
-  t.style.zIndex=5;t.classList.remove('shared');
+  t.hidden=false;t.textContent=String(m.seat+1);t.style.zIndex=5;t.classList.remove('shared','pile');
   for(let n=m.origin+1;n<=m.landing;n++){place(t,...point(n));await wait(95)}
   if(m.end!==m.landing){
     const a=point(m.landing),b=point(m.end);
@@ -119,14 +141,16 @@ function clock(){
 }
 async function render(g){
   if(g.left){location.assign('/games/snakes');return}
-  if(g.join){$('title').textContent=g.count+' of 4 seated';$('action').hidden=false;$('action').textContent='Join table';$('action').onclick=()=>sync('join');return}
+  if(g.join){$('title').textContent=g.count+' of '+g.limit+' seated';$('action').hidden=false;$('action').textContent='Join table';$('action').onclick=()=>sync('join');return}
   ends=Date.now()+(g.deadline-g.now)*1000;
-  if(state?.revision===g.revision)return;
+  displayChat(g);
+  if(state?.revision===g.revision){state.chat=g.chat;return}
   const prev=state,m=g.last;
   state=g;
   const waiting=g.phase==='waiting',done=g.phase==='finished',mine=g.turn===g.me;
   const who=i=>i===g.me?'You':g.names[i];
   $('mode').textContent=g.solo?'SOLO · RACE TO 100':(g.public?'PUBLIC':'PRIVATE')+' · '+code;
+  if(g.battle)$('mode').textContent='POINTS · '+$('mode').textContent;
   $('invite').hidden=!waiting;$('leave').hidden=done;
   $('leave').textContent=g.solo?'End solo game':'Leave table';
   $('timer').textContent='';
@@ -138,19 +162,40 @@ async function render(g){
   }
   position(g);
   $('players').replaceChildren();
-  g.names.forEach((name,i)=>{
+  const order=g.ranking||g.names.map((_,i)=>i);
+  order.forEach((i,index)=>{
     const p=el('div','','player'+(!done&&g.turn===i?' active':''));
     p.style.setProperty('--c',colors[i]);
-    p.append(el('b',(i+1)+' · '+who(i)),el('span',g.out.includes(i)?'Left':g.solo?g.rolls[i]+' rolls · '+g.positions[i]+'/100':g.positions[i]+'/100'));
+    const name=el('b',(g.ranking?(index+1)+'. ':'')+who(i));
+    name.title=g.names[i];
+    const badge=el('div',i+1,'badge');badge.dataset.seat=i;
+    const score=g.points?g.points[i]+' pts · '+g.positions[i]+(g.remaining&&g.positions[i]<100?' · '+g.remaining[i]+' left':''):
+      g.solo?g.rolls[i]+' rolls · '+g.positions[i]+'/100':g.positions[i]+'/100';
+    p.append(badge,name,el('span',g.out.includes(i)?'Left':score));
     $('players').append(p);
   });
+  photos(g);
+  $('round').textContent=g.remaining&&!done?'Final turns · Rolls left shown below':g.ranking?'Rank · Points · Square':'';
+  $('panel').classList.toggle('won',done&&g.me===g.winner);
   $('title').textContent=waiting?'Waiting for players':done?who(g.winner)+' won!':mine?'Your turn':who(g.turn)+'’s turn';
-  $('event').textContent=waiting?(g.me===0?'Invite up to three friends. Start with at least two players.':'Waiting for the host to start.'):
+  $('event').textContent=waiting?(g.me===0?'Invite up to '+(g.battle?9:3)+' friends. Start with at least two players.':'Waiting for the host to start.'):
     !m?'Start on 1. Roll to move.':who(m.seat)+' rolled '+m.die+' · '+(m.landing>100?'Too high. Stay on '+m.origin:m.landing===m.end?'Square '+m.end:(m.end>m.landing?'Ladder! ':'Snake! ')+m.landing+' → '+m.end);
+  if(m&&g.battle)$('event').textContent+=' · '+(m.delta>0?'+':'')+m.delta+' pts';
+  if(done&&g.battle)$('title').textContent='🏆 '+who(g.winner)+' won with '+g.points[g.winner]+' points';
+  if(done&&prev?.phase==='playing'){
+    tone([523,659,784,1047]);
+    if(!reduced)$('title').animate([{transform:'scale(.8)'},{transform:'scale(1.04)'},{transform:'scale(1)'}],{duration:650});
+  }else if(prev&&m&&g.rolls[m.seat]>prev.rolls[m.seat]){
+    tone(m.end>m.landing?[440,660,880]:m.end<m.landing?[440,294]:[520]);
+  }
   function action(text,fn){button.hidden=false;button.textContent=text;button.onclick=fn}
   if(waiting&&g.me===0&&g.names.length>=2)action('Start game',()=>sync('start'));
   if(!waiting&&!done&&mine)action('Roll dice',()=>sync('roll'));
-  if(done)action(g.solo?'Play again':'Back to lobby',()=>g.solo?create('solo'):location.assign('/games/snakes'));
+  if(done&&!g.solo&&!g.out.length){
+    const votes=g.again||[];
+    $('round').textContent=votes.length+'/'+g.names.length+' ready for rematch';
+    if(!votes.includes(g.me))action('Rematch',()=>sync('again'));
+  }else if(done)action(g.solo?'Play again':'Back to lobby',()=>g.solo?create('solo'):location.assign('/games/snakes'));
   clock();
 }
 async function sync(action){
@@ -162,10 +207,11 @@ async function sync(action){
   busy=true;
   const spin=action==='roll'||action==='timeout';
   let ticker;
-  if(spin){$('die').classList.add('rolling');ticker=setInterval(()=>die(1+Math.floor(Math.random()*6)),65)}
+  if(spin){tone([220,280]);$('die').classList.add('rolling');ticker=setInterval(()=>die(1+Math.floor(Math.random()*6)),65)}
   try{
-    const [data]=await Promise.all([api(action?{action,revision:state?.revision}:null),wait(spin?240:0)]);
+    const [data]=await Promise.all([api(action?{action,revision:state?.revision,round:state?.round||1,text:action==='chat'?$('send').elements[0].value:''}:null),wait(spin?240:0)]);
     clearInterval(ticker);$('error').hidden=true;
+    if(action==='chat')$('send').reset();
     if(code){$('die').classList.remove('rolling');await render(data)}
     else lobby(data);
   }catch(e){error(e.message)}
@@ -189,7 +235,62 @@ async function create(mode){
   try{const r=await api({mode});location.assign('/games/snakes/'+r.code)}
   catch(e){error(e.message);busy=false}
 }
+let audio,sound=true,photoKey='',images=[];
+function tone(notes){
+  if(!sound||audio?.state!=='running')return;
+  notes.forEach((hz,i)=>{
+    const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime+i*.075;
+    o.frequency.value=hz;v.gain.setValueAtTime(.055,t);
+    v.gain.exponentialRampToValueAtTime(.001,t+.16);
+    o.connect(v).connect(audio.destination);o.start(t);o.stop(t+.17);
+  });
+}
+async function photos(g){
+  const key=JSON.stringify(g.names);
+  if(photoKey!==key){
+    photoKey=key;images=[];
+    try{
+      const r=await fetch('/api/snakes/'+code+'/photos',{cache:'no-store'});
+      if(!r.ok)return;
+      const data=await r.json();
+      if(key!==photoKey)return;
+      images=data.photos;
+    }catch{return}
+  }
+  for(const badge of $('players').querySelectorAll('.badge')){
+    const url=images[badge.dataset.seat];
+    if(!url)continue;
+    const img=el('img');img.alt='';img.referrerPolicy='no-referrer';
+    img.onload=()=>{badge.replaceChildren(img,el('strong',Number(badge.dataset.seat)+1));badge.title='Token '+(Number(badge.dataset.seat)+1)};
+    img.src=url;
+  }
+}
+function displayChat(g){
+  $('chat').hidden=g.solo;
+  if(g.solo||JSON.stringify(g.chat)===JSON.stringify(state?.chat))return;
+  const list=$('messages');list.replaceChildren();
+  for(const [i,text] of g.chat||[])list.append(el('p',g.names[i]+' · '+text));
+  list.scrollTop=list.scrollHeight;
+}
+async function records(){
+  try{
+    const r=await fetch('/api/snakes/scores',{cache:'no-store'});
+    if(!r.ok)throw Error();
+    const data=await r.json(),[total,wins,best]=data.stats;
+    $('stats').textContent=total?total+' played · '+wins+' wins · Best '+best+' pts':'Finish a points match to see your record.';
+    function show(key){
+      for(const id of ['week','month'])$(id).setAttribute('aria-pressed',String(id===key));
+      $('leaders').replaceChildren();
+      for(const [name,pts,w] of data[key])$('leaders').append(el('li',name+' · '+pts+' pts · '+w+' wins'));
+      if(!data[key].length)$('leaders').textContent='No results yet.';
+    }
+    $('week').onclick=()=>show('week');$('month').onclick=()=>show('month');show('week');
+    for(const [won,pts,rolls,pos,date] of data.history)$('history').append(el('p',date+' · '+(won?'Won':'Lost')+' · '+pts+' pts · '+rolls+' rolls · Square '+pos));
+    if(!total)$('history').textContent='No completed points matches.';
+  }catch{$('stats').textContent='Results unavailable.'}
+}
 if(!code){
+  records();
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>create(b.dataset.mode));
   $('find').onsubmit=e=>{
     e.preventDefault();const id=e.target.querySelector('input').value.trim().toUpperCase();
@@ -197,6 +298,12 @@ if(!code){
     location.assign('/games/snakes/'+id);
   };
 }else{
+  document.addEventListener('pointerdown',()=>{
+    try{audio=audio||new AudioContext();audio.resume()}catch{}
+  });
+  $('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'Sound on':'Sound off';tone([660])};
+  $('send').onsubmit=e=>{e.preventDefault();if($('send').elements[0].value.trim())sync('chat')};
+  $('emotes').onclick=e=>{if(e.target.tagName==='BUTTON'){$('send').elements[0].value=e.target.textContent;sync('chat')}};
   $('invite').onclick=async()=>{
     try{if(navigator.share)await navigator.share({title:'NamVibe Snakes & Ladders',url:location.href});
       else{await navigator.clipboard.writeText(location.href);$('invite').textContent='Link copied · '+code}}
@@ -206,6 +313,6 @@ if(!code){
   setInterval(clock,300);
 }
 sync();
-setInterval(()=>{if(!document.hidden&&!state?.solo&&state?.phase!=='finished'&&Date.now()>=next)sync()},code?1800:12000);
+setInterval(()=>{if(!document.hidden&&!state?.solo&&Date.now()>=next)sync()},code?1800:12000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 })();

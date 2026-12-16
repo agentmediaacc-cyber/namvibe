@@ -43,12 +43,50 @@ svg{position:absolute;width:100%;height:100%;pointer-events:none}
 .play{margin-top:12px}
 .play button{margin:0;flex:1}
 #timer{color:var(--gold)}
-#die{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:4px;background:linear-gradient(145deg,#fff,#f2ecd6);width:46px;height:46px;padding:7px;border-radius:11px;box-shadow:0 4px #baa886}
-#die i{border-radius:50%;background:#132336}
-#die i.off{opacity:0}
 #routes{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;font-weight:700;margin-top:14px;font-size:14px}
 .up{color:var(--mint)}.down{color:#ff998b}
 #error{position:sticky;top:6px;z-index:5;background:#842f37;padding:12px;border-radius:12px}
-@media(prefers-reduced-motion:no-preference){.rolling{animation:toss .26s linear infinite}@keyframes toss{50%{transform:translateY(-6px) rotate(180deg)}to{transform:rotate(360deg)}}}
 @media(prefers-reduced-motion:reduce){.token{transition:none}}
 @media(max-width:760px){main{max-width:540px;padding:0 10px 24px}.layout{grid-template-columns:minmax(0,1fr);gap:0}nav{padding:6px 0}header{padding:10px 0}section,details{padding:14px}.legend{font-size:11px;margin:10px 0}#board{border-width:4px}#players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.player{font-size:12px;padding:5px}.player b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#event{font-size:14px;margin:10px 0 0}h2{font-size:20px;margin:4px 0}.play{margin-top:8px}}
+#die{--half:clamp(17px,5.1vw,24px);width:calc(var(--half)*2);aspect-ratio:1;flex:none;position:relative;perspective:310px;margin:9px}
+#die:before{content:"";position:absolute;inset:87% -12% -24%;background:#07041d99;filter:blur(4px);border-radius:50%}
+.cube,.cube-side{position:absolute;inset:0;transform-style:preserve-3d}
+.cube-side{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:9%;padding:13%;border-radius:15%;background:linear-gradient(140deg,#fff,#ece8dd);box-shadow:inset 0 0 0 1px #0002,inset 0 -2px 4px #453d502e;backface-visibility:hidden}
+.cube-side i{background:radial-gradient(circle at 65% 75%,#393445,#090817);border-radius:50%;box-shadow:0 1px 0 white,inset 0 1px 2px #000a}
+.cube-side i.off{visibility:hidden}
+.cube-side:first-child i{background:#d52342;scale:1.26}
+#clock{font-weight:700;font-variant-numeric:tabular-nums}
+#clock.urgent{color:#ff9c9c}
+#clock.urgent+#clockBar{accent-color:#ff7979}
+@media(prefers-reduced-motion:no-preference){
+  #die.rolling .cube{animation:castDie .32s linear infinite}
+  @keyframes castDie{
+    from{transform:translateY(0) rotateX(-12deg) rotateY(15deg)}
+    50%{transform:translateY(-8px) rotateX(168deg) rotateY(195deg)}
+    to{transform:translateY(0) rotateX(348deg) rotateY(375deg)}
+  }
+}
+#die{height:calc(var(--half)*2)}
+#panel h2,.player b,#messages,#leaders{overflow-wrap:anywhere}
+#players{display:block;max-height:340px;overflow:auto}
+.player{display:grid;grid-template-columns:26px minmax(0,1fr) auto;padding:7px 4px}
+.player b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.player img,.badge{width:26px;height:26px;border-radius:50%;object-fit:cover}
+.badge{display:grid;place-items:center;background:var(--c);color:#102329;font-weight:900}
+.player span{font-variant-numeric:tabular-nums;font-size:12px}
+#round{color:var(--gold);font-weight:700;font-size:14px}
+.note,#history,#leaders,#messages{font-size:14px}
+#messages{max-height:160px;overflow:auto}
+#messages p{margin:6px 0}
+#emotes,.switch{display:flex;gap:6px;margin-top:8px}
+#send input{text-transform:none}
+.switch button{flex:1}
+.switch [aria-pressed=true]{color:#122b27;background:var(--mint)}
+#sound{background:none;color:var(--mint);font-size:13px}
+#timer{font-variant-numeric:tabular-nums}
+#panel.won{border-color:var(--gold);box-shadow:0 0 24px #ffc64036}
+#panel.won h2{color:var(--gold)}
+#board .token.pile{width:6.8%;font-size:2.8cqw}
+@media(max-width:760px){#players{max-height:220px}.player{font-size:13px}#emotes button{padding:7px}.play{min-height:52px}}
+.badge{position:relative}
+.badge strong{position:absolute;bottom:-3px;right:-4px;background:var(--c);border-radius:8px;min-width:14px;text-align:center;font-size:10px}

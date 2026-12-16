@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Snakes &amp; Ladders · NamVibe</title>
-<link rel="stylesheet" href="/static/css/snakes.css?v=1">
-<script src="/static/js/snakes.js?v=1" defer></script></head>
+<link rel="stylesheet" href="/static/css/snakes.css?v=points2">
+<script src="/static/js/snakes.js?v=points2" defer></script></head>
 <body data-code="{{ code }}" data-jumps='{{ jumps|tojson }}'>
 <main>
 <nav><a href="/games">‹ Games</a><b>Nam<span>Vibe</span></b><button id="rules">How to play</button></nav>
@@ -20,21 +20,31 @@
 {% if not code %}
 <section><small>PLAY YOUR WAY</small><h2>Race to 100</h2>
 <p>Climb the ladders, dodge the snakes and land exactly on 100.</p>
-<button class="primary" data-mode="solo">Play solo <span>→</span></button>
-<button data-mode="private">Invite friends <span>2–4</span></button>
-<button data-mode="public">Open a public table <span>+</span></button>
+<button class="primary" data-mode="battle">Points Battle <span>2–10</span></button>
+<button data-mode="tournament">Private points match <span>2–10</span></button>
+<p class="note">Points Battle opens a public table. For friends only, choose a private match.</p>
+<button data-mode="solo">Play solo <span>→</span></button>
+<button data-mode="private">Classic · Invite friends <span>2–4</span></button>
+<button data-mode="public">Classic · Public table <span>+</span></button>
 <form id="find"><input aria-label="Room code" placeholder="Room code" maxlength="8" required autocomplete="off"><button>Join</button></form></section>
 <section><h2>Your games &amp; open tables</h2><div id="rooms">Checking tables…</div></section>
+<section><small>POINTS BATTLE</small><h2>Your record</h2><p id="stats">Loading results…</p>
+<h2>Top scorers</h2><div class="switch"><button id="week">7 days</button><button id="month">30 days</button></div>
+<ol id="leaders"></ol><h2>Recent matches</h2><div id="history"></div></section>
 {% else %}
 <section id="panel"><small id="mode">TABLE · {{ code }}</small>
 <h2 id="title">Finding your game…</h2>
-<div id="players"></div>
+
 <div class="play"><div id="die" role="img" aria-label="Die"></div>
 <button id="action" class="primary" hidden>Roll dice</button><b id="timer"></b></div>
 <p id="event" role="status"></p>
-<button id="invite" hidden>Share table · {{ code }}</button>
+<div id="round"></div><div id="players"></div>
+<button id="sound">Sound on</button><button id="invite" hidden>Share table · {{ code }}</button>
 <button id="leave" hidden>Leave game</button>
 </section>
+<section id="chat" hidden><h2>Table chat</h2><div id="messages" role="log"></div>
+<div id="emotes"><button>👏</button><button>😂</button><button>🔥</button><button>❤️</button></div>
+<form id="send"><input maxlength="160" aria-label="Chat message" placeholder="Say something…" required><button>Send</button></form></section>
 {% endif %}
 <details><summary>All snakes &amp; ladders</summary><div id="routes"></div></details>
 </aside></div>
@@ -42,5 +52,7 @@
 <p>Start on 1. Roll once per turn and follow the numbers across the board. Each row changes direction.</p>
 <p>Land at a ladder’s foot to climb. Land on a snake’s head to slide to its tail. Passing over either is safe.</p>
 <p>Reach 100 exactly. If you roll too high, stay in place. In solo mode, try to finish in fewer rolls.</p>
-<p>Invite up to three members or list a public table. The host starts the race. The first player is chosen at random. After 25 seconds a roll is made automatically while the table is open. Inactive rooms expire after 12 hours.</p></dialog>
+<p>Classic seats 2–4 players. Points Battle seats 2–10. The host starts the race. The first player is chosen at random. After 15 seconds in Points Battle or 25 seconds in Classic a roll is made automatically while the table is open. Inactive rooms expire after 12 hours.</p><h2>Points Battle</h2><p>Earn 5 points per square moved by dice, 10 for rolling six and 25 for climbing a ladder. A snake costs 20. Overshooting gives no movement points.</p>
+<p>Reaching 100 earns 100 points plus 200, 150 or 100 for finishing first, second or third. After the first finish, everyone still racing gets up to three more rolls. Highest score wins. Ties go to the furthest square, then fewest rolls, then earliest seat.</p>
+<p>Leaving forfeits your place. Use Lobby to reconnect. Public rankings total your points across completed battles over the last 7 or 30 days.</p></dialog>
 </main></body></html>
