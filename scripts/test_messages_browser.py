@@ -46,7 +46,7 @@ def _attach_browser_diagnostics(page):
                 "url": req.url,
                 "method": req.method,
                 "resource_type": req.resource_type,
-                "failure": req.failure.error_text if req.failure else "",
+                "failure": req.failure or "",
             }
         ),
     )
@@ -154,7 +154,7 @@ def test_messages_live_realtime_flow(pw):
             "() => Array.from(document.querySelectorAll(\"[data-testid='message-status']\")).some(node => /Delivered|Read/.test(node.textContent || ''))"
         )
         page_b.locator("[data-testid='message-input']").fill("Typing from B")
-        page_a.wait_for_function("() => document.querySelector('[data-testid=\"typing-status\"]')?.textContent?.includes('Typing')", timeout=60000)
+        page_a.wait_for_function("() => document.querySelector('[data-testid=\"typing-status\"]')?.textContent?.toLowerCase().includes('is typing')", timeout=60000)
         page_b.locator("[data-testid='message-send']").click()
         page_b.wait_for_function("() => Array.from(document.querySelectorAll('[data-testid=\"message-status\"]')).some(node => /Read/.test(node.textContent || ''))")
         page_b.close()
