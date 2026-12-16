@@ -279,7 +279,7 @@ def gifts():
             try: token=UUID(request.form.get('token',''))
             except ValueError: abort(400)
             if not other or other==uid or key not in catalog or len(message)>240: abort(400)
-            if catalog[key][3]!=0: abort(403)
+            if key not in ('rose','letter') or catalog[key][3]!=0: abort(403)
             conn.execute('SELECT pg_advisory_xact_lock(%s,%s)',(min(uid,other),max(uid,other)))
             if not eligible(load(conn,other)) or not feature_access(conn,other)[0] or blocked(conn,uid,other) or not accepted(conn,uid,other): abort(403)
             inserted=settle_gift(conn,token,uid,other,key,message,paid_enabled=False)
@@ -290,9 +290,7 @@ def gifts():
         for (other,) in rows:
             profile=load(conn,other)
             if eligible(profile) and feature_access(conn,other)[0] and not blocked(conn,uid,other): recipients.append((other,profile['display_name']))
-        from services.wallet_vault import unlocked, verified
-        balance=get_balance(conn,uid)['coins'] if unlocked(conn,uid) and verified(conn,uid) else None
         history=conn.execute("SELECT g.sender_id,g.recipient_id,g.gift_key,g.message,g.created_at,p.display_name FROM dating_gift_ledger g JOIN dating_profiles p ON p.user_id=CASE WHEN g.sender_id=%s THEN g.recipient_id ELSE g.sender_id END WHERE g.sender_id=%s OR g.recipient_id=%s ORDER BY g.created_at DESC LIMIT 100",(uid,uid,uid)).fetchall()
-    response=make_response(render_template('matches/dating_gifts.html',gifts=GIFTS,recipients=recipients,history=history,catalog=catalog,uid=uid,token=uuid4(),balance=balance))
+    response=make_response(render_template('matches/dating_gifts.html',gifts=[g for g in GIFTS if g[0] in ('rose','letter') and not g[3]],recipients=recipients,history=history,catalog=catalog,uid=uid,token=uuid4()))
     response.headers['Cache-Control']='private, no-store'
     return response

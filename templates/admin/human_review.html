@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Human security review</title></head>
-<body>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Human security review</title><link rel="stylesheet" href="/static/css/review-queue.css?v=a16"><script src="/static/js/review-queue.js?v=a16" defer></script></head>
+<body><a href="/admin">← Dashboard</a>
   <main>
     <h1>Human verification security evidence</h1>
     <p>Private evidence is restricted to authorized administrators. It is not profile media. Head-turn measurements are not stored as images.</p>
@@ -8,11 +8,11 @@
     {% for item in evidence %}
       <article>
         <h2>Front security photo · {{ item.user_id }}</h2>
-        <p>Challenge result: CENTER ✓ · LEFT TURN ✓ · RIGHT TURN ✓ · OBJECT ✓</p>
+        <p>Challenge result: {{ item.challenge_status or 'Unavailable' }}</p>
         <p>Captured {{ item.captured_at }} · {{ item.byte_size }} bytes · {{ item.status }}</p>
-        <img src="{{ url_for('admin_review_bp.human_evidence', evidence_id=item.id) }}" alt="Private front security photo" loading="lazy" style="max-width:320px">
+        <img data-review-media src="{{ url_for('admin_review_bp.human_evidence', evidence_id=item.id) }}" alt="Private front security photo" loading="lazy" style="max-width:320px">
         {% if item.status == 'active' %}
-          <form method="post" action="{{ url_for('admin_review_bp.human_evidence_action', evidence_id=item.id, action='accept') }}" style="display:inline"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Accept</button></form>
+          <form method="post" action="{{ url_for('admin_review_bp.human_evidence_action', evidence_id=item.id, action='accept') }}" style="display:inline"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit" data-approve disabled>Accept</button></form>
           <form method="post" action="{{ url_for('admin_review_bp.human_evidence_action', evidence_id=item.id, action='flag') }}" style="display:inline"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Flag</button></form>
           <form method="post" action="{{ url_for('admin_review_bp.human_evidence_action', evidence_id=item.id, action='reject') }}" style="display:inline"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Reject</button></form>
         {% endif %}

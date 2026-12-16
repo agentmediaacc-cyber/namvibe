@@ -294,6 +294,8 @@ def discipline(uid):
 @bp.get("/discover/<int:item>")
 def discover(item=None):
     from flask import session
+    if item is None and session.get("user_id"):
+        return redirect("/explore")
     from services.post_service import discover_posts
     with _db() as conn:
         editions = public_editions(conn)

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{% set title={'registrations':'Registration review','support':'Support inbox','reels':'Reel review'}[kind] %}
+<title>{{ title }} · NamVibe</title>
+<link rel="stylesheet" href="/static/css/review-queue.css?v=a16">
+<script src="/static/js/review-queue.js?v=a16" defer></script>
+</head><body>
+<a href="/admin">← Dashboard</a><main><h1>{{ title }}</h1>
+{% macro csrf() %}<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% for row in rows %}
+<article>
+<h2>@{{ row.username }}</h2>
+{% if kind=='registrations' %}
+<p>Camera check · {{ row.human_verification_state|replace('_',' ') }}<br>Submitted {{ row.submitted_at or row.created_at }}</p>
+{% if row.user_id != session.user_id %}
+<form method="post" action="/admin/review/registrations/{{ row.user_id }}/approve">{{ csrf() }}<button>Approve registration</button></form>
+<form method="post" action="/admin/review/registrations/{{ row.user_id }}/reject">{{ csrf() }}
+<label>Reason for declining <input name="reason" required maxlength="500"></label><button>Decline</button></form>
+{% else %}<p>Another reviewer must decide this request.</p>{% endif %}
+{% elif kind=='support' %}
+<h3>{{ row.subject }}</h3><small>{{ row.reference }} · {{ row.category }} · {{ row.priority }} · {{ row.created_at }}</small>
+<p>{{ row.message }}</p>
+<form method="post" action="/admin/review/support/{{ row.id }}/resolve">{{ csrf() }}
+<label>Status <select name="status"><option value="open">Open</option><option value="in_progress" {% if row.status=='in_progress' %}selected{% endif %}>In progress</option><option value="resolved">Resolved</option></select></label>
+<button>Save status</button></form>
+{% else %}
+<p>{{ row.caption or 'No caption' }}</p>
+{% if row.url %}
+{% if row.media_type=='video' %}<video data-review-media controls playsinline preload="metadata" src="{{ row.url }}"></video>{% else %}<img data-review-media src="{{ row.url }}" alt="Reel for review">{% endif %}
+<form method="post" action="/admin/review/reels/{{ row.id }}/approve">{{ csrf() }}<button disabled data-approve>Approve reel</button></form>
+<form method="post" action="/admin/review/reels/{{ row.id }}/reject">{{ csrf() }}<label>Reason <input name="reason" required maxlength="500"></label><button>Reject reel</button></form>
+{% else %}<p>Media unavailable for review.</p>{% endif %}
+{% endif %}
+</article>
+{% else %}<p>Nothing waiting for review.</p>{% endfor %}
+</main></body></html>

@@ -6,7 +6,7 @@
 {% if totals is not none %}<table><tr><th>Feature</th><th>Views</th><th>Join clicks</th><th>Signups</th></tr>
 {% for f in features %}<tr><th>{{ f }}</th>{% for event in ['view','join','registration'] %}<td>{{ totals.get((f,event),0) }}</td>{% endfor %}</tr>{% endfor %}</table>{% else %}Counts unavailable{% endif %}</details>
 {% if 'ads.manage' in caps %}<section class="admin-panel"><h2>Guest homepage and login previews</h2>
-<p>Choose Profiles to add a fictional demo creator. Use a display name and short bio. Other features use a headline and description. The newest approved entry leads each feature. Block an entry below to withdraw it. Use only approved media. Pink Friday and Games are labelled coming soon.</p>
+<p>Use approved media and accurate descriptions. Block an entry below to withdraw it.</p>
 <form method="post" action="/admin/marketing/submit" enctype="multipart/form-data">
 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="Sponsored">
 <label>Tour feature <select name="feature">{% for f in features %}<option>{{ f }}</option>{% endfor %}</select></label>

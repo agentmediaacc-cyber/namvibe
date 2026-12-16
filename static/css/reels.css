@@ -5,6 +5,7 @@
 }
 
 .reels__tabs {
+  flex-wrap: wrap;
   display: flex;
   justify-content: center;
   gap: 12px;
@@ -13,6 +14,9 @@
 }
 
 .reels__tab {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
   border: none;
   background: none;
   font-size: 15px;

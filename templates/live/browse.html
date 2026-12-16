@@ -5,12 +5,9 @@
 {% endblock %}
 {% block body_class %}live-page{% endblock %}
 {% block header_title %}Live{% endblock %}
-{% block header_actions %}
-  <a href="/live/studio" class="btn btn--action btn--small" data-testid="live-go-live">Go Live</a>
-{% endblock %}
 {% block content %}
 <div class="live-browse" data-testid="live-browse-page">
-  <section class="nv-hero"><small>NAMVIBE LIVE</small><h2>Turn your show into earnings</h2><p>Go live, chat and send gifts from one coin. Hosts earn 2 points for 30 minutes with 3+ viewers, plus 1 point every 10 minutes with 100+. Convert 160 points to 40 coins.</p><a href="/live/studio">Start a show</a> <a href="/live/analytics">My earnings →</a></section>
+  <section class="nv-hero"><small>NAMVIBE LIVE</small><h2>Turn your show into earnings</h2><p>Go live, chat and send gifts from one coin. Hosts earn 2 points for 30 minutes with 3+ viewers, plus 1 point every 10 minutes with 100+. Convert 160 points to 40 coins.</p><a href="/live/studio" data-testid="live-go-live">Go Live</a>{% if session.get("user_id") %} <a href="/live/analytics">My earnings →</a>{% endif %}</section>
   <section class="live-browse__feed" data-testid="live-feed-featured">
     <h2 class="live-browse__heading">Live now</h2>
     {% if feeds.featured %}
@@ -22,8 +19,7 @@
     {% else %}
       <div class="empty-state">
         <div class="empty-state__icon">📡</div>
-        <div class="empty-state__message">Nobody is live right now. Be the first to start a stream.</div>
-        <a href="/live/studio" class="btn btn--action btn--small">Go Live</a>
+        <div class="empty-state__message">Nobody is live right now.</div>
       </div>
     {% endif %}
   </section>

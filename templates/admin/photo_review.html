@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile Photo Review</title></head>
-<body><main class="admin-review-page">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile Photo Review</title><link rel="stylesheet" href="/static/css/review-queue.css?v=a16"><script src="/static/js/review-queue.js?v=a16" defer></script></head>
+<body><a href="/admin">← Dashboard</a><main class="admin-review-page">
   <h1>Profile Photo Review</h1>
   <p>Review first profile photos privately. These images are not public member media until approved.</p>
   {% if not photos %}<p>No profile photos are waiting for review.</p>{% endif %}
   <div class="admin-review-grid">
     {% for photo in photos %}
     <article class="admin-review-card">
-      <img src="/admin/review/photos/{{ photo.id }}/image" alt="Private front photo submitted by {{ photo.username }}" loading="lazy">
+      <img src="/admin/review/photos/{{ photo.id }}/image" alt="Private front photo submitted by {{ photo.username }}" loading="lazy" data-review-media>
       <h2>@{{ photo.username }}</h2>
       {% if photo.business_logo %}<strong>Business logo · {{ photo.business_name }}</strong><p>Review the logo for brand relevance, impersonation and prohibited content. A face is optional.</p>
       {% else %}<strong>Personal photo</strong><p>Check for one clear, recent portrait.</p>{% endif %}
@@ -15,7 +15,7 @@
       <p>Status: <strong>{{ photo.review_status|replace('_', ' ')|title }}</strong></p>
       <form method="post" action="/admin/review/photos/{{ photo.id }}/approve">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn--primary" type="submit">Approve</button>
+        <button class="btn btn--primary" type="submit" disabled data-approve>Approve</button>
       </form>
       <form method="post" action="/admin/review/photos/{{ photo.id }}/retake">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

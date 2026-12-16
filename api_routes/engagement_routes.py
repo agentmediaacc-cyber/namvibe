@@ -107,7 +107,7 @@ def _quiz_payload(conn, quiz_id):
 @engagement_bp.get("/games")
 def games():
     if not session.get("user_id"):
-        return render_template("games.html", games=_app().load_games())
+        return redirect("/auth/login?next=/games")
     user_id = int(session["user_id"])
     try:
         with _db() as conn:

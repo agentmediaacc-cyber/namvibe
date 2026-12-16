@@ -3865,12 +3865,24 @@ def api_friend_mutual(target_id):
 
 @app.route("/reels")
 @app.route("/reels/feed")
-def reel_feed_page():
-    user_id = session.get("user_id")
-    from services.reel_service import get_feed
+@app.route("/reels/hashtag/<tag>")
+def reel_feed_page(tag=None):
+    from services.reel_service import get_feed, get_following_feed, get_trending_feed, search_hashtag
+    uid = session.get("user_id")
+    tab = request.args.get("tab", "feed")
+    feeds = {"feed": get_feed, "following": get_following_feed, "trending": get_trending_feed}
+    if tab not in feeds:
+        abort(404)
+    if tab == "following" and not uid:
+        return redirect("/auth/login?next=/reels")
+    fragment = request.args.get("cards") == "1"
+    offset = max(0, request.args.get("offset", 0, type=int)) if fragment else 0
+    limit = 5 if fragment else 20
     with _db() as conn:
-        reels = get_feed(conn, user_id, limit=20)
-        return render_template("reels/feed.html", reels=reels)
+        reels = (search_hashtag(conn, uid, tag.lower(), limit, offset) if tag
+                 else feeds[tab](conn, uid, limit, offset))
+    return render_template("reels/partials/cards.html" if fragment else "reels/feed.html",
+                           reels=reels, tag=tag, tab=tab)
 
 
 @app.route("/reels/upload")

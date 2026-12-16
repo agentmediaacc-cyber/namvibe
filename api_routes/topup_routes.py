@@ -32,6 +32,18 @@ def member():
     return flow("deposit")
 
 
+def _payment_details(ref, blob):
+    from cryptography.exceptions import InvalidTag
+    from services.wallet_vault import unseal
+    if not blob:
+        return None
+    try:
+        details = unseal(ref, blob)
+    except (InvalidTag, ValueError, OSError, RuntimeError):
+        return None
+    return details if isinstance(details, dict) and details else None
+
+
 @bp.get("/admin/finance/topups")
 def queue():
     _, denied = staff._require_owner()
@@ -41,11 +53,10 @@ def queue():
         expire(db)
         rows = db.execute(FIELDS + "WHERE t.status='pending' ORDER BY t.id LIMIT 50").fetchall()
         rows += db.execute(FIELDS + "WHERE t.status<>'pending' ORDER BY t.reviewed_at DESC LIMIT 20").fetchall()
-        from services.wallet_vault import unseal
         outstanding = db.execute("""SELECT r.ref,u.username,r.coins,r.method,r.created_at FROM wallet_requests r
             JOIN users u ON u.id=r.user_id WHERE r.state='issued' ORDER BY r.created_at DESC LIMIT 50""").fetchall()
         pending = {r[0] for r in rows if r[7] == 'pending'}
-        refs = {key: (ref, unseal(ref, blob) if key in pending else None, issued, sent) for key,ref,blob,issued,sent in db.execute(
+        refs = {key: (ref, _payment_details(ref, blob) if key in pending else None, issued, sent) for key,ref,blob,issued,sent in db.execute(
             "SELECT topup_id,ref,details,created_at,sent_at FROM wallet_requests WHERE topup_id=ANY(%s)",
             ([row[0] for row in rows],)).fetchall()}
         server_now = db.execute("SELECT clock_timestamp()").fetchone()[0]
@@ -71,7 +82,9 @@ def decide(db, context, key):
         from services.wallet_vault import verified
         if not verified(db, uid):
             return "The member needs current identity verification."
-        issued = db.execute("SELECT ref FROM wallet_requests WHERE topup_id=%s AND state='sent'", (key,)).fetchone()
+        issued = db.execute("SELECT ref,details,state FROM wallet_requests WHERE topup_id=%s", (key,)).fetchone()
+        if issued and (issued[2] != "sent" or _payment_details(issued[0], issued[1]) is None):
+            return "Payment details unavailable. No coins credited."
         if issued and request.form.get("reference", "").strip().upper() != issued[0]:
             return "Check the deposit reference against the original request."
         if not issued and request.form.get("legacy_confirmed")!="yes":

@@ -58,6 +58,7 @@
     <div class="reel-player__comments" data-testid="reel-comments">
       <h3 class="reel-player__comments-title">Comments</h3>
       <div class="reel-player__comment-form">
+        <button type="button" id="cancel-reply" hidden>Cancel reply</button>
         <textarea class="reel-player__comment-input" id="reel-comment-input" placeholder="Write a comment..." rows="2" data-testid="reel-comment-input"></textarea>
         <button class="btn btn--action btn--small" onclick="window.addComment({{ reel.id }})" data-testid="reel-comment-submit">Post</button>
       </div>
@@ -87,7 +88,7 @@
       <button class="modal__close" onclick="closeReelShare()">&times;</button>
     </div>
     <div class="modal__body">
-      <button class="share-btn" onclick="shareReelToFeed()" data-testid="share-reel-feed">Share to Feed</button>
+      <button class="share-btn" id="native-share" hidden>Share…</button>
       <button class="share-btn" onclick="copyReelLink()" data-testid="share-reel-copy">Copy Link</button>
     </div>
   </div>
@@ -95,7 +96,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/reels.js?v=c8fa031"></script>
+<script src="/static/js/reels.js?v=fix16"></script>
 <script>
 window.currentUserId = {{ session.get('user_id')|tojson }};
 window.csrfToken = '{{ csrf_token() }}';

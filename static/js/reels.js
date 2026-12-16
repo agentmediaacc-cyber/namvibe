@@ -3,10 +3,12 @@
 (function () {
   'use strict';
 
-  var currentTab = 'feed';
-  var loading = false;
-  var hasMore = true;
-  var offset = 0;
+  const viewport = document.getElementById('reels-viewport');
+  const seen = new Set(Array.from(document.querySelectorAll('.reels__item'), el => el.dataset.reelId));
+  let offset = seen.size;
+  let hasMore = offset >= 20;
+  let loading = false;
+  let observer;
   var muted = true;
 
   function csrfToken() {
@@ -21,110 +23,80 @@
     };
     if (body) opts.body = JSON.stringify(body);
     fetch(url, opts)
-      .then(function (r) { return r.json(); })
-      .then(function (data) { if (cb) cb(data); })
-      .catch(function () { /* silent */ });
+      .then(async response => {
+        if (response.status === 401 || response.redirected) {
+          location.assign('/auth/login?next=' + encodeURIComponent(location.pathname + location.search));
+          return;
+        }
+        const result = await response.json();
+        if (!response.ok || result.ok === false) throw new Error(result.error || 'Unable to save changes.');
+        cb(result);
+      })
+      .catch(error => alert(error.message || 'Check your connection and try again.'));
   }
 
-  function escapeHtml(text) {
-    if (!text) return '';
-    var d = document.createElement('div');
-    d.appendChild(document.createTextNode(text));
-    return d.innerHTML;
-  }
-
-  /* Tab switching */
-  var tabs = document.querySelectorAll('.reels__tab');
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      tabs.forEach(function (t) { t.classList.remove('reels__tab--active'); });
-      tab.classList.add('reels__tab--active');
-      currentTab = tab.getAttribute('data-tab');
-      offset = 0;
-      hasMore = true;
-      var viewport = document.getElementById('reels-viewport');
-      if (viewport) viewport.innerHTML = '';
-      loadReels();
-    });
-  });
-
-  function loadReels() {
-    if (loading || !hasMore) return;
+  async function loadReels() {
+    if (!viewport || loading || !hasMore) return;
     loading = true;
-    var loader = document.getElementById('reels-loader');
-    if (loader) loader.style.display = 'block';
-
-    var url = '/api/reels/' + currentTab + '?limit=5&offset=' + offset;
-    api(url, 'GET', null, function (data) {
-      loading = false;
-      if (loader) loader.style.display = 'none';
-      var reels = data.reels || [];
-      if (reels.length < 5) hasMore = false;
-      offset += reels.length;
-      var viewport = document.getElementById('reels-viewport');
-      if (viewport && reels.length) {
-        var container = document.createElement('div');
-        container.className = 'reels__item';
-        reels.forEach(function (reel) {
-          container.setAttribute('data-reel-id', reel.id);
-          container.innerHTML = buildReelCard(reel);
-          viewport.appendChild(container.cloneNode(true));
-        });
-      }
-      if (viewport && !viewport.children.length) {
-        viewport.innerHTML = '<div class="reels__empty"><div class="empty-state"><div class="empty-state__icon">🎬</div><div class="empty-state__message">No reels here yet.</div></div></div>';
+    const loader = document.getElementById('reels-loader');
+    loader.style.display = 'block';
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('cards','1');
+      url.searchParams.set('offset',offset);
+      const response = await fetch(url);
+      if (!response.ok || response.redirected) throw new Error();
+      const template = document.createElement('template');
+      template.innerHTML = await response.text();
+      const items = template.content.querySelectorAll('.reels__item');
+      hasMore = items.length === 5;
+      offset += items.length;
+      for (const item of items) {
+        if (seen.has(item.dataset.reelId)) continue;
+        seen.add(item.dataset.reelId);
+        viewport.append(item);
       }
       initPlayer();
-    });
-  }
-
-  function buildReelCard(reel) {
-    var media = reel.media && reel.media.length ? reel.media[0] : null;
-    if (!media) return '';
-    var isVideo = media.media_type === 'video';
-    var mediaUrl = media.media_url || media.storage_path || '';
-    var mediaHtml = isVideo
-      ? '<video class="reel-card__video" src="' + escapeHtml(mediaUrl) + '" muted loop playsinline preload="metadata"></video>'
-      : '<img class="reel-card__video" src="' + escapeHtml(mediaUrl) + '" alt="">';
-
-    var avatarHtml = reel.avatar
-      ? '<img src="' + escapeHtml(reel.avatar) + '" alt="" class="reel-card__avatar">'
-      : '<div class="reel-card__avatar-placeholder">' + escapeHtml((reel.first_name || '?').charAt(0)) + '</div>';
-
-    var captionHtml = reel.caption_html || escapeHtml(reel.caption || '');
-    var musicHtml = reel.music ? '<div class="reel-card__music">🎵 ' + escapeHtml(reel.music.title) + '</div>' : '';
-
-    return (
-      '<div class="reel-card" data-testid="reel-card">' +
-        mediaHtml +
-        '<div class="reel-card__overlay">' +
-          '<div class="reel-card__info">' +
-            '<a href="/profile/@' + escapeHtml(reel.username) + '" class="reel-card__user">' +
-              avatarHtml +
-              '<span class="reel-card__username">@' + escapeHtml(reel.username) + '</span>' +
-            '</a>' +
-            '<div class="reel-card__caption">' + captionHtml + '</div>' +
-            musicHtml +
-          '</div>' +
-          '<div class="reel-card__actions">' +
-            '<button class="reel-action' + (reel.viewer_liked ? ' reel-action--active' : '') + '" onclick="window.likeReel(' + reel.id + ')" data-testid="reel-like">❤️<span>' + (reel.like_count || 0) + '</span></button>' +
-            '<button class="reel-action" onclick="window.showComments(' + reel.id + ')" data-testid="reel-comment">💬<span>' + (reel.comment_count || 0) + '</span></button>' +
-            '<button class="reel-action' + (reel.viewer_saved ? ' reel-action--active' : '') + '" onclick="window.saveReel(' + reel.id + ')" data-testid="reel-save">🔖<span>' + (reel.save_count || 0) + '</span></button>' +
-            '<button class="reel-action" onclick="window.shareReel(' + reel.id + ')" data-testid="reel-share">↗<span>' + (reel.share_count || 0) + '</span></button>' +
-          '</div>' +
-        '</div>' +
-        '<button class="reel-card__mute" onclick="window.toggleMute(this)" data-testid="reel-mute">🔇</button>' +
-      '</div>'
-    );
+      loader.style.display = 'none';
+    } catch {
+      const retry = document.createElement('button');
+      retry.textContent = 'Retry loading reels';
+      retry.onclick = () => { hasMore = true; loadReels(); };
+      loader.replaceChildren(retry);
+      hasMore = false;
+    } finally {
+      loading = false;
+    }
   }
 
   /* Player */
   function initPlayer() {
-    var videos = document.querySelectorAll('.reel-card__video, .reel-player__video');
+    document.querySelectorAll('.reel-card__video, .reel-player__video').forEach(media => {
+      if (media.dataset.checked) return;
+      media.dataset.checked = '1';
+      const mute = media.closest('.reel-card')?.querySelector('.reel-card__mute');
+      if (mute && !media.closest('.reel-card').querySelector('video')) mute.remove();
+      const unavailable = () => {
+        if (!media.isConnected) return;
+        const note = document.createElement('p');
+        note.textContent = 'Media unavailable';
+        note.setAttribute('role','status');
+        media.replaceWith(note);
+        mute?.remove();
+      };
+      media.addEventListener('error', unavailable, {once:true});
+      if (media.error || (media.complete && !media.naturalWidth)) unavailable();
+    });
+    var videos = document.querySelectorAll('video.reel-card__video, video.reel-player__video');
     videos.forEach(function (video) {
-      video.muted = true;
+      if (video.dataset.bound) return;
+      video.dataset.bound = '1';
+      if (video.controls) return;
+      video.muted = muted;
+      const control = video.closest('.reel-card')?.querySelector('.reel-card__mute');
+      if (control) control.textContent = muted ? '🔇' : '🔊';
       video.addEventListener('click', function () {
-        if (video.paused) video.play();
+        if (video.paused) video.play().catch(() => {video.controls = true;});
         else video.pause();
       });
       video.addEventListener('dblclick', function (e) {
@@ -140,17 +112,18 @@
   }
 
   function autoplay() {
-    var videos = document.querySelectorAll('.reel-card__video');
+    if (observer) observer.disconnect();
+    var videos = document.querySelectorAll('video.reel-card__video');
     var playActive = function (video) {
       videos.forEach(function (other) { if (other !== video) other.pause(); });
       var playPromise = video.play();
       if (playPromise) playPromise.catch(function () { /* browser policy */ });
     };
     if ('IntersectionObserver' in window) {
-      var observer = new IntersectionObserver(function (entries) {
+      observer = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) playActive(entry.target);
-          else if (!entry.isIntersecting) entry.target.pause();
+          else entry.target.pause();
         });
       }, { threshold: [0.6] });
       videos.forEach(function (video) { observer.observe(video); });
@@ -162,10 +135,12 @@
     document.querySelectorAll('.reel-card__video, .reel-player__video').forEach(function (video) {
       video.muted = muted;
     });
-    if (btn) btn.textContent = muted ? '🔇' : '🔊';
+    document.querySelectorAll('.reel-card__mute').forEach(b => b.textContent = muted ? '🔇' : '🔊');
   };
 
-  /* Infinite scroll */
+  viewport?.addEventListener('scroll', () => {
+    if (viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 400) loadReels();
+  }, {passive:true});
   window.addEventListener('scroll', function () {
     if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
       loadReels();
@@ -207,7 +182,7 @@
     } else {
       var url = window.location.origin + '/reels/' + reelId;
       if (navigator.clipboard) {
-        navigator.clipboard.writeText(url).then(function () { alert('Link copied!'); });
+        navigator.clipboard.writeText(url).then(function () { alert('Link copied!'); }).catch(() => prompt('Copy link', url));
       } else {
         prompt('Copy link:', url);
       }
@@ -219,16 +194,19 @@
     if (modal) modal.style.display = 'none';
   };
 
-  window.shareReelToFeed = function () {
-    var modal = document.getElementById('reel-share-modal');
-    var reelId = modal ? modal.getAttribute('data-reel-id') : null;
-    if (reelId) {
-      api('/api/reels/' + reelId + '/share', 'POST', { shared_to: 'feed' }, function () {
+  const nativeShare = document.getElementById('native-share');
+  if (nativeShare && navigator.share) {
+    nativeShare.hidden = false;
+    nativeShare.onclick = async () => {
+      const id = document.getElementById('reel-share-modal').dataset.reelId;
+      try {
+        await navigator.share({url: location.origin + '/reels/' + id});
         closeReelShare();
-        location.reload();
-      });
-    }
-  };
+      } catch (error) {
+        if (error.name !== 'AbortError') copyReelLink();
+      }
+    };
+  }
 
   window.copyReelLink = function () {
     var modal = document.getElementById('reel-share-modal');
@@ -239,7 +217,7 @@
         navigator.clipboard.writeText(url).then(function () {
           closeReelShare();
           alert('Link copied!');
-        });
+        }).catch(() => prompt('Copy link', url));
       } else {
         closeReelShare();
         prompt('Copy link:', url);
@@ -260,7 +238,7 @@
   window.addComment = function (reelId) {
     var input = document.getElementById('reel-comment-input');
     if (!input || !input.value.trim()) return;
-    api('/api/reels/' + reelId + '/comments', 'POST', { content: input.value }, function (data) {
+    api('/api/reels/' + reelId + '/comments', 'POST', { content: input.value, parent_id: Number(input.dataset.replyTo) || null }, function (data) {
       if (data.ok) location.reload();
       else alert(data.error || 'Failed to comment');
     });
@@ -270,7 +248,16 @@
     var input = document.getElementById('reel-comment-input');
     if (input) {
       input.focus();
-      input.setAttribute('data-reply-to', commentId);
+      input.dataset.replyTo = commentId;
+      input.placeholder = 'Write a reply…';
+      const cancel = document.getElementById('cancel-reply');
+      cancel.hidden = false;
+      cancel.onclick = () => {
+        delete input.dataset.replyTo;
+        input.placeholder = 'Write a comment…';
+        cancel.hidden = true;
+        input.focus();
+      };
     }
   };
 

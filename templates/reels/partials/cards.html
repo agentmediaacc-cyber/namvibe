@@ -1,0 +1,5 @@
+{% for reel in reels %}
+        <div class="reels__item" data-reel-id="{{ reel.id }}">
+          {% include 'reels/partials/reel_card.html' %}
+        </div>
+      {% endfor %}

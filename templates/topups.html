@@ -33,6 +33,9 @@
     {% if reason %}<p>{{ reason }}</p>{% endif %}
     {% if owner and status == 'pending' %}
     {% with issued=refs[id][2] if id in refs else created_at %}{% include 'deposit_timer.html' %}{% endwith %}
+    {% if id in refs and refs[id][1] is none %}
+    <p role="alert">Payment details unavailable. Credit is disabled until the details can be verified.</p>
+    {% else %}
     <form method="post" action="/admin/finance/topups/{{ id }}" autocomplete="off">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       {% if id in refs %}
@@ -48,6 +51,7 @@
       <label><input type="checkbox" name="confirmed" value="yes" required> I verified the sender and received this payment for @{{ username }}.</label>
       <button class="submit" name="action" value="approve">Credit {{ coins }} coin{{ 's' if coins != 1 }}</button>
     </form>
+    {% endif %}
     <details><summary>Reject request</summary>
       <form method="post" action="/admin/finance/topups/{{ id }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

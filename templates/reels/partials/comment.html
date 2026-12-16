@@ -17,7 +17,7 @@
       <div class="reel-comment__text">{{ c.content }}</div>
     {% endif %}
     <div class="reel-comment__actions">
-      <button class="reel-comment__action" onclick="window.likeComment({{ c.id }})" data-testid="reel-comment-like">
+      <button class="reel-comment__action{% if c.viewer_liked %} reel-comment__action--active{% endif %}" onclick="window.likeComment({{ c.id }})" data-testid="reel-comment-like">
         ❤️ {{ c.like_count or 0 }}
       </button>
       <button class="reel-comment__action" onclick="window.replyComment({{ c.id }})" data-testid="reel-comment-reply">

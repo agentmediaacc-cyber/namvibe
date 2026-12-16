@@ -144,7 +144,7 @@ def _owner_navigation(context):
     capabilities = context.get("capabilities", set())
     definitions = (
         ("Operations", (("Dashboard", "/admin", "admin.access"), ("Work Orders", "/admin/work-orders", "staff.manage"), ("Staff", "/admin/staff", "staff.manage"), ("Users", "/admin/users", "users.view"), ("Registrations", "/admin/registrations", "registrations.review"), ("Verification", "/admin/verification", "registrations.review"), ("Moderation", "/admin/media", "media.moderate"), ("Support", "/admin/support", "support.manage"))),
-        ("Content", (("Marketing studio", "/admin/marketing", "ads.manage"), ("Story review", "/admin/marketing", "media.moderate"), ("Posts", "/admin/posts", "users.view"), ("Reels", "/admin/reels", "reels.moderate"), ("Live", "/admin/live", "admin.access"), ("Advertising", "/admin/advertising", "ads.manage"), ("Engagement", "/admin/engagement", "engagement.manage"))),
+        ("Content", (("Marketing & story review", "/admin/marketing", "ads.manage" if "ads.manage" in capabilities else "media.moderate"), ("Posts", "/admin/posts", "users.view"), ("Reels", "/admin/reels", "reels.moderate"), ("View live shows", "/admin/live", "admin.access"), ("Advertising", "/admin/advertising", "ads.manage"), ("Engagement", "/admin/engagement", "engagement.manage"))),
         ("Business", (("Finance", "/admin/finance", "admin.access"), ("Reports", "/admin/reports", "audit.view"), ("Exports", "/admin/exports/users.csv", "audit.view"), ("Audit Log", "/admin/audit", "audit.view"))),
         ("System", (("System Settings", "/admin/settings", "admin.access"), ("WhatsApp Verification", "/admin/settings/whatsapp-verification", "admin.access"), ("System Status", "/admin/system-status", "admin.access"))),
     )
@@ -170,17 +170,49 @@ def _authorized_redirect(path, capability):
 
 @staff_admin_bp.get("/admin/registrations")
 def registration_control():
-    return _authorized_redirect("/registrations", "registrations.review")
+    return _review_page("registrations", "registrations.review")
+
+
+def _review_page(kind, capability):
+    context, denied = _require(capability)
+    if denied:
+        return denied
+    if "admin.access" not in context["capabilities"]:
+        abort(403)
+    with _db() as conn:
+        if kind == "registrations":
+            from services.registration_service import list_registration_review_queue
+            rows = list_registration_review_queue(conn)
+        elif kind == "support":
+            from services.support_service import list_open_requests
+            rows = list_open_requests(conn)
+        else:
+            from services.reel_service import _media_delivery_url
+            rows = conn.execute("""SELECT r.id,u.username,r.caption,m.storage_path,m.media_type
+                FROM reels r JOIN users u ON u.id=r.user_id
+                LEFT JOIN LATERAL (SELECT storage_path,media_type FROM reel_media
+                    WHERE reel_id=r.id ORDER BY id LIMIT 1) m ON true
+                WHERE r.visibility='private' AND r.moderation_status='pending'
+                AND r.is_draft AND NOT r.is_archived AND r.deleted_at IS NULL
+                AND EXISTS (SELECT 1 FROM legacy_reels_conversion_audit a
+                  WHERE a.legacy_reel_id=r.id AND a.status='converted')
+                ORDER BY r.created_at LIMIT 50""").fetchall()
+            rows = [dict(id=i,username=user,caption=caption,media_type=typ,
+                         url=_media_delivery_url({"visibility":"private"},path))
+                    for i,user,caption,path,typ in rows]
+    response=Response(render_template("admin/review_queue.html",kind=kind,rows=rows))
+    response.headers["Cache-Control"]="private, no-store"
+    return response
 
 
 @staff_admin_bp.get("/admin/verification")
 def verification_control():
-    return _authorized_redirect("/human/page", "registrations.review")
+    return _authorized_redirect("/admin/review/human/page", "registrations.review")
 
 
 @staff_admin_bp.get("/admin/media")
 def media_control():
-    return _authorized_redirect("/photos/page", "media.moderate")
+    return _authorized_redirect("/admin/review/photos/page", "media.moderate")
 
 
 @staff_admin_bp.get("/admin/posts")
@@ -203,7 +235,7 @@ def posts_control():
 
 @staff_admin_bp.get("/admin/reels")
 def reels_control():
-    return _authorized_redirect("/reels", "reels.moderate")
+    return _review_page("reels","reels.moderate")
 
 
 @staff_admin_bp.get("/admin/live")
@@ -213,7 +245,7 @@ def live_control():
 
 @staff_admin_bp.get("/admin/support")
 def support_control():
-    return _authorized_redirect("/support", "support.manage")
+    return _review_page("support","support.manage")
 
 
 @staff_admin_bp.get("/admin/advertising")

@@ -22,6 +22,6 @@
 <section><h2>Explore topics</h2><div class="nv-explore-tabs" id="explore-topics">{% for topic in ['Music','Comedy','Sports','Fashion','Business','Lifestyle'] %}<button type="button" data-topic="{{topic}}">{{topic}}</button>{% endfor %}</div></section>
 <section><h2>Trending</h2><div id="explore-trends" class="nv-explore-tabs">Loading topics…</div></section>
 <div id="explore-normal"><p role="status" id="explore-status"></p><div id="explore-results"></div><button type="button" id="explore-more" hidden>Load more</button></div>
-<nav class="nv-explore-tabs"><a href="/reels">Reels</a><a href="/communities">Communities</a><a href="/">Home</a></nav>
+<nav class="nv-explore-tabs"><a href="/reels">Reels</a><a href="/communities">Communities</a></nav>
 </section>{% endblock %}
 {% block scripts %}<script src="/static/js/explore.js?v=1512business1" defer></script>{% endblock %}

@@ -79,7 +79,7 @@
   <aside class="mobile-drawer" id="mobileDrawer" inert role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
     <div class="drawer-header"><strong>{{ app_name }}</strong><button class="drawer-close" id="drawerClose" type="button" aria-label="Close menu">×</button></div>
     <nav class="drawer-nav" aria-label="Mobile navigation"><ul class="drawer-links" id="drawerLinks">
-      {% if logged_in %}{% for group,links in [('Your account',[('/','Home','home'),('/profile','Profile','user'),('/profile/connections','Friends','users'),('/messages','Chats','message-circle'),('/wallet','Wallet','wallet'),('/profile/settings','Settings','settings')]),('Explore NamVibe',[('/explore','Explore','search'),('/dating','Dating','heart'),('/spotlight','Spotlight · Promotions','star'),('/reels','Reels','play'),('/games','Games','gamepad'),('/live','Live','video'),('/communities','Communities','users'),('/events','Events','calendar'),('/calls','Calls','phone')]),('Support',[('/safety','Safety Center','shield')])] %}<li class="nv-menu-group">{{ group }}</li>{% for path,label,glyph in links %}<li><a href="{{ path }}">{{ icon(glyph,20) }}<span>{{ label }}</span></a></li>{% endfor %}{% endfor %}
+      {% if logged_in %}{% for group,links in [('Your account',[('/profile/connections','Friends','users'),('/wallet','Wallet','wallet'),('/profile/settings','Settings','settings')]),('Explore NamVibe',[('/explore','Explore','search'),('/dating','Dating','heart'),('/spotlight','Spotlight · Promotions','star'),('/reels','Reels','play'),('/games','Games','gamepad'),('/live','Live','video'),('/communities','Communities','users'),('/events','Events','calendar'),('/calls','Calls','phone')]),('Support',[('/safety','Safety Center','shield')])] %}<li class="nv-menu-group">{{ group }}</li>{% for path,label,glyph in links %}<li><a href="{{ path }}">{{ icon(glyph,20) }}<span>{{ label }}</span></a></li>{% endfor %}{% endfor %}
       <li><form method="post" action="/auth/logout">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="home-button home-button--quiet">Log out</button>
@@ -89,9 +89,6 @@
       {% for path, label in [('/', 'Discover'), ('/dating', 'Dating'), ('/spotlight', 'Spotlight · Promotions'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/safety', 'Safety Center')] %}
       <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>
       {% endfor %}
-      <li class="drawer-divider" aria-hidden="true"></li>
-      <li><a href="/auth/login" class="drawer-login">Log in</a></li>
-      <li><a href="/auth/register" class="drawer-signup">Join free</a></li>
       {% endif %}
     </ul></nav>{% if logged_in %}<section class="home-card nv-friends" aria-label="Find friends"><div class="nv-friends-head"><strong>Find friends</strong><a href="/profile/connections?tab=requests">Requests <span data-friend-count></span></a><a href="/profile/connections">My friends</a></div><form id="home-friend-search" data-friend-search role="search"><input aria-label="Search members" placeholder="Search name or username" maxlength="60"><button type="submit">Find</button></form><div data-friend-results aria-live="polite"></div><section data-friend-suggestions hidden><h3>People you may know</h3><div data-suggestion-items></div></section></section>{% endif %}
   </aside>
@@ -104,7 +101,7 @@
           <a href="{{ path }}" {% if path == '/' %}aria-current="page"{% endif %}>{{ icon(glyph,23) }}{{ label }}</a>
           {% endfor %}
           {% if logged_in %}<hr>
-          {% for path, label, glyph in [('/profile/connections','Friends','user-check'),('/messages','Chats','message-circle'),('/calls','Calls','phone'),('/profile','Profile','user')] %}
+          {% for path, label, glyph in [('/profile/connections','Friends','user-check'),('/calls','Calls','phone'),('/games','Games','gamepad')] %}
           <a href="{{ path }}">{{ icon(glyph,23) }}{{ label }}</a>{% endfor %}
           {% endif %}
           <hr><a class="pulse-safety" href="/safety">{{ icon('shield-check',18) }} Safety Center</a>
@@ -131,8 +128,7 @@
         </div>
 
         <aside class="home-rail" aria-label="More from NamVibe">
-          <a class="pulse-live" href="/live"><span>{{ icon('record',17) }} NamVibe</span><strong>Live shows</strong><i>{{ icon('chevron-right',22) }}</i></a>
-          {% if logged_in %}          <section class="home-card" data-active-friends hidden><div class="home-card__heading"><h2>Active friends</h2><a href="/messages">Chats</a></div><div data-active-friend-items style="display:flex;gap:12px;overflow-x:auto;padding:8px 0"></div></section>
+          {% if logged_in %}          <section class="home-card" data-active-friends hidden><div class="home-card__heading"><h2>Active friends</h2></div><div data-active-friend-items style="display:flex;gap:12px;overflow-x:auto;padding:8px 0"></div></section>
           {% if user and user.setup_pending %}<section class="home-card home-profile-setup" aria-labelledby="profile-setup-title" data-testid="profile-setup-card"><div><p class="eyebrow">Make a stronger first impression</p><h2 id="profile-setup-title">Finish your profile</h2><p>Add a name or bio, or skip and start exploring.</p></div><a class="home-button home-button--quiet" href="/profile/onboarding">Continue setup</a></section>{% endif %}
 {% else %}
           <div class="pulse-join"><strong>Make it your feed</strong><p>Follow people, share a story and join the conversation.</p><a href="/auth/register">Join NamVibe {{ icon('chevron-right',16) }}</a></div>

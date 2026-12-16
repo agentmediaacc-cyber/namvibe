@@ -805,7 +805,7 @@ def store_namvibe_human_evidence(conn, user_id, evidence_type, challenge_nonce, 
 
 
 def list_namvibe_human_evidence(conn, user_id=None):
-    sql = "SELECT * FROM namvibe_human_evidence"
+    sql = "SELECT e.*, (SELECT status FROM namvibe_human_challenge WHERE id=e.challenge_id) AS challenge_status FROM namvibe_human_evidence e"
     params = ()
     if user_id is not None:
         sql += " WHERE user_id=%s"

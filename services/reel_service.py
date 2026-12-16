@@ -423,7 +423,12 @@ def _enrich_reels(conn, reels, viewer_id=None):
     return reels
 
 
-def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0):
+def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, searchable=False, trending=False):
+    from services.post_service import _collection_visibility_clause
+    import re
+    visibility, audience_params = _collection_visibility_clause(viewer_id, searchable=searchable)
+    visibility = re.sub(r"\bp\.", "r.", visibility)
+    ordering = "r.trending_score DESC, " if trending else ""
     sql = f"""
         SELECT r.*, u.username, u.avatar, u.first_name,
                (SELECT reaction FROM reel_reactions WHERE reel_id = r.id AND user_id = %s) AS viewer_reaction,
@@ -433,11 +438,11 @@ def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0):
         JOIN users u ON u.id = r.user_id
         WHERE r.deleted_at IS NULL AND r.is_draft = FALSE AND r.is_archived = FALSE
           AND r.moderation_status = 'approved'
-          AND {where_clause}
-        ORDER BY r.created_at DESC
+          AND ({where_clause}) AND ({visibility})
+        ORDER BY {ordering}r.created_at DESC, r.id DESC
         LIMIT %s OFFSET %s
     """
-    all_params = [viewer_id, viewer_id, viewer_id] + params + [limit, offset]
+    all_params = [viewer_id, viewer_id, viewer_id] + params + audience_params + [limit, offset]
     with conn.cursor() as cur:
         cur.execute(sql, all_params)
         reels = _rows_to_dicts(cur)
@@ -476,21 +481,7 @@ def get_nearby_feed(conn, viewer_id, limit=20, offset=0):
 
 
 def get_trending_feed(conn, viewer_id, limit=20, offset=0):
-    with conn.cursor() as cur:
-        cur.execute("""
-            SELECT r.*, u.username, u.avatar, u.first_name,
-                   (SELECT reaction FROM reel_reactions WHERE reel_id = r.id AND user_id = %s) AS viewer_reaction,
-                   (SELECT 1 FROM reel_likes WHERE reel_id = r.id AND user_id = %s) AS viewer_liked,
-                   (SELECT 1 FROM saved_reels WHERE reel_id = r.id AND user_id = %s) AS viewer_saved
-            FROM reels r
-            JOIN users u ON u.id = r.user_id
-            WHERE r.deleted_at IS NULL AND r.is_draft = FALSE AND r.is_archived = FALSE
-              AND r.moderation_status = 'approved' AND r.visibility = 'public'
-            ORDER BY r.trending_score DESC, r.created_at DESC
-            LIMIT %s OFFSET %s
-        """, (viewer_id, viewer_id, viewer_id, limit, offset))
-        reels = _rows_to_dicts(cur)
-    return _enrich_reels(conn, reels, viewer_id)
+    return _feed_query(conn, viewer_id, "r.visibility = 'public'", [], limit, offset, trending=True)
 
 
 def recommend_reels(conn, viewer_id, limit=20, offset=0):
@@ -838,13 +829,14 @@ def get_comments(conn, reel_id, viewer_id=None, limit=50, offset=0):
         return []
     with conn.cursor() as cur:
         cur.execute("""
-            SELECT c.*, u.username, u.avatar, u.first_name
+            SELECT c.*, u.username, u.avatar, u.first_name,
+                   EXISTS (SELECT 1 FROM reel_comment_likes l WHERE l.comment_id=c.id AND l.user_id=%s) AS viewer_liked
             FROM reel_comments c
             JOIN users u ON u.id = c.user_id
             WHERE c.reel_id = %s AND c.parent_id IS NULL AND c.deleted_at IS NULL
             ORDER BY c.is_pinned DESC, c.created_at ASC
             LIMIT %s OFFSET %s
-        """, (reel_id, limit, offset))
+        """, (viewer_id, reel_id, limit, offset))
         comments = _rows_to_dicts(cur)
         for c in comments:
             cur.execute("""
@@ -852,7 +844,7 @@ def get_comments(conn, reel_id, viewer_id=None, limit=50, offset=0):
                 FROM reel_comments c2
                 JOIN users u2 ON u2.id = c2.user_id
                 WHERE c2.parent_id = %s AND c2.deleted_at IS NULL
-                ORDER BY c2.created_at ASC LIMIT 5
+                ORDER BY c2.created_at ASC
             """, (c['id'],))
             c['replies'] = _rows_to_dicts(cur)
     return comments
@@ -961,15 +953,11 @@ def get_analytics(conn, user_id, reel_id=None):
 
 
 def search_reels(conn, query, viewer_id=None, limit=20, offset=0):
-    from services.post_service import _collection_visibility_clause
-    visibility, vp = _collection_visibility_clause(viewer_id, searchable=True)
-    import re
-    visibility = re.sub(r"\bp\.", "r.", visibility)
-    where = "(r.caption ILIKE %s OR r.id IN (SELECT reel_id FROM reel_hashtags WHERE hashtag_id IN (SELECT id FROM hashtags WHERE tag ILIKE %s))) AND (" + visibility + ")"
-    return _feed_query(conn, viewer_id, where, [f'%{query}%', f'%{query}%'] + vp, min(20,max(1,limit)), max(0,offset))
+    where = "(r.caption ILIKE %s OR r.id IN (SELECT reel_id FROM reel_hashtags WHERE hashtag_id IN (SELECT id FROM hashtags WHERE tag ILIKE %s)))"
+    return _feed_query(conn, viewer_id, where, [f'%{query}%', f'%{query}%'], min(20,max(1,limit)), max(0,offset), searchable=True)
 
 
 def search_hashtag(conn, viewer_id, tag, limit=20, offset=0):
     where = ("r.id IN (SELECT rh.reel_id FROM reel_hashtags rh "
              "JOIN hashtags h ON h.id = rh.hashtag_id WHERE h.tag = %s)")
-    return _feed_query(conn, viewer_id, where, [tag], limit, offset)
+    return _feed_query(conn, viewer_id, where, [tag], limit, offset, searchable=True)
