@@ -1,0 +1,44 @@
+.nv-intro {margin:0 0 10px; font-family:system-ui,sans-serif}
+.nv-sky {
+  position:relative; isolation:isolate; overflow:hidden; border-radius:20px;
+  background:linear-gradient(110deg,#221636 5%,#60235a 54%,#f58a63);
+  padding:14px 5%; color:white;
+}
+.nv-sky svg {position:absolute; inset:0 0 0 auto; width:auto; height:100%; max-width:none; z-index:-2}
+.nv-sky::before {content:""; position:absolute; inset:0; background:linear-gradient(90deg,#251532 0%,#36183ded 42%,transparent 82%); z-index:-1}
+.nv-sky h2 {font:800 clamp(23px,5vw,30px)/1.05 system-ui; letter-spacing:-.04em; margin:0; color:white}
+.nv-sky p {max-width:min(68%,265px); font:500 14px/1.35 system-ui; margin:7px 0 10px; color:#fff4f6}
+.nv-intro a {display:inline-flex; align-items:center; justify-content:center; min-height:42px; font-size:13px; font-weight:700; text-decoration:none; border-radius:22px}
+.nv-sky a:first-of-type {background:#fff; color:#551940; padding:0 17px}
+.nv-sky a:last-of-type {color:white; background:#271530bb; padding:0 12px; margin-left:3px}
+.nv-intro nav {display:flex; justify-content:space-around; margin-top:5px; border-bottom:1px solid #ab85952e}
+.nv-intro nav a {color:#84204e; flex:1; white-space:nowrap}
+.nv-intro nav a:hover {background:#ffeaf3}
+.nv-intro a:focus-visible {outline:3px solid #faac32; outline-offset:2px}
+#nv-posts {scroll-margin-top:85px}
+.social-home--guest .home-stories:has(.home-stories__empty):not(:has(.story-tile:not(.nv-create))) {display:none}
+.social-home--guest .social-home__feed-column>.pf-banner {padding:10px 5%; border-radius:15px; min-height:0; margin:0 0 6px}
+.social-home--guest .pf-banner .pf-copy {gap:2px}
+.social-home--guest .pf-banner .pf-copy strong {font-size:23px}
+.social-home--guest .pf-banner .pf-copy>span {font-size:12px}
+@media(max-width:380px){
+  .nv-intro nav a {font-size:11px}
+  .nv-sky p {font-size:13px}
+  .nv-sky svg {right:-12px}
+  .social-home--guest .social-home__actions .home-login {display:inline-flex!important; font-size:12px}
+  .social-home--guest .social-home__nav {gap:4px!important; padding-inline:6px}
+  .social-home--guest .social-home__brand {font-size:17px!important}
+}
+.social-home--guest .home-stories {padding-block:6px!important; margin-block:0!important; min-height:0!important}
+.social-home--guest .home-stories .home-card__heading {margin-bottom:3px; padding-block:0}
+.social-home--guest .home-stories__rail {min-height:0!important; padding-block:4px!important}
+.social-home--guest .home-login {min-height:40px!important; align-items:center}
+.social-home--guest .pf-banner .pf-copy {width:82%}
+body.social-home--guest [data-story-rail] .home-stories__rail {--card-w:80px; --card-h:114px}
+body.social-home--guest .pf-banner .pf-copy {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+body.social-home--guest .pf-banner .pf-copy small,
+body.social-home--guest .pf-banner .pf-copy>span {display:none}
+body.social-home--guest .pf-banner .pf-copy strong {font-size:19px}
+body.social-home--guest .pf-banner .pf-copy::after {content:"18+ · Explore →"; font:600 12px system-ui; color:white}
+body.social-home--guest .pf-banner .pf-art {inset-inline-start:82%}
+body.social-home--guest .pf-banner .pf-art i {max-width:34px}

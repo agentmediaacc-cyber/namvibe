@@ -7,7 +7,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <meta name="description" content="{{ app_name }} — Where vibes become connections.">
+  <meta name="description" content="{{ app_name }} — {% if logged_in %}Where vibes become connections{% else %}Meet people in Namibia, share stories and play games{% endif %}.">
   <script>
     const nvSmallScreen = matchMedia('(max-width: 760px)').matches || navigator.connection?.saveData ||
       ['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType);
@@ -38,7 +38,7 @@
   {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
   {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
   <meta name="theme-color" content="#ff6b6b">
-  <title>{{ app_name }} — Where vibes become connections</title>
+  <title>{{ app_name }} — {% if logged_in %}Where vibes become connections{% else %}Meet people in Namibia, share stories and play games{% endif %}</title>
   {% if logged_in %}  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
@@ -61,7 +61,9 @@
 {% if not bundled %}<link rel="stylesheet" href="/static/css/home-discovery.css?v=14">{% endif %}
 {% if not packed %}<script defer src="/static/js/home-discovery.js?v=24"></script>{% endif %}
 {% if not bundled %}<link rel="stylesheet" href="/static/css/social-circle.css?v=stage19">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/pulse.css?v=24">{% endif %}
-<link rel="stylesheet" href="/static/css/pink.css?v=pf3"><script src="/static/js/pink.js?v=pf4" defer></script></head>
+<link rel="stylesheet" href="/static/css/pink.css?v=pf3"><script src="/static/js/pink.js?v=pf4" defer></script>
+{% if not logged_in %}<link rel="stylesheet" href="/static/css/guest-welcome.css?v=1">{% endif %}
+</head>
 <body data-call-user="{{ session.get('user_id', '') }}" class="social-home{% if logged_in %} social-home--member{% else %} social-home--guest{% endif %}">
   <header class="social-home__header" role="banner">
     <nav class="social-home__nav" aria-label="Main navigation">
@@ -86,7 +88,7 @@
       </form></li>
       {% else %}
       <li class="guest-menu-title">Explore NamVibe</li>
-      {% for path, label in [('/', 'Discover'), ('/dating', 'Dating'), ('/pink-friday','Pink Friday'), ('/spotlight', 'Spotlight · Promotions'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/safety', 'Safety Center')] %}
+      {% for path, label in [('/', 'Discover'), ('/games', 'Games'), ('/dating', 'Dating'), ('/pink-friday','Pink Friday'), ('/spotlight', 'Spotlight · Promotions'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/safety', 'Safety Center')] %}
       <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>
       {% endfor %}
       {% endif %}
@@ -109,6 +111,7 @@
 
 
         <div class="social-home__feed-column">
+          {% if not logged_in %}{% include 'guest_welcome.html' %}{% endif %}
           <section class="home-card home-stories" aria-labelledby="stories-title" data-story-rail{% if story_setup %} data-story-setup{% endif %}><div class="home-card__heading"><div><p class="eyebrow">NAMVIBE</p><h2 id="stories-title">Stories</h2></div>
             <div class="nv-rail-controls">
               <button type="button" data-play-stories hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1L11 6 2 11Z" fill="currentColor"/></svg>Watch all</button>
@@ -123,7 +126,9 @@
           <section class="home-feed" aria-labelledby="feed-title" data-testid="homepage-feed" data-initial="{{ 1 if defer_posts else 0 }}" data-mode="{{ feed_mode }}" data-newest="{{ newest }}" data-oldest="{{ oldest }}" data-more="{{ 1 if posts_has_more else 0 }}"><div class="home-card__heading"><div><h2 id="feed-title">{{ 'Friends' if feed_mode=='friends' else 'Following' if feed_mode=='following' else 'For you' }}</h2><div class="member-feed-tabs"><a href="/?feed=discover#feed-title" {% if feed_mode == "discover" %}aria-current="page"{% endif %}>For you</a><a href="/?feed=following#feed-title" {% if feed_mode == "following" %}aria-current="page"{% endif %}>Following</a><a href="/?feed=friends#feed-title" {% if feed_mode == "friends" %}aria-current="page"{% endif %}>Friends</a></div></div><a href="/feed">Open feed</a></div>{% include 'connection_strip.html' %}<div data-stream-cards>{% if posts %}{% for post in posts %}{% set show_actions = logged_in and not preview_only %}{% include 'home_post_card.html' %}{% endfor %}{% elif defer_posts %}<div class="home-empty nv-feed-loading" role="status"><div aria-hidden="true" class="nv-feed-skeleton"><i></i><span></span><span></span><b></b></div>Loading your feed… <noscript><a href="/?full=1&amp;feed={{ feed_mode }}">View posts</a></noscript></div>{% elif feed_mode in ('friends','following') %}<div class="home-empty"><p>No posts to show here yet.</p><a href="/?feed=discover#feed-title">Browse For you</a></div>{% else %}<div class="home-empty"><span aria-hidden="true">{{ icon('sparkles',26) }}</span><h3>Your feed is ready for a first hello</h3><p>Share something real, or discover what the community is talking about.</p><a class="home-button" href="/posts/composer">Share a post</a></div>{% endif %}</div><button type="button" data-stream-new hidden>Show new posts</button>{% if posts_has_more %}<a class="home-load-more" href="/?feed={{ feed_mode }}&amp;post_offset={{ next_post_offset }}#feed-title">Load more posts</a>{% endif %}<span data-stream-status role="status"></span></section>
           {% if not preview_only %}<section class="home-card nv-reel-rail" data-home-reels hidden><div class="home-card__heading"><h2>Reels from your community</h2><a href="/reels">Watch more</a></div><div class="nv-reel-items" data-home-reel-items></div></section>{% endif %}
     {% else %}
+      <div id="nv-posts" tabindex="-1">
       {% if stream_guest %}<!--guest-feed-slot-->{% else %}{% include 'guest_editions.html' %}{% endif %}
+      </div>
     {% endif %}
 
 
