@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Explore Namibia{% endblock %} · NamVibe</title>
+<link rel="stylesheet" href="/static/css/namibia-regions.css?v=1217a">
+<link rel="stylesheet" href="/static/css/business-hub.css?v=1217f">
+</head><body class="nv-region-page">
+{% block region_header %}<header class="nv-region-nav"><a class="nv-region-brand" href="/">NamVibe<span>.</span></a><a href="/namibia">Explore Namibia</a>{% if session.get('user_id') %}<a href="/profile">Profile</a>{% else %}<a href="/auth/login">Log in</a>{% endif %}</header>{% endblock %}
+<main class="nv-region-main">
+{% for category,message in get_flashed_messages(with_categories=true) %}<p class="nv-region-notice" role="status">{{ message }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>{% include 'profile/partials/alert_listener.html' %}</body></html>

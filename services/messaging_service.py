@@ -4,6 +4,7 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
@@ -281,11 +282,14 @@ def list_conversations(conn, user_id: int, query: str = "", limit: int = 20, off
     return out
 
 
-def list_conversations_page(conn, user_id: int, query: str = "", limit: int = 20, cursor: Optional[str] = None, archived=False):
+def list_conversations_page(conn, user_id: int, query: str = "", limit: int = 20, cursor: Optional[str] = None, archived=False, unread=False):
     query = _safe_text(query, 120)
     parsed = _parse_cursor(cursor)
     params = [user_id, user_id, user_id, query, query, query, query, limit + 1]
     extra = " AND p.archived_at IS NOT NULL" if archived else " AND p.archived_at IS NULL"
+    if unread:
+        extra += """ AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id
+            AND m.recipient_id=p.user_id AND m.read_at IS NULL AND m.deleted_for_everyone_at IS NULL AND m.deleted_at IS NULL AND NOT m.is_draft)"""
     if parsed:
         extra += " AND (c.updated_at, c.id) < (%s, %s)"
         params = [user_id, user_id, user_id, query, query, query, query, parsed[0], parsed[1], limit + 1]
@@ -306,7 +310,8 @@ def list_conversations_page(conn, user_id: int, query: str = "", limit: int = 20
                    ), 0) AS unread_count,
                    COALESCE((
                      SELECT m.content FROM messages m WHERE m.id = c.last_message_id
-                   ), '') AS last_message_preview
+                   ), '') AS last_message_preview,
+                   COALESCE((SELECT m.message_type FROM messages m WHERE m.id=c.last_message_id), '') AS last_message_type
             FROM conversations c
             JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = %s
             JOIN users u ON u.id = CASE WHEN c.user_id_1 = %s THEN c.user_id_2 ELSE c.user_id_1 END
@@ -341,6 +346,20 @@ def list_conversations_page(conn, user_id: int, query: str = "", limit: int = 20
         data["other_user"] = other
         data["unread_count"] = int(data.get("unread_count") or 0)
         data["last_message_preview"] = (data.get("last_message_preview") or "")[:160]
+        now = datetime.now(timezone.utc)
+        zone = ZoneInfo("Africa/Windhoek")
+        when = data.get("last_message_at")
+        local = when.replace(tzinfo=timezone.utc).astimezone(zone) if when and when.tzinfo is None else when.astimezone(zone) if when else None
+        today = now.astimezone(zone).date()
+        data["time_label"] = (local.strftime("%H:%M") if local.date() == today else "Yesterday" if local.date() == today - timedelta(days=1) else local.strftime("%d %b")) if local else ""
+        muted = data.get("muted_until")
+        data["is_muted"] = bool(muted and (muted if muted.tzinfo else muted.replace(tzinfo=timezone.utc)) > now)
+        preview = data["last_message_preview"]
+        kind = data.get("last_message_type")
+        if kind == "call" or (preview.startswith("📞 ") and "/calls/active/" in preview):
+            data["last_message_preview"] = "Video call" if "video call" in preview.lower() else "Audio call"
+        elif kind in ("voice", "image", "video", "file", "document"):
+            data["last_message_preview"] = {"voice":"Voice message","image":"Photo","video":"Video","file":"Attachment","document":"Document"}[kind]
         out.append(data)
     if len(rows) > limit:
         last = out[-1]
@@ -483,22 +502,25 @@ def send_message(conn, sender_id: int, recipient_id: int, content: str, reply_to
             reply_to_id=target[0]
     message_id = _insert_message(conn, conv["id"], sender_id, recipient_id, content, message_type=message_type,
                                  reply_to_id=reply_to_id, attachment=attachment, idempotency_key=idempotency_key)
-    if message_id:
+    if message_id and message_type != "call":
         try:
             from services.notification_service import create_notification
             preview = (content[:80] + "…") if content and len(content) > 80 else (content or "")
+            if not preview:
+                preview = {"voice":"Voice message","image":"Photo","video":"Video","file":"Attachment","document":"Document"}.get(message_type, "New message")
             with conn.cursor() as cur:
-                cur.execute("SELECT username FROM users WHERE id = %s", (sender_id,))
+                cur.execute("""SELECT u.username FROM users u WHERE u.id=%s
+                    AND NOT EXISTS (SELECT 1 FROM conversation_participants cp
+                        WHERE cp.conversation_id=%s AND cp.user_id=%s AND cp.muted_until>NOW())""",
+                    (sender_id, conv["id"], recipient_id))
                 row = cur.fetchone()
-                uname = row[0] if row else "someone"
-            create_notification(conn, recipient_id, "message",
-                                f"Message from {uname}",
-                                message=preview,
-                                actor_id=sender_id,
-                                reference_type="message",
-                                reference_id=str(message_id),
-                                reference_kind="bigint",
-                                link_url=f"/messages/{uname}")
+            if row:
+                uname = row[0]
+                create_notification(conn, recipient_id, "message",
+                                    f"Message from {uname}", message=preview, actor_id=sender_id,
+                                    reference_type="message", reference_id=str(message_id),
+                                    reference_kind="bigint", link_url=f"/messages/{uname}",
+                                    dedupe_key=f"message:{message_id}")
         except Exception as e:
             logger.debug("Message notification failed: %s", e)
     return {"ok": True, "message_id": message_id, "conversation_id": conv["id"]}

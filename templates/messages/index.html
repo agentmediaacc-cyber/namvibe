@@ -1,34 +1,36 @@
 {% extends 'profile/base_profile.html' %}
 
 {% block title %}Messages – {{ app_name }}{% endblock %}
-{% block header_title %}Messages{% endblock %}
+{% block header_title %}Chats{% endblock %}
+{% from 'profile/partials/_icons.html' import icon %}
+{% block body_class %}social-inbox{% endblock %}
 {% block head_extra %}
-  <link rel="stylesheet" href="/static/css/messages.css?v=inbox-premium2">
-  <script defer src="/static/js/messages.js?v=sync21"></script>
+  <link rel="stylesheet" href="/static/css/messages.css?v=chat17">
+  <script defer src="/static/js/messages.js?v=portrait17"></script>
 {% endblock %}
 
 {% block content %}
-<section class="messages-shell premium-inbox">
-  <div class="inbox-eyebrow">NAMVIBE / MESSAGING</div>
-  <header class="messages-hero">
-    <div>
-
-      <h2 class="messages-title">Chats <span class="inbox-total">{{ conversations|length }}</span></h2>
-      <p class="inbox-subtitle">Stay close to your people.</p>
-
-    </div>
-    <form class="messages-search" method="get">{% if archived %}<input type="hidden" name="archived" value="1">{% endif %}
+<section class="messages-shell premium-inbox modern-inbox">
+  <div class="inbox-top">
+    <form class="messages-search" method="get">
+      {% if archived %}<input type="hidden" name="archived" value="1">{% endif %}{% if unread %}<input type="hidden" name="unread" value="1">{% endif %}
       <label class="sr-only" for="conversation-search">Search conversations</label>
-      <input id="conversation-search" type="search" name="q" value="{{ query }}" placeholder="Search conversations" data-testid="conversation-search">
-      <button type="submit" class="btn btn-primary">Search</button>
+      <input id="conversation-search" type="search" name="q" value="{{ query }}" placeholder="Search chats" data-testid="conversation-search">
+      <button type="submit" aria-label="Search conversations">{{ icon('search',18) }}</button>
     </form>
-  </header>
-
-  <details class="new-chat" {% if not conversations or request.args.get('contacts_page') or request.args.get('new') %}open{% endif %}><summary><span aria-hidden="true">＋</span> New message</summary>{% include 'profile/partials/friend_contacts.html' %}</details>
-  <nav class="inbox-filters"><a href="/messages" {% if not archived %}aria-current="page"{% endif %}>Inbox</a><a href="/messages?archived=1" {% if archived %}aria-current="page"{% endif %}>Archived</a><a href="/messages/groups">Groups</a></nav>
+    <a class="inbox-compose" href="/messages?new=1#friend-contacts" aria-label="New message" title="New message">{{ icon('plus',24) }}</a>
+  </div>
+  <nav class="inbox-filters" aria-label="Filter conversations">
+    <a href="/messages{% if query %}?q={{ query|urlencode }}{% endif %}" {% if not archived and not unread %}aria-current="page"{% endif %}>All</a>
+    <a href="/messages?unread=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if unread %}aria-current="page"{% endif %}>Unread</a>
+    <a href="/messages?archived=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if archived %}aria-current="page"{% endif %}>Archived</a>
+    <a href="/messages/groups">Groups</a>
+    <a href="/businesses/requests">Business requests</a>
+  </nav>
+  {% if contacts_open or (not conversations and not query and not unread and not archived) %}
+    <details class="new-chat" open><summary>Choose a friend</summary>{% include 'profile/partials/friend_contacts.html' %}</details>
+  {% endif %}
   {% if conversations %}
-    <div class="inbox-filters" role="group" aria-label="Filter conversations"><button type="button" aria-pressed="true" data-inbox-filter="all">All chats</button><button type="button" aria-pressed="false" data-inbox-filter="unread">Unread</button></div>
-    <div class="inbox-section-label">RECENT CONVERSATIONS</div>
     <div class="conversation-list" data-testid="conversation-list">
       {% for convo in conversations %}
         <div class="inbox-row"><a class="conversation-card{% if convo.unread_count %} is-unread{% endif %}" data-unread="{{ convo.unread_count or 0 }}" href="/messages/{{ convo.other_user.username }}" data-testid="conversation-card">
@@ -36,35 +38,37 @@
           <div class="conversation-card__body">
             <div class="conversation-card__top">
               <strong>{{ convo.other_user.first_name or convo.other_user.username }}</strong>
-              <span class="conversation-card__meta">{{ convo.last_message_at.strftime('%d %b') if convo.last_message_at else '' }}</span>
+              <span class="conversation-card__meta">{{ convo.time_label or '' }}</span>
             </div>
-            <p class="conversation-card__preview">{{ ('Video call' if 'video call' in convo.last_message_preview else 'Audio call') if (convo.last_message_preview or '').startswith('📞 ') and '/calls/active/' in convo.last_message_preview else (convo.last_message_preview or 'Say hello') }}</p>
-            {% if convo.pinned_at %}<small>Pinned</small>{% endif %}
+            <p class="conversation-card__preview">{{ convo.last_message_preview or 'Say hello' }}</p>
+            {% if convo.pinned_at or convo.is_muted %}<small class="conversation-flags">{% if convo.pinned_at %}Pinned{% endif %}{% if convo.pinned_at and convo.is_muted %} · {% endif %}{% if convo.is_muted %}Muted{% endif %}</small>{% endif %}
           </div>
           {% if convo.unread_count %}
             <span class="conversation-card__badge" data-testid="unread-count">{{ convo.unread_count }}</span>
           {% endif %}
         </a><details class="inbox-menu"><summary aria-label="Conversation options">⋯</summary><div>
 <button data-action="pin" data-value="{{ 0 if convo.pinned_at else 1 }}" data-id="{{ convo.id }}">{{ 'Unpin' if convo.pinned_at else 'Pin' }}</button>
-<button data-action="mute" data-value="480" data-id="{{ convo.id }}">Mute for 8 hours</button><button data-action="mute" data-value="0" data-id="{{ convo.id }}">Unmute</button>
+<button data-action="mute" data-value="{{ 0 if convo.is_muted else 480 }}" data-id="{{ convo.id }}">{{ "Unmute" if convo.is_muted else "Mute for 8 hours" }}</button>
 <button data-action="archive" data-value="{{ 0 if archived else 1 }}" data-id="{{ convo.id }}">{{ 'Restore to inbox' if archived else 'Archive' }}</button>
 </div></details></div>
       {% endfor %}
     </div>
     {% if next_cursor %}
-      <a class="btn btn-ghost" href="/messages?cursor={{ next_cursor|urlencode }}&amp;q={{ query|urlencode }}{% if archived %}&amp;archived=1{% endif %}" data-testid="older-conversations">Load older conversations</a>
+      <a class="btn btn-ghost" href="/messages?cursor={{ next_cursor|urlencode }}&amp;q={{ query|urlencode }}{% if archived %}&amp;archived=1{% endif %}{% if unread %}&amp;unread=1{% endif %}" data-testid="older-conversations">Load older conversations</a>
     {% endif %}
   {% else %}
     <div class="messages-empty" data-testid="messages-empty">
-      <h3>No conversations yet</h3>
-      <p>Choose a friend above to start a private chat.</p>
+      <h3>{{ 'No matching chats' if query else 'You’re all caught up' if unread else 'No archived chats' if archived else 'No conversations yet' }}</h3>
+      <p>{{ 'Try another name or username.' if query else 'New unread chats will appear here.' if unread else 'Archived conversations will appear here.' if archived else 'Choose a friend to start a private chat.' }}</p>
+      {% if not query and not unread and not archived %}
       <div class="messages-empty__actions" aria-label="Find someone to message">
         <a href="/dating" class="btn btn-primary" data-testid="messages-find-match">Find a match</a>
         <a href="/feed" class="btn btn-ghost" data-testid="messages-open-discover">Explore Discover</a>
       </div>
+      {% endif %}
     </div>
   {% endif %}
-<p id="inbox-action-status" role="status"></p><p id="inbox-filter-empty" hidden>No unread conversations on this page.</p>
+<p id="inbox-action-status" role="status"></p>
 </section>
-<script defer src="/static/js/inbox-premium.js?v=2"></script>
+<script defer src="/static/js/inbox-premium.js?v=chat17"></script>
 {% endblock %}

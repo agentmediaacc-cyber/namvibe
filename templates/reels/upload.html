@@ -10,11 +10,11 @@
     <div class="reel-upload__dropzone" data-testid="reel-dropzone">
       <input type="file" id="reel-media-input" accept="video/mp4,video/mov,video/quicktime,video/webm" data-testid="reel-media-input">
       <div class="reel-upload__icon">🎬</div>
-      <div class="reel-upload__text">Tap to select a video<br><small>MP4, MOV, or WebM up to 50MB</small></div>
+      <div class="reel-upload__text">Tap to select a video<br><small>MP4, MOV, or WebM up to 50MB · portrait display</small></div>
     </div>
 
     <div id="reel-media-preview" class="reel-upload__preview" style="display:none">
-      <video id="reel-preview-video" controls muted playsinline></video>
+      <video id="reel-preview-video" controls muted playsinline controlslist="nofullscreen"></video>
     </div>
 
     <div class="reel-upload__field">

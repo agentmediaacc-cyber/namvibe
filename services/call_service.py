@@ -43,7 +43,7 @@ def _notify(conn, user_id, ntype, title, message=None, actor_id=None, link_url=N
                             actor_id=actor_id, reference_type="call",
                             reference_id=str(call_id) if call_id else None,
                             reference_kind="bigint" if call_id else None,
-                            link_url=link_url)
+                            link_url=link_url, dedupe_key=f"call:{call_id}:{ntype}" if call_id else None)
     except Exception as e:
         logger.debug("Call notification failed: %s", e)
 
@@ -140,7 +140,7 @@ def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
         room = None
         cur.execute(
             "INSERT INTO calls (caller_id, room_name, call_type, status, started_at, created_at, updated_at) "
-            "VALUES (%s, '', %s, 'ringing', NOW(), NOW(), NOW()) RETURNING id",
+            "VALUES (%s, '', %s, 'ringing', NULL, NOW(), NOW()) RETURNING id",
             (caller_id, call_type),
         )
         call_id = cur.fetchone()[0]
@@ -161,7 +161,8 @@ def create_call(conn, caller_id, callee_ids, call_type="voice", **kwargs):
     for callee_id in callees:
         _log_event(conn, call_id, callee_id, "incoming_call", {"call_type": call_type})
         _notify(conn, callee_id, "incoming_call",
-                "Incoming call", message="You have an incoming call",
+                "Incoming video call" if call_type == "video" else "Incoming group call" if call_type == "group" else "Incoming audio call",
+                message=None,
                 actor_id=caller_id, link_url=f"/calls/incoming/{call_id}", call_id=call_id)
 
     try:
@@ -230,14 +231,8 @@ def accept_call(conn, user_id, call_id):
             "WHERE id = %s",
             (call_id,),
         )
-        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
-        row = cur.fetchone()
-        uname = row[0] if row else "someone"
 
     _log_event(conn, call_id, user_id, "call_accepted", {})
-    _notify(conn, call["caller_id"], "call_accepted",
-            f"{uname} accepted your call", actor_id=user_id,
-            link_url=f"/calls/active/{call_id}")
     _emit(f"user:{call['caller_id']}", "call:state", {"call_id": call_id, "status": "accepted", "by": user_id})
     for uid in _call_participant_ids(conn, call_id):
         _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": "ongoing"})
@@ -268,14 +263,8 @@ def reject_call(conn, user_id, call_id):
             "UPDATE calls SET status = 'rejected', ended_at = NOW(), updated_at = NOW() WHERE id = %s",
             (call_id,),
         )
-        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
-        row = cur.fetchone()
-        uname = row[0] if row else "someone"
 
     _log_event(conn, call_id, user_id, "call_rejected", {})
-    _notify(conn, call["caller_id"], "call_rejected",
-            f"{uname} rejected your call", actor_id=user_id,
-            link_url=f"/calls/history")
     _emit(f"user:{call['caller_id']}", "call:state", {"call_id": call_id, "status": "rejected", "by": user_id})
     _finalize_history(conn, call_id, "rejected")
     _cleanup_livekit_room(call["room_name"])
@@ -315,16 +304,17 @@ def end_call(conn, user_id, call_id, *, cleanup=None):
     if call["status"] in ("ended", "missed", "rejected", "cancelled", "declined"):
         return {"ok": True, "call_id": call_id}
 
+    status = "cancelled" if call["status"] == "ringing" else "ended"
     duration_ms = 0
     started = call["started_at"]
-    if started:
-        duration_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
+    if started and status == "ended":
+        duration_ms = max(0, int((datetime.now(timezone.utc) - started).total_seconds() * 1000))
 
     with conn.cursor() as cur:
         cur.execute(
-            "UPDATE calls SET status = 'ended', ended_at = NOW(), duration_ms = %s, updated_at = NOW() "
+            "UPDATE calls SET status = %s, ended_at = NOW(), duration_ms = %s, updated_at = NOW() "
             "WHERE id = %s",
-            (duration_ms, call_id),
+            (status, duration_ms, call_id),
         )
         cur.execute(
             "UPDATE call_members SET join_status = CASE WHEN join_status = 'joined' THEN 'left' ELSE join_status END, "
@@ -332,11 +322,11 @@ def end_call(conn, user_id, call_id, *, cleanup=None):
             (call_id, user_id),
         )
 
-    _log_event(conn, call_id, user_id, "call_ended", {"duration_ms": duration_ms})
-    _finalize_history(conn, call_id, "ended", duration_ms)
+    _log_event(conn, call_id, user_id, "call_" + status, {"duration_ms": duration_ms})
+    _finalize_history(conn, call_id, status, duration_ms)
     for uid in _call_participant_ids(conn, call_id):
         if uid != user_id:
-            _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": "ended"})
+            _emit(f"user:{uid}", "call:state", {"call_id": call_id, "status": status})
     (cleanup or _cleanup_livekit_room)(call["room_name"])
     return {"ok": True, "call_id": call_id, "duration_ms": duration_ms}
 
@@ -481,6 +471,68 @@ def call_history(conn, user_id, limit=50, offset=0):
             LIMIT %s OFFSET %s
         """, (user_id, limit, offset))
         return _rows_to_dicts(cur)
+
+
+def recent_call_log(conn, user_id, kind="all", limit=30, offset=0):
+    """One chronology, including old missed calls not present in call_history."""
+    if kind not in ("all", "voice", "video", "missed"):
+        kind = "all"
+    filters = {"voice": "AND r.call_type = 'voice'", "video": "AND r.call_type = 'video'",
+               "missed": "AND r.status = 'missed' AND r.direction = 'incoming'"}
+    with conn.cursor() as cur:
+        cur.execute("""
+            WITH history AS (
+                SELECT DISTINCT ON (h.call_id) h.call_id, h.other_user_id,
+                    h.call_type, h.status, h.direction, h.duration_ms,
+                    COALESCE(c.created_at,h.started_at,h.created_at) AS occurred_at
+                FROM call_history h LEFT JOIN calls c ON c.id=h.call_id
+                WHERE h.user_id=%s ORDER BY h.call_id,h.created_at DESC,h.id DESC
+            ), rows AS (
+                SELECT * FROM history
+                UNION ALL
+                (SELECT DISTINCT ON (m.call_id) m.call_id, m.caller_id, m.call_type,
+                    'missed', 'incoming', 0::bigint, COALESCE(c.created_at,m.attempted_at)
+                FROM missed_calls m LEFT JOIN calls c ON c.id=m.call_id
+                WHERE m.user_id=%s AND NOT EXISTS
+                  (SELECT 1 FROM history h WHERE h.call_id=m.call_id)
+                ORDER BY m.call_id,m.attempted_at DESC,m.id DESC)
+            )
+            SELECT r.*,u.username AS other_username,u.first_name AS other_first_name,u.avatar AS other_avatar
+            FROM rows r LEFT JOIN users u ON u.id=r.other_user_id
+            WHERE TRUE """ + filters.get(kind, "") + """
+            ORDER BY r.occurred_at DESC NULLS LAST,r.call_id DESC LIMIT %s OFFSET %s
+            """, (user_id,user_id,limit,offset))
+        return _rows_to_dicts(cur)
+
+
+def call_log_groups(rows, now=None):
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo("Africa/Windhoek")
+    today = (now or datetime.now(zone)).astimezone(zone).date()
+    groups = []
+    for row in rows:
+        row = dict(row)
+        stamp = row.get("occurred_at")
+        if stamp:
+            stamp = stamp.astimezone(zone) if stamp.tzinfo else stamp.replace(tzinfo=zone)
+        day = stamp.date() if stamp else None
+        label = ("Today" if day == today else "Yesterday" if day == today-timedelta(days=1)
+                 else stamp.strftime("%d %b %Y").lstrip("0") if stamp else "Earlier")
+        row["time_label"] = stamp.strftime("%H:%M") if stamp else ""
+        direction = "Outgoing" if row["direction"] == "outgoing" else "Incoming"
+        status = row.get("status")
+        row["status_label"] = {
+            "ended": direction, "missed": "Missed" if direction == "Incoming" else "No answer",
+            "cancelled": "Cancelled", "rejected": "Declined", "declined": "Declined",
+        }.get(status, direction)
+        row["call_label"] = {"voice":"Audio", "video":"Video", "group":"Group"}.get(row.get("call_type"),"Call")
+        seconds = max(0, int(row.get("duration_ms") or 0)//1000)
+        row["duration_label"] = (f"{seconds//60}m {seconds%60:02d}s" if seconds>=60 else f"{seconds}s") if status=="ended" else ""
+        if not groups or groups[-1]["label"] != label:
+            groups.append({"label":label,"rows":[]})
+        groups[-1]["rows"].append(row)
+    return groups
 
 
 def missed_calls(conn, user_id, limit=50):
@@ -674,9 +726,10 @@ def _expire_ringing(conn, caller_id=None, *, clean_rooms=False):
                     ON CONFLICT DO NOTHING
                 """, (call_id, uid, caller_id, call_type))
                 _notify(conn, uid, "missed_call",
-                        "Missed call", message="You missed a call",
+                        "Missed video call" if call_type == "video" else "Missed group call" if call_type == "group" else "Missed audio call", message=None,
                         actor_id=caller_id, link_url="/calls/history", call_id=call_id)
             _log_event(conn, call_id, caller_id, "call_missed", {})
+            _finalize_history(conn, call_id, "missed", 0)
             if clean_rooms:
                 _delete_orphan_call_room(conn, room_name)
             cleaned += 1

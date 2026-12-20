@@ -3,12 +3,13 @@
 {% from 'profile/partials/_icons.html' import icon %}
 {% block body_class %}social-thread{% endblock %}
 {% block profile_shell_header %}{% endblock %}
+{% block member_navigation %}{% endblock %}
 {% block title %}Chat with {{ other_user.first_name or other_user.username }} – {{ app_name }}{% endblock %}
 {% block header_title %}Chat{% endblock %}
 {% block head_extra %}
-  <link rel="stylesheet" href="/static/css/messages.css?v=fit15">
+  <link rel="stylesheet" href="/static/css/messages.css?v=chat17">
   <script src="/static/vendor/chat/socket.io-4.7.5.min.js" defer></script>
-  <script defer src="/static/js/messages.js?v=sync21"></script>
+  <script defer src="/static/js/messages.js?v=portrait17"></script>
   <script defer src="/static/js/chat-tools.js?v=tools14"></script>
 {% endblock %}
 
@@ -27,7 +28,7 @@
       <button class="chat-tool" type="button" data-action="call" data-call-type="{{ mode }}" aria-label="{{ label }}" title="{{ label }}">{{ icon(glyph) }}</button>
       {% endfor %}
     {% endif %}
-    <details class="chat-more"><summary class="chat-tool" aria-label="Conversation options">•••</summary><div><button type="button" data-find>Find in chat</button><button type="button" data-saved>Starred messages</button>{% for action in ['pin','mute','archive'] %}<button type="button" data-action="{{ action }}">{{ action|title }} chat</button>{% endfor %}<button type="button" id="chat-gallery-open">Shared media</button><button type="button" id="chat-style-open">Chat appearance</button><button type="button" id="chat-camera-open">Take photo</button></div></details>
+    <details class="chat-more"><summary class="chat-tool" aria-label="Conversation options">⋯</summary><div><button type="button" data-find>Find in chat</button><button type="button" data-saved>Starred messages</button>{% for action in ['pin','mute','archive'] %}<button type="button" data-action="{{ action }}">{{ action|title }} chat</button>{% endfor %}<button type="button" id="chat-gallery-open">Shared media</button><button type="button" id="chat-style-open">Chat appearance</button><button type="button" id="chat-camera-open">Take photo</button></div></details>
     </div>
   </header>
 
@@ -47,7 +48,7 @@
           <div class="message-bubble__body">{% if message.forwarded_from_id %}<small class="chat-forwarded">↪ Forwarded</small>{% endif %}
             {% if message.reply_to_id %}<button type="button" class="chat-quote" data-quote-id="{{ message.reply_to_id }}">↪ Reply to message</button>{% endif %}
             <p>{% if message.message_type == 'call' %}{{ 'Video call' if 'video call' in (message.content or '') else 'Audio call' }}{% else %}{{ message.content }}{% endif %}</p>
-            {% if message.message_type == 'voice' and message.attachment_url == '/messages/voice/' ~ message.id %}<audio controls preload="none" src="{{ message.attachment_url }}" aria-label="Voice message"></audio>{% elif message.message_type == 'video' and message.attachment_url == '/messages/media/' ~ message.id %}<video class="chat-photo" controls playsinline preload="none" src="{{ message.attachment_url }}"></video>{% elif message.message_type == 'image'  and message.attachment_url == '/messages/media/' ~ message.id %}<a href="{{ message.attachment_url }}" target="_blank" rel="noopener"><img class="chat-photo" src="{{ message.attachment_url }}" loading="lazy" alt="Shared photo"></a>{% elif message.attachment_url %}
+            {% if message.message_type == 'voice' and message.attachment_url == '/messages/voice/' ~ message.id %}<audio controls preload="none" src="{{ message.attachment_url }}" aria-label="Voice message"></audio>{% elif message.message_type == 'video' and message.attachment_url == '/messages/media/' ~ message.id %}<video class="chat-photo" controls playsinline preload="none" src="{{ message.attachment_url }}" controlslist="nofullscreen"></video>{% elif message.message_type == 'image'  and message.attachment_url == '/messages/media/' ~ message.id %}<a href="{{ message.attachment_url }}" target="_blank" rel="noopener"><img class="chat-photo" src="{{ message.attachment_url }}" loading="lazy" alt="Shared photo"></a>{% elif message.attachment_url %}
               <a href="{{ message.attachment_url }}" target="_blank" rel="noopener">Attachment</a>
             {% endif %}
           </div>

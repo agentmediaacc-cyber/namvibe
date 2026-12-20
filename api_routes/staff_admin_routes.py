@@ -208,6 +208,7 @@ def _owner_navigation(context, *, can_review_id=False):
             ("Staff", "/admin/staff", "staff.manage"),
             ("Work orders", "/admin/work-orders", "owner"),
             ("Support", "/admin/support", "support.manage"),
+            ("Marketplace disputes", "/admin/business-hub/order-disputes", "support.manage"),
         )),
         ("Verification", (
             ("Registrations", "/admin/registrations", "registrations.review"),
@@ -226,6 +227,8 @@ def _owner_navigation(context, *, can_review_id=False):
             ("Marketing & stories", "/admin/marketing", "ads.manage" if "ads.manage" in capabilities else "media.moderate"),
             ("Advertising", "/admin/advertising", "ads.manage"),
             ("Engagement", "/admin/engagement", "engagement.manage"),
+            ("Regional events", "/admin/regional-events", "engagement.manage"),
+            ("Local Business Hub", "/admin/business-hub", "engagement.manage"),
         )),
         ("Finance", (
             ("Finance overview", "/admin/finance", "owner"),

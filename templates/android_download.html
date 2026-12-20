@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#145c49">
+  <title>Download NamVibe for Android</title>
+  <meta name="description" content="Get the official NamVibe Android app. Connect with Namibia, chat, share stories, play and make calls. Works on compatible Huawei phones.">
+  <link rel="canonical" href="https://www.namvibe.com/download/android">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Get NamVibe for Android">
+  <meta property="og:description" content="Join Namibia’s social community. Download the official NamVibe app.">
+  <meta property="og:url" content="https://www.namvibe.com/download/android">
+  <meta property="og:image" content="https://www.namvibe.com/static/nv512.png">
+  <link rel="icon" href="/static/nv192.png">
+  <link rel="stylesheet" href="/static/css/android-download.css?v=1">
+  <script defer src="/static/js/android-download.js?v=1"></script>
+</head>
+<body>
+  {% from 'profile/partials/_icons.html' import icon %}
+  <header class="download-nav"><a href="/" class="download-brand"><img src="/static/nv192.png" alt="" width="34" height="34">NamVibe</a><a href="/">Back to the website {{ icon('chevron-right',16) }}</a></header>
+  <main class="download-main">
+    <section class="download-hero">
+      <div class="download-copy">
+        <img class="download-app-icon" src="/static/nv192.png" alt="NamVibe app icon" width="90" height="90">
+        <h1>Your people.<br>Your vibe.</h1>
+        <p class="download-intro">Get NamVibe on your Android phone. Chat, share stories, discover people and stay connected.</p>
+        <a class="download-primary" href="/download/namvibe.apk?v={{ apk_version }}">{{ icon('download',23) }}<span>Download NamVibe APK<small>Version {{ apk_version }} · {{ apk_size_kb }} KB</small></span>{{ icon('chevron-right',19) }}</a>
+        <p class="download-compat">{{ icon('smartphone',17) }} Android 8.0 or later · Huawei compatible</p>
+        <p class="download-trust">{{ icon('shield-check',18) }} Official installer from namvibe.com</p>
+      </div>
+      <aside class="download-qr">
+        <img src="/static/img/namvibe-android-qr.png" width="198" height="198" alt="QR code for the official NamVibe Android download page">
+        <strong>Download on your phone</strong>
+        <p>Scan this QR code with your Android camera.</p>
+      </aside>
+    </section>
+    <section class="download-section">
+      <h2>Install in three steps</h2>
+      <ol class="install-steps">
+        <li><span>1</span><div><strong>Download the APK</strong><p>Tap the download button on your Android device.</p></div></li>
+        <li><span>2</span><div><strong>Open the downloaded file</strong><p>If prompted, allow installation from your browser or file manager. Only install the file from this official page.</p></div></li>
+        <li><span>3</span><div><strong>Install &amp; open NamVibe</strong><p>Sign in or create an account. You can turn off the installation permission afterward.</p></div></li>
+      </ol>
+      <p class="download-note">This is a direct Android download, not a Google Play or AppGallery listing. iPhone users can use the <a href="/">NamVibe website</a>.</p>
+    </section>
+    <section class="download-section share-section">
+      <h2>Bring your friends</h2>
+      <p>Share the official download page with your friends.</p>
+      <div class="download-share"><button type="button" id="share-app">{{ icon('share-2',19) }} Share app</button><button type="button" id="copy-app-link">Copy link</button><a href="https://wa.me/?text=Join%20me%20on%20NamVibe%21%20Download%20the%20official%20Android%20app%3A%20https%3A%2F%2Fwww.namvibe.com%2Fdownload%2Fandroid" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>
+      <input id="app-share-url" type="url" aria-label="Official NamVibe download link" readonly value="https://www.namvibe.com/download/android">
+      <p id="share-result" role="status"></p>
+    </section>
+  </main>
+  <footer class="download-footer"><a href="/">NamVibe</a><a href="/safety">Safety center</a><a href="/auth/register">Join NamVibe</a></footer>
+</body>
+</html>

@@ -208,6 +208,7 @@ def test_browser_unread_badge_mark_all_read_and_delete(pw):
         page.locator("#notifMarkAllRead").click()
         page.locator("#notifBadge").wait_for(state="hidden")
         assert page.locator("#notifPanel .activity-row.is-new").count() == 0
+        row.locator("summary[aria-label=\"Notification options\"]").click()
         row.get_by_role("button", name="Delete notification").click()
         row.wait_for(state="detached")
         with _db() as conn:

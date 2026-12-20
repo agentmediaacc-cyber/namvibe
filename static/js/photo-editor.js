@@ -115,7 +115,7 @@
     }
     if (state.sharpen || state.noiseReduction || state.enhance) {
       var original = new Uint8ClampedArray(p), stride = surface.width * 4;
-      var sharpening = state.sharpen / 80 + (state.enhance ? .17 : 0), smoothing = state.noiseReduction / 100;
+      var sharpening = state.sharpen / 80 + (state.enhance ? .22 : 0), smoothing = state.noiseReduction / 100 + (state.enhance ? .14 : 0);
       for (var y = 1; y < surface.height-1; y++) {
         for (var x = 1; x < surface.width-1; x++) {
           var k = y*stride + x*4;
@@ -272,7 +272,7 @@
             '<section class="media-editor__panel" role="tabpanel" id="' + id + 'Colour" aria-labelledby="' + id + 'ColourTab" data-editor-panel="colour" hidden>',
               '<div class="media-editor__filters" aria-label="Colour filters"></div><div class="media-editor__intensity"></div><details><summary>Share or remix a preset</summary><button type="button" data-style-export>Download preset</button><label>Import preset <input type="file" accept=".json,application/json" data-style-import></label></details></section>',
             '<section class="media-editor__panel" role="tabpanel" id="' + id + 'Adjust" aria-labelledby="' + id + 'AdjustTab" data-editor-panel="adjust" hidden>',
-              '<button type="button" class="media-editor__enhance" data-editor-enhance aria-pressed="false"><span aria-hidden="true">✧</span> Auto enhance <span>Balance light and colour</span></button>',
+              '<button type="button" class="media-editor__enhance" data-editor-enhance aria-pressed="false"><span aria-hidden="true">✧</span> NamVibe Clarity <span>Balance light, colour and detail</span></button>',
               '<div class="media-editor__adjustments"></div><details><summary>Detail, effects and RGB midtones</summary><div class="media-editor__advanced media-editor__adjustments"></div></details></section>',
             '<section class="media-editor__panel media-editor__studio" role="tabpanel" id="' + id + 'Studio" aria-labelledby="' + id + 'StudioTab" data-editor-panel="studio" hidden>',
               '<label>Text overlay<input type="text" maxlength="80" data-caption placeholder="Add a caption"></label>',
@@ -625,7 +625,7 @@
 
       async function exportPhoto(hd) {
         var full = oriented(photoPixels(4096), state, 4096), crop = cropFor(full.width, full.height);
-        var maximum = hd ? 4096 : (kind === 'cover' ? 1920 : 2048), pair = ASPECTS[state.aspect], width, height;
+        var maximum = hd ? 4096 : (kind === 'cover' ? 1920 : 3072), pair = ASPECTS[state.aspect], width, height;
         if (pair) {
           var unit = Math.max(1, Math.floor(Math.min(crop.width / pair[0], crop.height / pair[1], maximum / Math.max(pair[0], pair[1]))));
           width = pair[0] * unit; height = pair[1] * unit;
@@ -641,8 +641,22 @@
         ctx.drawImage(full, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
         processPixels(output, state, tables); captions(ctx,width,height);
         var blob = await new Promise(function (done, reject) {
-          output.toBlob(function (value) { if (value) done(value); else reject(new Error('Unable to export photo.')); }, mime, 0.93);
+          output.toBlob(function (value) { if (value) done(value); else reject(new Error('Unable to export photo.')); }, mime, 0.95);
         });
+        if (!hd && blob.size > 9.5 * 1024 * 1024) {
+          var candidate = output, attempts = 0;
+          while (blob.size > 9.5 * 1024 * 1024 && attempts++ < 5) {
+            if (mime === 'image/jpeg' && attempts === 1) {
+              blob = await new Promise(function(resolve,reject){candidate.toBlob(function(v){if(v)resolve(v);else reject(new Error('Unable to export photo.'));},mime,0.92);});
+              continue;
+            }
+            var smaller = canvas(Math.max(1,Math.round(candidate.width*.80)),Math.max(1,Math.round(candidate.height*.80)));
+            context2d(smaller).drawImage(candidate,0,0,smaller.width,smaller.height);
+            candidate = smaller;
+            blob = await new Promise(function(resolve,reject){candidate.toBlob(function(v){if(v)resolve(v);else reject(new Error('Unable to export photo.'));},mime,0.94);});
+          }
+          if (blob.size > 9.5 * 1024 * 1024) throw new Error('Photo is still too large.');
+        }
         var stem = name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]/gi, '_').slice(0, 80) || 'photo';
         var result = new File([blob], stem + '-edited.' + (mime === 'image/png' ? 'png' : 'jpg'), { type: mime, lastModified: Date.now() });
         var info = Object.freeze({ originalFile: originalFile, backdrops: backdrops, state: Object.freeze(clone(state)), mediaKind: kind });

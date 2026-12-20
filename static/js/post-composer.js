@@ -31,7 +31,7 @@
     const video = item.file.type.startsWith('video/');
     const el = document.createElement(video ? 'video' : 'img');
     if (video) {
-      el.playsInline = true;
+      el.playsInline = true; el.setAttribute("controlslist","nofullscreen");
       el.controls = !thumb;
       el.muted = thumb;
       el.preload = 'metadata';

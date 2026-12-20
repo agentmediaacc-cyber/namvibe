@@ -1,0 +1,76 @@
+/* Social media is presented in vertical 9:16 frames. Keep source pixels intact:
+   wide and square uploads are fitted inside the frame, never stretched/cropped.
+   UI icons, avatars, profile covers, ID documents and call participants are not
+   post media and intentionally keep their own layouts. */
+:root{--nv-portrait-width:min(100%,49.5vh,420px);--nv-portrait-preview:min(100%,27vh,280px);--nv-media-matte:#11121a}
+@supports(height:1svh){:root{--nv-portrait-width:min(100%,49.5svh,420px);--nv-portrait-preview:min(100%,27svh,280px)}}
+
+/* Feed, detail and profile posts, including mixed image/video galleries. */
+.post-card .post-card__media,.post-detail__media,.social-home .homepage-post-card .post-card__media,.profile-page .profile-post-card .post-card__media{min-width:0;max-height:none;background:transparent;display:grid;justify-items:center;margin-inline:0}
+.post-card .post-card__media>:is(img.post-card__img,video.post-card__video,.nv-video-frame),.post-detail__media>:is(img.post-detail__media-img,video.post-detail__media-video,.nv-video-frame),.social-home .homepage-post-card .nv-video-frame,.home-feed .post-card__media>video,.profile-page .profile-post-card .post-card__media>:is(.post-card__img,.post-card__video,.nv-video-frame){
+  display:block;box-sizing:border-box;width:var(--nv-portrait-width);max-width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte);border-radius:16px;margin:0 auto;
+}
+.post-card .post-card__media:has(>:nth-child(2)),.post-detail__media:has(>:nth-child(2)),.profile-page .profile-post-card .post-card__media:has(>:nth-child(2)){display:flex;align-items:flex-start;justify-items:initial;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;scroll-padding-inline:0}
+.post-card .post-card__media:has(>:nth-child(2))>*,.post-detail__media:has(>:nth-child(2))>*,.profile-page .profile-post-card .post-card__media:has(>:nth-child(2))>*{flex:0 0 var(--nv-portrait-width);width:var(--nv-portrait-width);margin:0;scroll-snap-align:start}
+.nv-video-frame,.home-feed .nv-video-frame,.social-home .homepage-post-card .nv-video-frame{--nv-ratio:9/16;aspect-ratio:9/16;max-height:none;min-height:0;width:var(--nv-portrait-width);height:auto;margin-inline:auto;background:var(--nv-media-matte)}
+.nv-video-frame.nv-portrait{max-height:none;aspect-ratio:9/16}
+.nv-video-frame video,.home-feed .nv-video-frame video,.social-home .homepage-post-card .nv-video-frame video[data-feed-video]{position:absolute;inset:0;width:100%;height:100%;max-height:none;min-height:0;object-fit:contain;aspect-ratio:auto;margin:0;background:transparent}
+/* Full screen is a vertical player, even on a wide monitor or rotated phone. */
+.nv-video-frame:fullscreen,.home-feed .nv-video-frame:fullscreen,.social-home .homepage-post-card .nv-video-frame:fullscreen,.nv-video-frame.nv-portrait-expanded,.home-feed .nv-video-frame.nv-portrait-expanded,.social-home .homepage-post-card .nv-video-frame.nv-portrait-expanded{width:100%;height:100%;max-width:none;max-height:none;min-height:0;aspect-ratio:auto;border-radius:0;margin:0;background:#08090d}
+.nv-video-frame.nv-portrait-expanded{position:fixed!important;inset:0!important;z-index:11000!important}
+html.nv-portrait-watching,html.nv-portrait-watching body{overflow:hidden!important}
+.nv-video-frame:is(:fullscreen,.nv-portrait-expanded) video,.home-feed .nv-video-frame:is(:fullscreen,.nv-portrait-expanded) video,.social-home .homepage-post-card .nv-video-frame:is(:fullscreen,.nv-portrait-expanded) video[data-feed-video]{position:absolute;inset:0;width:min(100%,56.25vh);height:100%;margin:auto;object-fit:contain;background:#0f1016}
+.nv-video-frame:is(:fullscreen,.nv-portrait-expanded) .nv-video-bar{width:min(100%,max(290px,56.25vh));box-sizing:border-box;margin-inline:auto}
+.nv-video-frame:is(:fullscreen,.nv-portrait-expanded) .nv-video-brand{left:max(12px,calc((100% - 56.25vh)/2 + 12px))}
+.nv-video-frame:is(:fullscreen,.nv-portrait-expanded) .nv-video-center{z-index:3}
+
+/* Reels: full-length vertical viewing, not landscape letterbox-as-a-frame. */
+.reel-card,.reel-player__main{width:var(--nv-portrait-width);max-width:100%;height:auto;max-height:none;aspect-ratio:9/16;margin-inline:auto;justify-self:center;background:var(--nv-media-matte)}
+.reel-card__video,.reel-player__video,.social-home .nv-reel-items :is(img,video){object-fit:contain;background:var(--nv-media-matte)}
+.nv-reel-items a{aspect-ratio:9/16}
+.nv-reel-items :is(img,video){object-fit:contain;display:block;background:var(--nv-media-matte)}
+.reel-upload__preview video,.reel-edit video{display:block;width:var(--nv-portrait-preview);height:auto;max-height:none;aspect-ratio:9/16;object-fit:contain;margin:0 auto;background:var(--nv-media-matte)}
+
+/* Full-screen story/status and official posted media. */
+.social-home dialog[data-story-viewer][open]{--stage-width:min(100%,56.25vh)}
+[data-story-viewer] .story-viewer__content :is(img,video){place-self:center;display:block;grid-area:1/1;width:min(100%,42vh);height:auto;aspect-ratio:9/16;max-height:100%;max-width:100%;object-fit:contain;background:var(--nv-media-matte)}
+@supports(height:1svh){.social-home dialog[data-story-viewer][open]{--stage-width:min(100%,56.25svh)}[data-story-viewer] .story-viewer__content :is(img,video){width:min(100%,42svh)}}
+[data-story-viewer] .story-viewer__content :is(img,video)[hidden]{display:none!important}
+body.social-home #discover-stream>.vibe-frame:has(>img,>video),.vibe-stream>.vibe-frame:has(>img,>video){box-sizing:border-box;width:var(--nv-portrait-width);height:auto;aspect-ratio:9/16;min-height:0;max-height:none;margin-inline:auto;background:var(--nv-media-matte)}
+.vibe-frame>img,.vibe-frame>video,.status-stage .vibe-frame>img,.status-stage .vibe-frame>video{object-fit:contain!important;background:var(--nv-media-matte)}
+#status-player{width:min(100%,56.25vh);max-width:100%;margin:auto}
+.status-stage .vibe-frame{width:100%;height:100%;min-height:0;max-height:none;margin:0}
+.nv-story-cover>img,.nv-story-cover>video{object-fit:contain;background:var(--nv-media-matte)}
+
+/* Upload previews: match what recipients will see, without modifying the file. */
+.post-stage :is(img,video),.social-home .media-editor__preview :is(img,video,canvas),.social-home .media-editor__item-preview :is(img,video),.is-story-create .media-editor__preview :is(img,video,canvas),.profile-page.member-media .media-selected-preview :is(img,video){display:block;width:var(--nv-portrait-preview);height:auto;aspect-ratio:9/16;max-height:none;max-width:100%;object-fit:contain;margin:0 auto;background:var(--nv-media-matte)}
+.post-stage :is(img,video)[hidden],.media-editor__preview :is(img,video,canvas)[hidden]{display:none!important}
+.post-strip :is(img,video){width:34px;height:auto;aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte)}
+
+/* Member galleries, albums, and shared media. */
+.profile-page .gallery-item:has(>img,>video),.profile-page .profile-media-item:has(>img,>video){width:100%;height:auto;aspect-ratio:9/16;background:var(--nv-media-matte)}
+.profile-page .gallery-item>:is(img,video),.profile-page .profile-media-item>:is(img,video){display:block;width:100%;height:100%;object-fit:contain;background:var(--nv-media-matte)}
+.profile-album-media-grid :is(img,video),.profile-page .profile-album-media-grid :is(img,video){display:block;width:100%;height:auto;aspect-ratio:9/16;max-height:none;object-fit:contain;background:var(--nv-media-matte)}
+.profile-page.member-media .media-card>:is(img,video){width:100%;height:auto;max-height:none;aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte)}
+.profile-page.member-media .media-card:has(>img,>video) .media-card-overlay{width:100%;height:auto;aspect-ratio:9/16;top:0;bottom:auto}
+.thread-shell .message-bubble .chat-photo{display:block;width:min(230px,52vw,27vh);height:auto;aspect-ratio:9/16;max-height:none;object-fit:contain;background:var(--nv-media-matte)}
+#chat-gallery-items :is(img,video){width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte)}
+/* Dating card/gallery previews; crop editors and circular avatars are separate. */
+[data-portrait],.dp-library-grid summary img{aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte)}
+#dp-preview,#dp-video{width:var(--nv-portrait-preview);height:auto;aspect-ratio:9/16;max-height:none;object-fit:contain;margin:0 auto;background:var(--nv-media-matte)}
+/* Live discovery thumbnails are vertical; real-time call/studio controls remain unchanged. */
+.live-card__media{aspect-ratio:9/16}
+.live-card__thumb{object-fit:contain;background:var(--nv-media-matte)}
+.nv-portrait-hint{font-size:12px;line-height:1.4;color:var(--text-muted,#63766d);margin:8px 0}
+.comment__text :is(img,video),.nv-group article :is(img:not(.group-avatar),video){width:min(100%,220px);height:auto;aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte);border-radius:10px}
+.live-stage-wrap .live-stage:not(.nv-wide):not(:fullscreen),.live-watch .live-stage:not(.nv-wide):not(:fullscreen),.live-stage--broadcast:not(.nv-wide):not(:fullscreen){width:var(--nv-portrait-width);height:auto;min-height:0;max-height:none;aspect-ratio:9/16;margin-inline:auto}
+.live-stage__video video,.live-stage.nv-wide .live-stage__video video,.live-stage:fullscreen .live-stage__video video{object-fit:contain}
+.live-replay__video{display:block;width:var(--nv-portrait-width);height:auto;aspect-ratio:9/16;max-height:none;object-fit:contain;background:var(--nv-media-matte);margin-inline:auto}
+.nd-portrait{aspect-ratio:9/16}
+.nd-portrait img{object-fit:contain;object-position:center;background:var(--nv-media-matte)}
+.dp-photo-tile>summary img,.dp-photo-tile[open]>summary img{width:100%;height:auto;max-height:none;aspect-ratio:9/16;object-fit:contain;background:var(--nv-media-matte)}
+.profile-page .reel-item video{object-fit:contain;background:var(--nv-media-matte)}
+/* Older posts.css gives .post-card__video height:auto. Override that rule
+   inside the custom player so landscape content is centered vertically. */
+.post-card .nv-video-frame>.post-card__video,.nv-video-frame>.post-card__video{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0;background:transparent}
+.post-card .nv-video-frame:is(:fullscreen,.nv-portrait-expanded)>.post-card__video,.nv-video-frame:is(:fullscreen,.nv-portrait-expanded)>.post-card__video{width:min(100%,56.25vh);height:100%;margin:auto}

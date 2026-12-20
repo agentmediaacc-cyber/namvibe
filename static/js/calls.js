@@ -18,6 +18,9 @@
   var timerSeconds = 0;
   var currentCallId = null;
   var callType = 'voice';
+  var publishingMedia = false;
+  var videoAllowed = false, outgoingVideo = null, incomingVideo = null, hideRemoteVideo = false;
+  var terminalStates = ['ended', 'cancelled', 'rejected', 'missed', 'declined'];
 
   function csrfToken() {
     var meta = document.querySelector('meta[name="csrf-token"]');
@@ -30,10 +33,14 @@
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() }
     };
     if (body) opts.body = JSON.stringify(body);
+    var controller = new AbortController();
+    opts.signal = controller.signal;
+    var timeout = setTimeout(function () { controller.abort(); }, 12000);
     fetch(url, opts)
       .then(function (r) { return r.json(); })
       .then(function (data) { if (cb) cb(data); })
-      .catch(function () { if (cb) cb({ok:false,error:'Network unavailable. Please try again.'}); });
+      .catch(function () { if (cb) cb({ok:false,error:'Network unavailable. Please try again.'}); })
+      .finally(function () { clearTimeout(timeout); });
   }
 
   /* ---------------------------------------------------------------- */
@@ -45,24 +52,45 @@
     currentCallId = parseInt(page.getAttribute('data-call-id'), 10);
     callType = page.getAttribute('data-call-type') || 'voice';
     if (callType === 'voice') {
-      var videoBtns = document.querySelectorAll('#btn-toggle-video, #btn-switch-camera');
+      videoOff = true;
+      var videoBtns = document.querySelectorAll('#btn-switch-camera');
       videoBtns.forEach(function (b) { b.style.display = 'none'; });
     }
 
+    videoAllowed = callType !== 'voice';
     if (window.livekitConfig && window.livekitConfig.token) {
       joinRoom(window.livekitConfig.token, window.livekitConfig.wsUrl);
     }
+    var retry = document.getElementById('call-media-retry');
+    if (retry) retry.addEventListener('click', function () {
+      if (!room) return;
+      if(videoAllowed && videoOff && !room.localParticipant.getTrackPublication('camera')) window.toggleCamera();
+      else publishLocalTracks();
+      recoverRemoteVideo();
+      document.querySelectorAll('.call-tile video').forEach(function (v) { v.play().catch(function () {}); });
+    });
     loadDevices();
     wireSocket();
     var checkingStatus = false;
     var statusPoll = setInterval(function () {
       if (checkingStatus) return;
       checkingStatus = true;
-      fetch('/api/calls/' + currentCallId, {cache:'no-store'}).then(function(r){return r.json();}).then(function(d){var c=d.call || d; if (['ended','cancelled','rejected','missed'].indexOf(c.status)>=0) { clearInterval(statusPoll); if(room) room.disconnect(); window.location.href='/calls/history'; }}).catch(function(){}).finally(function(){ checkingStatus = false; });
+      fetch('/api/calls/' + currentCallId, {cache:'no-store'}).then(function(r){return r.json();}).then(function(d){var c=d.call || d; if (terminalStates.indexOf(c.status)>=0) { clearInterval(statusPoll); if(room) room.disconnect(); finishCall(); }}).catch(function(){}).finally(function(){ checkingStatus = false; });
     }, 3000);
     window.addEventListener('beforeunload', function () {
       if (room) room.disconnect();
     });
+  }
+
+  function recoverRemoteAudio() {
+    if (!room || ending || !speakerOn || held || holdBusy) return;
+    room.remoteParticipants.forEach(function (participant) {
+      participant.audioTrackPublications.forEach(function (pub) {
+        if (!pub.isSubscribed) pub.setSubscribed(true);
+        if (pub.track) { try { attachTrack(pub.track, participant); } catch (_) { setMediaStatus("Incoming audio unavailable. Tap Speaker to retry.", false); } }
+      });
+    });
+    room.startAudio().catch(function () { setMediaStatus('Tap Speaker to enable incoming audio', false); });
   }
 
   function joinRoom(token, wsUrl) {
@@ -77,29 +105,41 @@
     });
 
     room
+      .on(LK.RoomEvent.Reconnecting, function () { showQuality('Reconnecting…'); })
+      .on(LK.RoomEvent.Reconnected, function () { outgoingVideo=null; incomingVideo=null; var prompt=document.getElementById('nv-video-request'); if(prompt) prompt.hidden=true; recoverRemoteAudio(); applyLowData(); showQuality(room.remoteParticipants.size ? 'Connected' : 'Waiting for the other member…'); })
+      .on(LK.RoomEvent.AudioPlaybackStatusChanged, function () {
+        if (speakerOn && !room.canPlaybackAudio) setMediaStatus('Tap Speaker to enable incoming audio', false);
+      })
+      .on(LK.RoomEvent.DataReceived, receiveVideoRequest)
       .on(LK.RoomEvent.TrackSubscribed, function (track, publication, participant) {
         attachTrack(track, participant);
+        if (lowData) applyLowData();
       })
       .on(LK.RoomEvent.TrackUnsubscribed, function (track, publication, participant) {
         detachTrack(track);
+        if (track.kind === 'video') setCameraTile(participant, false);
       })
       .on(LK.RoomEvent.TrackMuted, function (publication, participant) {
-        var t = participant && participant.identity;
-        var tile = findParticipantTile(t);
-        if (tile) tile.classList.add('call-tile--muted');
+        if (publication.kind === 'video') setCameraTile(participant, false);
       })
       .on(LK.RoomEvent.TrackUnmuted, function (publication, participant) {
-        var t = participant && participant.identity;
-        var tile = findParticipantTile(t);
-        if (tile) tile.classList.remove('call-tile--muted');
+        if (publication.kind === 'video' && publication.track) {
+          attachTrack(publication.track, participant);
+          setCameraTile(participant, true);
+        }
       })
-      .on(LK.RoomEvent.ParticipantConnected, function (p) { ensureParticipantTile(p); startTimer(); })
-      .on(LK.RoomEvent.ParticipantDisconnected, function (p) { removeParticipantTile(p); })
+      .on(LK.RoomEvent.ParticipantConnected, function (p) { ensureParticipantTile(p); startTimer(); showQuality('Connected'); })
+      .on(LK.RoomEvent.ParticipantDisconnected, function (p) { removeParticipantTile(p); if (!room.remoteParticipants.size) { stopTimer(); showQuality('Waiting for the other member…'); } })
       .on(LK.RoomEvent.Disconnected, function () { if (!ending) showQuality('Disconnected — reload to reconnect'); })
       .on(LK.RoomEvent.ConnectionQualityChanged, function (quality, p) {
-        if (p && p.isLocal) updateQuality(quality);
+        if (!p || !room.remoteParticipants.size || ending) return;
+        var rank = {excellent:4,good:3,poor:1,lost:0};
+        var qualities = [room.localParticipant].concat(Array.from(room.remoteParticipants.values())).map(function(member){return member.connectionQuality;}).filter(function(q){return Object.prototype.hasOwnProperty.call(rank,q);});
+        if (qualities.length) updateQuality(qualities.reduce(function(a,b){return rank[a]<=rank[b]?a:b;}));
       })
       .on(LK.RoomEvent.ActiveSpeakersChanged, function (speakers) {
+        var voiceIdentity = document.querySelector('.nv-voice-identity');
+        if (voiceIdentity) voiceIdentity.classList.toggle('is-speaking', !!(speakers && speakers.some(function (p) { return !p.isLocal; })));
         if (!speakers || !speakers.length) return;
         var p = speakers[0];
         if (p.isLocal) {
@@ -111,83 +151,165 @@
 
     room.connect(wsUrl, token).then(function () {
       if (ending) { room.disconnect(); return; }
-      showQuality(room.remoteParticipants.size ? 'Connected' : 'Connected — waiting for other member');
+      showQuality(room.remoteParticipants.size ? 'Connected' : 'Ringing · waiting for answer');
       room.remoteParticipants.forEach(function (p) { ensureParticipantTile(p); startTimer(); });
+      recoverRemoteAudio();
+      recoverRemoteVideo();
+      var audioWatch = setInterval(function () {
+        if (ending || !room || room.state === 'disconnected') { clearInterval(audioWatch); return; }
+        if (room.state !== 'connected') return;
+        recoverRemoteVideo();
+        var diag=document.getElementById('nv-media-diagnostics');if(diag && diag.parentElement.open)window.inspectCallMedia();
+        if (held || holdBusy || !speakerOn) return;
+        room.remoteParticipants.forEach(function(p) {
+          p.audioTrackPublications.forEach(function(pub) {
+            if (!pub.isSubscribed) pub.setSubscribed(true);
+            if (pub.track) {
+              try { attachTrack(pub.track,p); } catch (_) { setMediaStatus('Incoming audio unavailable. Tap Speaker to retry.',false); }
+            }
+          });
+        });
+      }, 4000);
       publishLocalTracks();
     }).catch(function (err) {
       showQuality('Connection failed — try again');
     });
   }
 
-  function publishLocalTracks() {
-    if (!room) return;
-    var options = {
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: callType !== 'voice'
-    };
-    room.localParticipant.setMicrophoneEnabled(true).catch(function () { showQuality('Microphone unavailable — check permissions'); });
-    room.startAudio().catch(function () { showQuality('Tap speaker to enable audio'); });
+  function setMediaStatus(message, retry) {
+    var el = document.getElementById('call-media-status');
+    var btn = document.getElementById('call-media-retry');
+    if (el) { el.textContent = message || ''; el.hidden = !message; }
+    if (btn) btn.hidden = !retry;
+  }
 
-    if (callType !== 'voice') {
-      room.localParticipant.setCameraEnabled(true).then(function () {
-        var v = room.localParticipant.videoTrackPublications;
-        if (v && v.size) {
-          v.forEach(function (pub) { if (pub.track) attachLocalVideo(pub.track); });
+  async function publishLocalTracks() {
+    if (!room || ending || publishingMedia || held || holdBusy) return;
+    publishingMedia = true;
+    var errors = [];
+    setMediaStatus('Starting microphone' + (callType !== 'voice' ? ' and camera…' : '…'), false);
+    try {
+      if (!micMuted) {
+        try { await room.localParticipant.setMicrophoneEnabled(true); }
+        catch (_) { errors.push('Microphone unavailable — check browser permission'); }
+      }
+      if (!speakerOn) { /* preserve explicit speaker preference */ }
+      else { try { await room.startAudio(); } catch (_) { errors.push('Tap Speaker to enable audio'); } }
+      if (videoAllowed && !videoOff) {
+        try {
+          var published = await room.localParticipant.setCameraEnabled(true);
+          if (published && published.track) attachLocalVideo(published.track);
+          else room.localParticipant.videoTrackPublications.forEach(function (pub) { if (pub.track) attachLocalVideo(pub.track); });
+        } catch (err) {
+          videoOff = true;
+          var cameraButton = document.getElementById('btn-toggle-video');
+          if(cameraButton){cameraButton.classList.add('call-control--active');cameraButton.setAttribute('aria-pressed','false');}
+          errors.push(cameraFailure(err));
         }
-      }).catch(function () { showQuality('Camera unavailable — check permissions'); });
+      }
+      setMediaStatus(errors.join(' · '), errors.length > 0);
+    } finally { publishingMedia = false; }
+  }
+
+  function setCameraTile(participant, visible) {
+    if (!participant) return;
+    var tile = participant.isLocal ? document.getElementById('participant-self') : findParticipantTile(participant.identity);
+    if (!tile) return;
+    var avatar = tile.querySelector('.call-tile__avatar');
+    var video = tile.querySelector('.call-tile__video');
+    if (avatar) avatar.style.display = visible ? 'none' : '';
+    if (video) video.style.visibility = visible ? 'visible' : 'hidden';
+  }
+
+  window.inspectCallMedia = function () {
+    var panel=document.getElementById('nv-media-diagnostics');
+    if(!panel)return;
+    if(!room){panel.textContent='Call connection not ready';return;}
+    var lines=['Connection: '+room.state];
+    function inspect(p,label){
+      ['audio','video'].forEach(function(kind){
+        var pubs=Array.from((kind==='audio'?p.audioTrackPublications:p.videoTrackPublications).values());
+        if(!pubs.length){lines.push(label+' '+kind+': no published track');return;}
+        pubs.forEach(function(pub){
+          var t=pub.track, m=t&&t.mediaStreamTrack;
+          lines.push(label+' '+kind+': '+(pub.isMuted?'muted':!t?'not attached':m?m.readyState:'track present')+(p.isLocal?'':pub.isSubscribed?' / subscribed':' / not subscribed'));
+          if(t&&kind==='video')Array.from(t.attachedElements||[]).filter(function(e){return e.isConnected;}).forEach(function(e){lines.push('  Playback: '+e.videoWidth+' x '+e.videoHeight+(e.paused?' / paused':''));});
+        });
+      });
     }
+    inspect(room.localParticipant,'My device');
+    room.remoteParticipants.forEach(function(p){inspect(p,'Other device');});
+    panel.textContent=lines.join('\n');
+  };
+  function recoverRemoteVideo() {
+    if(!room || ending || !videoAllowed || hideRemoteVideo) return;
+    room.remoteParticipants.forEach(function(p){
+      p.videoTrackPublications.forEach(function(pub){
+        if(pub.isMuted)return;
+        if(!pub.isSubscribed)pub.setSubscribed(true);
+        if(pub.track)attachTrack(pub.track,p);
+      });
+    });
+  }
+  function mountVideo(track, holder, participant) {
+    if (!track || !holder) return;
+    var existing=Array.from(track.attachedElements||[]).find(function(el){return el.parentNode===holder;});
+    if(existing){if(participant)setCameraTile(participant,true);if(existing.paused)existing.play().catch(function(){});return;}
+    holder.innerHTML = '';
+    var el = document.createElement('video');
+    // Remote audio is a separate element. Muted, inline playback works with
+    // mobile autoplay policies and keeps the video inside the call surface.
+    el.autoplay = true; el.muted = true; el.playsInline = true;
+    el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
+    el.style.width = '100%'; el.style.height = '100%';
+    holder.appendChild(el); track.attach(el);
+    if (participant) setCameraTile(participant, true);
+    el.play().catch(function () { setMediaStatus('Video is paused by your browser. Tap Enable media.', true); });
   }
 
   function attachLocalVideo(track) {
-    var tile = document.getElementById('participant-self');
-    if (!tile) return;
-    var holder = document.getElementById('self-video');
-    holder.innerHTML = '';
-    var el = track.attach();
-    el.style.width = '100%';
-    el.style.height = '100%';
-    holder.appendChild(el);
-    document.getElementById('self-avatar').style.display = 'none';
+    if (!room) return;
+    mountVideo(track, document.getElementById('self-video'), room.localParticipant);
   }
 
   function attachTrack(track, participant) {
     if (!participant) return;
     if (participant.isLocal) {
-      attachLocalVideo(track);
+      if (track.kind === 'video') attachLocalVideo(track);
       return;
     }
     var identity = participant.identity;
     var tile = ensureParticipantTile(participant);
     if (track.kind === 'audio') {
+      var existing = track.attachedElements && track.attachedElements.find(function (el) {
+        return el.classList.contains('namvibe-remote-audio') && el.isConnected;
+      });
+      if (existing) {
+        existing.muted = !speakerOn || held;
+        if (speakerOn && !held && existing.paused) existing.play().catch(function () { setMediaStatus('Tap Speaker to enable incoming audio', false); });
+        return;
+      }
       var audioEl = document.createElement('audio');
       audioEl.autoplay = true;
-      audioEl.muted = !speakerOn;
+      audioEl.muted = !speakerOn || held;
       audioEl.className = 'namvibe-remote-audio';
       audioEl.style.display = 'none';
-      track.attach(audioEl);
+      audioEl.volume = 1;
       document.body.appendChild(audioEl);
-      if (speakerOn) audioEl.play().catch(function () { showQuality('Tap speaker to hear the call'); });
+      track.attach(audioEl);
+      if (speakerOn && !held) audioEl.play().catch(function () { showQuality('Tap speaker to hear the call'); });
       return;
     }
+    if (track.kind === 'video' && !videoAllowed) return;
     if (track.source === 'screen_share') {
       var holder = tile.querySelector('.call-tile__video');
       if (!holder) return;
-      holder.innerHTML = '';
-      var el = track.attach();
-      el.style.width = '100%';
-      el.style.height = '100%';
-      holder.appendChild(el);
+      mountVideo(track, holder, participant);
       tile.classList.add('call-tile--screenshare');
     } else if (track.kind === 'video') {
       var vHolder = tile.querySelector('.call-tile__video');
       if (!vHolder) return;
-      vHolder.innerHTML = '';
-      var vEl = track.attach();
-      vEl.style.width = '100%';
-      vEl.style.height = '100%';
-      vHolder.appendChild(vEl);
-      var avatar = tile.querySelector('.call-tile__avatar');
-      if (avatar) avatar.style.display = 'none';
+      mountVideo(track, vHolder, participant);
     }
   }
 
@@ -248,7 +370,7 @@
   function startTimer() {
     if (ending) return;
     var quality = document.getElementById('call-quality');
-    if (quality && quality.textContent === 'Connected — waiting for other member') {
+    if (quality && quality.textContent.indexOf('waiting') >= 0) {
       showQuality('Connected');
     }
     if (callTimer) return;
@@ -269,15 +391,16 @@
     var el = document.getElementById('call-quality');
     if (!el) return;
     var labels = { excellent: 'Excellent', good: 'Good', poor: 'Poor', lost: 'Lost', error: 'Offline' };
-    el.textContent = labels[q] || q;
+    el.textContent = 'Connected · ' + (labels[q] || q);
     el.className = 'call-quality';
+    el.dataset.signal = ({excellent:4,good:3,poor:1,lost:0,error:0})[q] || 0;
     if (q === 'poor') el.classList.add('call-quality--poor');
     if (q === 'lost' || q === 'error') el.classList.add('call-quality--bad');
   }
 
   function showQuality(label) {
     var el = document.getElementById('call-quality');
-    if (el) el.textContent = label || '—';
+    if (el) { el.textContent = label || '—'; el.dataset.signal = '0'; el.className = 'call-quality'; }
   }
 
   function updateSpeakerUI(isLocalSpeaking) {
@@ -290,26 +413,158 @@
   }
 
   /* Controls */
-  window.toggleMicrophone = function () {
-    micMuted = !micMuted;
-    if (room) room.localParticipant.setMicrophoneEnabled(!micMuted);
+  window.toggleMicrophone = async function () {
+    if (!room || publishingMedia || held || holdBusy) return;
+    var nextMuted = !micMuted;
+    try { await room.localParticipant.setMicrophoneEnabled(!nextMuted); }
+    catch (_) { setMediaStatus('Microphone change failed — check permission and retry', true); return; }
+    micMuted = nextMuted;
     api('/api/calls/' + currentCallId + '/mute-audio', 'POST', { muted: micMuted });
     document.getElementById('btn-toggle-mic').classList.toggle('call-control--active', micMuted);
   };
 
-  window.toggleCamera = function () {
-    videoOff = !videoOff;
-    if (room) room.localParticipant.setCameraEnabled(!videoOff);
-    api('/api/calls/' + currentCallId + '/mute-video', 'POST', { muted: videoOff });
-    document.getElementById('btn-toggle-video').classList.toggle('call-control--active', videoOff);
+  function sendVideoMessage(peer, type, id) {
+    return room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({type:type,id:id})), {reliable:true,destinationIdentities:[peer]});
+  }
+  function enableVideoLayout() {
+    videoAllowed = true;
+    var page = document.querySelector('.call-active');
+    page.classList.add('nv-video-enabled');
+    document.getElementById('btn-switch-camera').style.display = '';
+    room.remoteParticipants.forEach(function(p) { p.videoTrackPublications.forEach(function(pub) { if(pub.track) attachTrack(pub.track,p); }); });
+  }
+  var lowData = false, held = false, holdBusy = false;
+  function applyLowData() {
+    var LK = window.LivekitClient || window.LiveKitClient;
+    if (!room || !LK || !LK.VideoQuality) return;
+    room.remoteParticipants.forEach(function(p) {
+      p.videoTrackPublications.forEach(function(pub) {
+        if (pub.source === 'camera' && pub.setVideoQuality) pub.setVideoQuality(lowData ? LK.VideoQuality.LOW : LK.VideoQuality.HIGH);
+      });
+    });
+  }
+  window.toggleLowData = function(btn) {
+    lowData = !lowData;
+    applyLowData();
+    btn.setAttribute('aria-pressed',String(lowData));
+    btn.textContent = lowData ? 'Low data: on' : 'Low data: off';
+  };
+  window.chooseCallDevice = async function(kind,select) {
+    if (!room || ending || !select.value) return;
+    try {
+      if (!await room.switchActiveDevice(kind,select.value)) throw Error('Device unavailable');
+      setMediaStatus('',false);
+    } catch (_) { setMediaStatus('Device switch unavailable on this browser. Use system audio settings.',false); }
+  };
+  function appendCallChat(name,text) {
+    var log=document.getElementById('nv-call-chat-log');if(!log)return;
+    var line=document.createElement('p');line.textContent=name+': '+text;log.appendChild(line);
+    while(log.children.length>100)log.firstChild.remove();
+    log.scrollTop=log.scrollHeight;
+  }
+  window.sendCallChat = async function(event) {
+    event.preventDefault();
+    var field=document.getElementById('nv-call-chat-input'), message=field.value.trim();
+    if(!room||ending||!message||message.length>500||!room.remoteParticipants.size)return;
+    try {await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({type:'nv-chat',text:message})),{reliable:true});appendCallChat('You',message);field.value='';}
+    catch(_){setMediaStatus('Message not sent. Try again.',false);}
+  };
+  window.toggleCallHold = async function(btn) {
+    if(!room||ending||holdBusy||publishingMedia)return;
+    holdBusy=true;btn.disabled=true;
+    try {
+      if(!held){
+
+        await room.localParticipant.setMicrophoneEnabled(false);micMuted=true;
+        if(!videoOff){await room.localParticipant.setCameraEnabled(false);videoOff=true;setCameraTile(room.localParticipant,false);}
+        held=true;document.querySelectorAll('.namvibe-remote-audio').forEach(function(el){el.muted=true;});setMediaStatus('On hold: microphone and camera off',false);
+      }else{
+        held=false;recoverRemoteAudio();
+        setMediaStatus('Resumed. Tap microphone or Video to enable media.',false);
+      }
+    }catch(_){setMediaStatus('Could not complete hold. Check microphone and camera controls.',false);}
+    finally{holdBusy=false;btn.disabled=false;btn.textContent=held?'Resume call':'Hold call';btn.setAttribute('aria-pressed',String(held));document.getElementById('btn-toggle-mic').classList.toggle('call-control--active',micMuted);document.getElementById('btn-toggle-video').classList.toggle('call-control--active',videoOff);}
+  };
+  window.requestVideo = async function() {
+    if (!room || ending || held || holdBusy) return;
+    if (videoAllowed) return window.toggleCamera();
+    if (outgoingVideo || incomingVideo || room.remoteParticipants.size !== 1) { setMediaStatus('Video request unavailable or already pending',false); return; }
+    var peer = Array.from(room.remoteParticipants.values())[0].identity;
+    var req = {peer:peer,id:crypto.randomUUID()};
+    outgoingVideo = req;
+    try { await sendVideoMessage(peer,'nv-video-request',req.id); setMediaStatus('Waiting for video acceptance',false); }
+    catch (_) { outgoingVideo=null; setMediaStatus('Could not send video request',false); }
+    setTimeout(function(){if(outgoingVideo===req){outgoingVideo=null;setMediaStatus('Video request expired',false);}},30000);
+  };
+  function receiveVideoRequest(bytes, participant) {
+    if (!participant || !room || ending || !room.remoteParticipants.has(participant.identity)) return;
+    var msg; try { msg=JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { return; }
+    if(msg && msg.type==='nv-chat' && typeof msg.text==='string' && msg.text.length<=500){appendCallChat(participant.name || 'Other participant',msg.text);return;}
+    if (held || holdBusy || room.remoteParticipants.size !== 1) return;
+    if (!msg || typeof msg.id !== 'string' || msg.id.length > 80) return;
+    if(msg.type==='nv-video-request' && !videoAllowed && !incomingVideo && !outgoingVideo){
+      var req={peer:participant.identity,id:msg.id}; incomingVideo=req;
+      document.getElementById('nv-video-request').hidden=false;
+      setTimeout(function(){if(incomingVideo===req){incomingVideo=null;document.getElementById('nv-video-request').hidden=true;}},25000);
+    } else if(outgoingVideo && outgoingVideo.peer===participant.identity && outgoingVideo.id===msg.id){
+      if(msg.type!=='nv-video-accept' && msg.type!=='nv-video-decline') return;
+      outgoingVideo=null;
+      if(msg.type==='nv-video-accept'){enableVideoLayout();setMediaStatus('Video accepted. Tap Video to turn on your camera.',false);}
+      else setMediaStatus('Video declined. Voice call continues.',false);
+    }
+  }
+  window.respondVideo = async function(accept,camera) {
+    var req=incomingVideo; if(!req || !room || ending) return;
+    incomingVideo=null;document.getElementById('nv-video-request').hidden=true;
+    try { await sendVideoMessage(req.peer,accept?'nv-video-accept':'nv-video-decline',req.id); }
+    catch (_) {setMediaStatus('Could not send response',false);return;}
+    if(accept){enableVideoLayout();if(camera && videoOff) await window.toggleCamera();}
+  };
+  window.hideIncomingVideo = function(btn) {
+    hideRemoteVideo=!hideRemoteVideo;
+    document.querySelector('.call-active').classList.toggle('nv-hide-remote-video',hideRemoteVideo);
+    btn.textContent=hideRemoteVideo?'Show incoming video':'Hide incoming video';
   };
 
-  window.switchCamera = function () {
-    if (!room) return;
+  function cameraFailure(err) {
+    var name=err && err.name;
+    if(name==='NotAllowedError') return 'Camera permission denied — check Chrome and macOS privacy settings';
+    if(name==='NotReadableError') return 'Camera busy or unavailable — close other camera apps and retry';
+    if(name==='NotFoundError') return 'No camera detected by the browser';
+    if(name==='OverconstrainedError') return 'Camera settings unsupported — retry with default camera';
+    return 'Camera could not start ('+(name||'unknown error')+') — tap Video to retry';
+  }
+  window.toggleCamera = async function () {
+    if (!room || ending || !videoAllowed || held || holdBusy) return;
+    var btn = document.getElementById('btn-toggle-video');
+    btn.disabled = true;
+    try {
+      var publication = await room.localParticipant.setCameraEnabled(videoOff);
+      videoOff = !videoOff;
+      if (videoOff) setCameraTile(room.localParticipant, false);
+      else if (publication && publication.track) attachLocalVideo(publication.track);
+      btn.classList.toggle('call-control--active', videoOff);
+      btn.setAttribute('aria-pressed', String(!videoOff));
+      api('/api/calls/' + currentCallId + '/mute-video', 'POST', { muted: videoOff });
+      setMediaStatus('', false);
+    } catch (err) { setMediaStatus(cameraFailure(err), true); }
+    finally { btn.disabled = false; }
+  };
+
+  window.switchCamera = async function () {
+    if (!room || videoOff || !navigator.mediaDevices) return;
     var pubs = Array.from(room.localParticipant.videoTrackPublications.values());
-    if (!pubs.length) return;
-    var track = pubs[0].track;
-    if (track && track.restartTrack) track.restartTrack();
+    var track = pubs[0] && pubs[0].track;
+    if (!track) { setMediaStatus('Enable your camera first', true); return; }
+    try {
+      var settings = track.mediaStreamTrack.getSettings();
+      var devices = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) { return d.kind === 'videoinput'; });
+      if (devices.length > 1) {
+        var i = devices.findIndex(function (d) { return d.deviceId === settings.deviceId; });
+        await room.switchActiveDevice('videoinput', devices[(i+1)%devices.length].deviceId);
+      } else { await track.restartTrack({facingMode: settings.facingMode === 'environment' ? 'user' : 'environment'}); }
+      attachLocalVideo(track); setMediaStatus('',false);
+    } catch (_) { setMediaStatus('Could not switch cameras', true); }
   };
 
   window.toggleScreenShare = function () {
@@ -355,11 +610,12 @@
   window.toggleSpeaker = function () {
     // A mobile browser may require a gesture before the first remote track.
     // A tap in that state should unlock playback, not switch the speaker off.
-    var blocked = room && (room.canPlaybackAudio === false ||
+    var blocked = speakerOn && room && (room.canPlaybackAudio === false ||
       Array.from(document.querySelectorAll('.namvibe-remote-audio')).some(function (el) { return el.paused; }));
     speakerOn = blocked || !speakerOn;
-    document.querySelectorAll('.namvibe-remote-audio').forEach(function (el) { el.muted = !speakerOn; });
-    if (room && speakerOn) {
+    document.querySelectorAll('.namvibe-remote-audio').forEach(function (el) { el.muted = !speakerOn || held; });
+    if (room && speakerOn && !held) {
+      recoverRemoteAudio();
       room.startAudio().catch(function () { showQuality('Audio unavailable'); });
       document.querySelectorAll('.namvibe-remote-audio').forEach(function (el) {
         el.play().catch(function () { showQuality('Tap speaker to hear the call'); });
@@ -368,6 +624,11 @@
     var btn = document.getElementById('btn-speaker');
     btn.classList.toggle('call-control--active', speakerOn);
   };
+
+  function finishCall() {
+    ending = true; stopTimer();
+    window.location.replace('/calls/history?ended=' + encodeURIComponent(currentCallId));
+  }
 
   window.hangUp = function () {
     if (ending) return;
@@ -390,7 +651,7 @@
         showQuality('Disconnected. Tap end again to finish the call.');
         return;
       }
-      window.location.href = '/calls/history';
+      finishCall();
     });
   };
 
@@ -482,7 +743,7 @@
         if (payload.call_id === currentCallId) {
           if (room) room.disconnect();
           stopTimer();
-          window.location.href = '/calls/history';
+          finishCall();
         }
       }
     });

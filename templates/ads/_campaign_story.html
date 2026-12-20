@@ -1,0 +1,26 @@
+{% from 'profile/partials/_icons.html' import icon %}
+{% macro story_card(is_pink, campaign=none, feature=false) %}
+  {% set title = 'Pink Friday · Keep it or pop it!' if is_pink else 'One Namibia, One Vibe' %}
+  {% set caption = 'Dance, sing along and let your heart decide. Pink Friday is for adults 18+.' if is_pink else 'From the Kavango to Windhoek and beyond. Fourteen regions, one community.' %}
+  {% set cover = url_for('pink_friday_video_bp.pink_cover') if is_pink else url_for('marketing_video_bp.cover') %}
+  {% set thumb = url_for('pink_friday_video_bp.pink_thumbnail') if is_pink else cover %}
+  {% set watch = url_for('pink_friday_video_bp.pink_watch') if is_pink else url_for('marketing_video_bp.watch') %}
+  {% set download = url_for('pink_friday_video_bp.pink_download_mobile') if is_pink else url_for('marketing_video_bp.download_mobile') %}
+  {% set page = url_for('pink_friday_video_bp.pink_page') if is_pink else url_for('marketing_video_bp.page') %}
+  {% set click = url_for('ads_bp.click',campaign_id=campaign.id,placement=campaign.placement) if campaign else page %}
+  <article class="nv-camp-story-card{% if is_pink %} nv-camp-story-card--pink{% endif %}{% if feature %} nv-camp-story-card--feature{% endif %}" data-nv-campaign-story data-testid="{{ 'pink-friday-music-video' if feature else ('namvibe-pink-video' if is_pink else 'namvibe-official-video') }}"{% if campaign %} data-campaign="ad-{{ campaign.id }}" data-ad-impression="{{ campaign.id }}" data-ad-placement="{{ campaign.placement }}"{% endif %}>
+    <a class="nv-camp-story-cover" href="{{ click }}" data-nv-story-open data-story-title="{{ title }}" data-story-caption="{{ caption }}" data-story-cover="{{ cover }}" data-story-video="{{ watch }}" data-story-download="{{ download }}" data-story-page="{{ page }}" data-story-theme="{{ 'pink' if is_pink else 'purple' }}" data-story-lyrics="{{ 'true' if is_pink else 'false' }}"{% if campaign %} data-story-track="{{ click }}"{% endif %} aria-label="Watch {{ title }}">
+      <img src="{{ thumb }}" alt="" width="180" height="320" loading="lazy" decoding="async">
+      <span class="nv-camp-story-top"><span class="nv-camp-story-author"><img src="/static/nv192.png" alt="" width="24" height="24">NamVibe</span><span class="nv-camp-story-duration">{{ '3:37' if is_pink else '3:02' }}</span></span>
+      <span class="nv-camp-story-play" aria-hidden="true">{{ icon('play',26) }}</span>
+      <span class="nv-camp-story-bottom"><span>{{ 'LYRIC VIDEO · 18+' if is_pink else 'OFFICIAL MUSIC VIDEO' }}</span><strong>{{ 'Keep it or pop it!' if is_pink else 'One Namibia, One Vibe' }}</strong></span>
+    </a>
+    <div class="nv-camp-story-copy"><h3>{{ 'Pink Friday' if is_pink else 'NamVibe anthem' }}</h3><p>{{ caption }}</p></div>
+    <div class="nv-camp-story-actions">
+      <a class="nv-camp-story-action nv-camp-story-watch" href="{{ click }}" data-nv-story-watch aria-label="Watch {{ title }}" title="Watch">{{ icon('play',20) }}<span>Watch</span></a>
+      <button type="button" class="nv-camp-story-action" data-nv-story-share data-share-page="{{ page }}" data-share-title="{{ title }}" aria-label="Share {{ title }}" title="Share">{{ icon('share-2',20) }}</button>
+      <a class="nv-camp-story-action" href="{{ download }}" download aria-label="Download {{ title }}" title="Download">{{ icon('download',20) }}</a>
+    </div>
+    <p class="nv-camp-story-share-status" data-nv-share-status role="status" hidden></p>
+  </article>
+{% endmacro %}

@@ -1,0 +1,13 @@
+{% extends 'namibia/base.html' %}
+{% block content %}
+<section class="nv-region-hero"><div><p class="nv-region-kicker">ONE NAMIBIA · 14 REGIONS</p><h1>Find your local vibe.</h1><p>Explore regional conversations, meet your community and discover upcoming events.</p></div><span class="nv-region-hero-mark" aria-hidden="true">🇳🇦</span></section>
+{% if followed %}<section class="nv-region-section"><h2>Your regions</h2><div class="nv-region-chips">{% for r in regions if r.slug in followed %}<a href="/namibia/{{ r.slug }}">{{ r.name }} <span>→</span></a>{% endfor %}</div></section>{% endif %}
+<section class="nv-region-section">
+<div class="nv-region-section-head"><h2>All 14 regions</h2><a href="/events">All events →</a></div>
+<div class="nv-region-grid">{% for r in regions %}
+<a class="nv-region-tile" href="/namibia/{{ r.slug }}"><span class="nv-region-dot" aria-hidden="true"></span><span><strong>{{ r.name }}</strong><small>{{ r.seat }}</small></span><span class="nv-region-arrow" aria-hidden="true">→</span></a>
+{% endfor %}</div>
+</section>
+<section class="nv-region-section"><div class="nv-region-section-head"><h2>Shop local</h2><a href="/businesses">Find businesses →</a></div><a class="nv-region-button quiet" href="/businesses">Local Business Hub</a></section>
+<section class="nv-region-section"><div class="nv-region-section-head"><h2>Upcoming across Namibia</h2></div>{% include 'namibia/event_list.html' %}</section>
+{% endblock %}

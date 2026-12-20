@@ -572,7 +572,7 @@
       wrap.hidden = index !== activeMedia;
       if (item.file.type.indexOf('video/') === 0) {
         var video = document.createElement('video');
-        video.src = item.url; video.controls = true; video.playsInline = true;
+        video.src = item.url; video.controls = true; video.playsInline = true; video.setAttribute("controlslist","nofullscreen");
         video.preload = 'metadata'; video.muted = true; video.setAttribute('aria-label', 'Selected video preview');
         wrap.appendChild(video);
       } else {

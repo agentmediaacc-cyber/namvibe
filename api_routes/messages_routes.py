@@ -90,12 +90,19 @@ def inbox():
         return err
     q = request.args.get("q", "").strip()
     cursor = request.args.get("cursor")
+    archived = request.args.get("archived") == "1"
+    unread = not archived and request.args.get("unread") == "1"
+    contacts_open = bool(request.args.get("new") or request.args.get("contacts_page"))
     with _db() as conn:
-        conversations, next_cursor = list_conversations_page(conn, uid, query=q, limit=30, cursor=cursor, archived=request.args.get("archived")=="1")
-        from services.contact_picker import friend_contacts
-        contacts, contacts_page, more_contacts = friend_contacts(conn, uid)
+        conversations, next_cursor = list_conversations_page(conn, uid, query=q, limit=30, cursor=cursor, archived=archived, unread=unread)
+        contacts, contacts_page, more_contacts = [], 1, False
+        if contacts_open or (not conversations and not q and not unread and not archived):
+            from services.contact_picker import friend_contacts
+            contacts, contacts_page, more_contacts = friend_contacts(conn, uid)
     return render_template("messages/index.html", contact_mode="message", contacts=contacts,
-                           contacts_page=contacts_page, more_contacts=more_contacts, user=None, conversations=conversations, query=q, next_cursor=next_cursor, archived=request.args.get("archived")=="1")
+                           contacts_page=contacts_page, more_contacts=more_contacts, user=None,
+                           conversations=conversations, query=q, next_cursor=next_cursor, archived=archived,
+                           unread=unread, contacts_open=contacts_open)
 
 
 @messages_bp.route("/<username>")

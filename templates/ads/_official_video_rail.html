@@ -1,0 +1,8 @@
+{% if official_campaigns %}
+<section class="nv-camp-story-section" aria-label="Official NamVibe videos">
+  <header class="nv-camp-story-heading"><h2>Official videos</h2><span>Tap to watch</span></header>
+  <div class="nv-camp-story-grid{% if official_campaigns|length == 1 %} nv-camp-story-grid--single{% endif %}">
+    {% for campaign in official_campaigns %}{% include 'ads/_official_video_card.html' %}{% endfor %}
+  </div>
+</section>
+{% endif %}

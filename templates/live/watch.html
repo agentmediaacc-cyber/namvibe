@@ -37,6 +37,6 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=stage1"></script>
+<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous"></script><script src="/static/vendor/livekit-client-2.26.3.umd.min.js" crossorigin="anonymous"></script><script src="/static/js/live.js?v=camera17m"></script>
 <script>window.currentUserId={{ session.get('user_id')|tojson }}; window.csrfToken='{{ csrf_token() }}'; window.livePage={{ {'stream': {'status': stream.status, 'is_host': stream.is_host|default(false), 'my_role': stream.my_role|default('none'), 'my_status': stream.my_status|default('none')}, 'token': token, 'wsUrl': ws_url}|tojson if stream else '{}' }};</script>
 {% endblock %}

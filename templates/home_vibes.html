@@ -1,0 +1,11 @@
+<section class="nv-vibe-hub" data-vibe-hub aria-label="Community discovery" hidden>
+  <header class="nv-vibe-head">
+    <h2>Today's vibes</h2><span class="nv-vibe-date" data-vibe-date></span>
+  </header>
+  <div class="nv-vibe-tabs" role="group" aria-label="Explore community">
+    <button type="button" data-vibe-tab="daily" aria-pressed="true">Daily question</button>
+    <button type="button" data-vibe-tab="trending" aria-pressed="false">Trending</button>
+    {% if logged_in and not preview_only %}<button type="button" data-vibe-tab="people" aria-pressed="false" hidden>Meet people</button>{% endif %}
+  </div>
+  <div data-vibe-panel aria-live="polite"></div>
+</section>

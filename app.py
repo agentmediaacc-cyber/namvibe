@@ -334,9 +334,11 @@ PUBLIC_MEGA_SQL = PUBLIC_MEGA_SQL.replace(
     public_account_sql("u"),
 )
 
+from services.notification_service import notification_visibility
+
 USER_MEGA_SQL = """
 SELECT json_build_object(
-  'notifications', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM notifications WHERE user_id = %s ORDER BY created_at DESC LIMIT 20) t),
+  'notifications', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT n.* FROM notifications n WHERE n.user_id = %s AND """ + notification_visibility('n') + """ ORDER BY n.created_at DESC LIMIT 20) t),
   'friend_suggestions', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT fs.id, fs.suggested_id, fs.reason, fs.mutual_friends, u.username, u.first_name, u.last_name, u.avatar FROM friend_suggestions fs JOIN users u ON u.id = fs.suggested_id WHERE fs.user_id = %s ORDER BY fs.mutual_friends DESC LIMIT 10) t),
   'ai_recommendations', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM ai_recommendations WHERE user_id = %s ORDER BY score DESC LIMIT 10) t),
   'user_achievements', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT a.id, a.name, a.description, a.icon, ua.earned_at FROM user_achievements ua JOIN achievements a ON a.id = ua.achievement_id WHERE ua.user_id = %s ORDER BY ua.earned_at DESC LIMIT 20) t),
@@ -344,7 +346,7 @@ SELECT json_build_object(
   'verification', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM user_verification WHERE user_id = %s) t),
   'wallet', (SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM wallet WHERE user_id = %s) t),
   'unread_messages', (SELECT COUNT(*) FROM messages WHERE recipient_id = %s AND read_at IS NULL AND deleted_at IS NULL AND deleted_for_everyone_at IS NULL),
-  'unread_notifications', (SELECT COUNT(*) FROM notifications WHERE user_id = %s AND is_read = FALSE)
+  'unread_notifications', (SELECT COUNT(*) FROM notifications n WHERE n.user_id = %s AND n.is_read = FALSE AND """ + notification_visibility('n') + """ )
 ) as data
 """
 USER_MEGA_SQL = USER_MEGA_SQL.replace(
@@ -591,7 +593,7 @@ def load_live_streams(limit=20):
     return _query('SELECT * FROM live_streams WHERE is_live = TRUE ORDER BY viewer_count DESC LIMIT %s', (limit,))
 
 def load_events(limit=10):
-    return _query('SELECT * FROM events WHERE date_time >= NOW() ORDER BY date_time ASC LIMIT %s', (limit,))
+    return _query("SELECT * FROM events WHERE publication_state = 'published' AND date_time >= NOW() ORDER BY date_time ASC LIMIT %s", (limit,))
 
 def load_ice_breakers(limit=12):
     return _query('SELECT * FROM ice_breakers ORDER BY RANDOM() LIMIT %s', (limit,))
@@ -794,6 +796,8 @@ def protect_post():
         return None
     # Profile media direct uploads bypass the general 16 MB JSON/form cap;
     # the media route applies the documented per-type limits after CSRF.
+    if request.path.startswith("/businesses/manage/catalog/") and request.path.endswith("/photos"):
+        request.max_content_length = 9 * 1024 * 1024
     if request.path == "/profile/verification":
         request.max_content_length = 9 * 1024 * 1024
     if request.path == "/profile/media/upload":
@@ -821,6 +825,7 @@ _MEMBER_ZONE_PREFIXES = (
     "/api/matching",
     "/api/messages/",
     "/api/posts/",
+    "/api/photos/",
     "/api/home/posts",
     "/api/reels/",
     "/api/comments/",
@@ -887,7 +892,7 @@ def enforce_member_access():
             "api_call_create", "api_call_active", "api_call_get", "api_call_token",
             "api_call_accept", "api_call_reject", "api_call_cancel", "api_call_end",
             "api_call_join", "api_call_leave", "api_call_mute_audio", "api_call_mute_video",
-            "api_call_camera", "api_call_history", "api_call_missed", "api_call_devices",
+            "api_call_camera", "api_call_history", "api_call_history_delete", "api_call_missed", "api_call_devices",
             "api_call_webrtc_config",
         } or request.blueprint == 'call_push':
             return None
@@ -952,7 +957,7 @@ def _set_security_headers(resp):
             "Permissions-Policy",
             "camera=(self), microphone=(), geolocation=()",
         )
-    if request.path == "/" or request.path.startswith("/api/stories") or session.get("user_id"):
+    if request.path == "/" or request.path.startswith(("/api/stories","/api/photos/")) or session.get("user_id"):
         resp.headers["Cache-Control"] = "private, no-store" if not request.path.startswith("/static/") else resp.headers.get("Cache-Control", "no-cache")
         resp.vary.add("Cookie")
     if (request.endpoint == "static" and request.args.get("v")
@@ -1270,6 +1275,32 @@ def require_auth():
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+# Official first-party distribution. These fixed paths serve only the signed
+# installer, never arbitrary files or anything from the signing-key directory.
+_ANDROID_VERSION = "1.0.3"
+_ANDROID_APK = Path(__file__).resolve().parent / "downloads" / "android" / f"NamVibe-{_ANDROID_VERSION}.apk"
+
+
+@app.get("/download/android")
+def android_download_page():
+    if not _ANDROID_APK.is_file():
+        abort(503)
+    return render_template("android_download.html", apk_version=_ANDROID_VERSION,
+                           apk_size_kb=round(_ANDROID_APK.stat().st_size / 1024)), 200, {"Cache-Control": "no-cache, must-revalidate"}
+
+
+@app.get("/download/namvibe.apk")
+def android_download_apk():
+    if not _ANDROID_APK.is_file():
+        abort(503)
+    response = send_file(_ANDROID_APK, mimetype="application/vnd.android.package-archive",
+                         as_attachment=True, download_name=_ANDROID_APK.name,
+                         conditional=True, max_age=0)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
+
 @app.route("/healthz")
 def healthz():
     return jsonify({"status": "ok"}), 200
@@ -1418,11 +1449,67 @@ def home_post_preference(post_id):
     return jsonify(ok=True)
 
 
+@app.route("/home/feed-preferences", methods=["GET", "POST"])
+def home_feed_preferences():
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("login"))
+    if request.method == "POST":
+        post_id = request.form.get("post_id", type=int)
+        if not post_id or not 0 < post_id <= 9223372036854775807:
+            abort(400)
+        with _db() as conn:
+            conn.execute("DELETE FROM home_feed_preferences WHERE user_id=%s AND post_id=%s", (uid, post_id))
+        flash("Feed preference removed. Eligible posts can appear again.", "success")
+        return redirect(url_for("home_feed_preferences"))
+    rows = _feed_read(lambda conn: conn.execute("""SELECT post_id, reason, created_at
+        FROM home_feed_preferences WHERE user_id=%s ORDER BY created_at DESC LIMIT 100""", (uid,)).fetchall())
+    return render_template("home_feed_preferences.html", preferences=rows)
+
+
+@app.get("/api/home/vibes")
+def home_vibes_data():
+    from services import home_vibes, namibia_regions
+    uid = session.get("user_id")
+    access = _member_access_for(uid) if uid else None
+    permitted = bool(access and access[0])
+    action = ((access[2].get("next_path") or "/profile/setup") if access and not permitted else "/auth/login?next=/")
+    def read(conn):
+        follows=namibia_regions.followed(conn,uid) if permitted else set()
+        return dict(regions=[dict(slug=r["slug"],name=r["name"]) for r in namibia_regions.REGIONS.values() if r["slug"] in follows],
+                    action_url=action, action_label=("Finish account setup" if uid and not permitted else "Join to vote"),
+                    poll=home_vibes.poll_data(conn, uid if permitted else None),
+                    trending=home_vibes.trending(conn, uid),
+                    people=home_vibes.suggestions(conn, uid) if permitted else [])
+    response = jsonify(_feed_read(read))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.post("/api/home/vibes/vote")
+def home_vibes_vote():
+    from services import home_vibes
+    uid = session.get("user_id")
+    if not uid or not _member_access_for(uid)[0]:
+        abort(403)
+    try:
+        with _db() as conn:
+            result = home_vibes.vote(conn, uid, request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    response = jsonify(poll=result)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.get("/api/home/posts")
 def home_stream():
     uid = session.get("user_id")
     if not uid:
         abort(401)
+    allowed, _, state = _member_access_for(uid)
+    if not allowed and state.get("state") != "ONBOARDING_REQUIRED":
+        return jsonify(error="Complete account setup to personalize your feed"), 403
     cursor = None
     raw = request.args.get("cursor")
     if raw:
@@ -1439,9 +1526,13 @@ def home_stream():
     batch = rows[:6]
     if newer:
         batch.reverse()
-    return jsonify(html=render_template("home_feed_batch.html", posts=batch),
-                   newest=_post_cursor(batch[0]) if batch else None,
-                   oldest=_post_cursor(batch[-1]) if batch else None,
+    from services.home_vibes import rank_home_posts
+    newest = _post_cursor(batch[0]) if batch else None
+    oldest = _post_cursor(batch[-1]) if batch else None
+    display = rank_home_posts(batch, request.args.get("feed"))
+    return jsonify(html=render_template("home_feed_batch.html", posts=display),
+                   newest=newest,
+                   oldest=oldest,
                    more=len(rows) > 6)
 
 
@@ -1471,7 +1562,7 @@ def _guest_feed_html(offset):
         with conn.pipeline():
             conn.execute("SELECT set_config('statement_timeout','4000ms',true)")
             edition_cursor = homepage_editions_cursor(conn)
-            ad_cursor = eligible_ads_cursor(conn, "guest_home", limit=1)
+            ad_cursor = eligible_ads_cursor(conn, "guest_home", limit=3)
             post_cursor = guest_posts_cursor(conn, limit=6, offset=offset)
         # Fetch only after pipeline exit, so all reads share one sync.
         posts = read_feed_posts(post_cursor)
@@ -1480,7 +1571,7 @@ def _guest_feed_html(offset):
         return editions, cover, ads, posts
     editions, cover, ads, posts = _feed_read(read_guest)
     return render_template("guest_editions.html", editions=editions, lead_cover=cover,
-        posts=_group_home_posts(posts), guest_post_offset=offset+len(posts),
+        posts=_group_home_posts(posts), guest_post_offset=offset+len(posts), guest_campaign_first=(offset == 0),
         guest_has_more=len(posts)==6 or len(editions)==30, data={"advertisements":ads})
 
 
@@ -1549,7 +1640,7 @@ def homepage():
                 with conn.pipeline():
                     summary = conn.execute("""SELECT json_build_object(
                         'unread_messages', (SELECT COUNT(*) FROM messages WHERE recipient_id=%s AND read_at IS NULL AND deleted_at IS NULL AND deleted_for_everyone_at IS NULL),
-                        'unread_notifications', (SELECT COUNT(*) FROM notifications WHERE user_id=%s AND is_read=FALSE),
+                        'unread_notifications', (SELECT COUNT(*) FROM notifications n WHERE n.user_id=%s AND n.is_read=FALSE AND """ + notification_visibility('n') + """),
                         'nearby_users', (SELECT COALESCE(json_agg(t),'[]'::json) FROM (
                             SELECT u.id,u.username,u.first_name,u.last_name,""" + feed_avatar_sql() + """ AS avatar,u.location,u.is_online,u.verified
                             FROM users u LEFT JOIN profile_core pc ON pc.user_id=u.id
@@ -1562,9 +1653,11 @@ def homepage():
                             ORDER BY u.created_at DESC LIMIT 20) t))""", (uid,uid,uid,uid,uid))
                     from api_routes.guest_editions import homepage_editions_cursor
                     official = homepage_editions_cursor(conn)
+                    from services.advertising_service import eligible_ads_cursor, read_eligible_ads
+                    campaign_cursor = eligible_ads_cursor(conn, "home_feed", limit=3)
                     stories = list_story_rail(conn, uid, limit=100) if stories_allowed else []
-                return summary.fetchone(), stories, official.fetchall()
-            row, data["stories"], data["official"] = _feed_read(read_social)
+                return summary.fetchone(), stories, official.fetchall(), read_eligible_ads(campaign_cursor)
+            row, data["stories"], data["official"], data["advertisements"] = _feed_read(read_social)
             if row and row[0]:
                 data.update(row[0])
         except Exception:
@@ -1611,10 +1704,11 @@ def homepage():
     newest = _post_cursor(posts[0]) if posts else ""
     oldest = _post_cursor(posts[-1]) if posts else ""
     page_count = len(posts)
-    posts = _group_home_posts(posts)
+    from services.home_vibes import rank_home_posts
+    posts = _group_home_posts(rank_home_posts(posts, feed_mode) if not preview_only else posts)
     return render_template(
         "home.html",
-        editions=editions, lead_cover=lead_cover, guest_has_more=(page_count == 6 or len(editions) == 30), guest_post_offset=post_offset+page_count,
+        editions=editions, lead_cover=lead_cover, guest_has_more=(page_count == 6 or len(editions) == 30), guest_post_offset=post_offset+page_count, guest_campaign_first=(post_offset == 0),
         logged_in=logged_in,
         user=user,
         data=data,
@@ -1740,6 +1834,108 @@ def coming_soon(feature):
     if feature in destinations:
         return redirect(destinations[feature])
     abort(404)
+
+
+def _regional_access():
+    uid=session.get("user_id")
+    if not uid:
+        return None, False, None
+    allowed, _, state=_member_access_for(uid)
+    return uid, allowed, state.get("next_path") or "/profile/setup"
+
+
+@app.get("/namibia")
+def namibia_index():
+    from services import namibia_regions as nr
+    uid, permitted, _ = _regional_access()
+    def read(conn):
+        return nr.followed(conn,uid) if permitted else set(), nr.upcoming(conn)
+    follows, events = _feed_read(read)
+    return render_template("namibia/index.html",regions=nr.REGIONS.values(),followed=follows,events=events,all_regions=nr.REGIONS)
+
+
+@app.get("/namibia/<slug>")
+def namibia_detail(slug):
+    from services import namibia_regions as nr
+    region=nr.region(slug)
+    if not region: abort(404)
+    uid, permitted, setup = _regional_access()
+    offset=request.args.get("offset",0,type=int)
+    if not 0<=offset<=1200: abort(400)
+    def read(conn):
+        return nr.regional_posts(conn,slug,uid,offset),nr.upcoming(conn,slug),nr.followed(conn,uid) if permitted else set(),nr.my_events(conn,uid,slug) if permitted else []
+    posts,events,follows,mine=_feed_read(read)
+    return render_template("namibia/detail.html",region=region,all_regions=nr.REGIONS,posts=posts[:12],
+        more=len(posts)>12 and offset<1200,offset=offset,events=events,can_act=permitted,is_following=slug in follows,mine=mine,
+        setup_url=setup or url_for("login",next=request.path))
+
+
+@app.post("/namibia/<slug>/follow")
+def namibia_follow(slug):
+    from services import namibia_regions as nr
+    uid, permitted, _ = _regional_access()
+    if not permitted: abort(403)
+    try:
+        with _db() as conn: nr.set_follow(conn,uid,slug,request.form.get("action"))
+    except ValueError:
+        abort(400)
+    return redirect(url_for("namibia_detail",slug=slug),303)
+
+
+@app.route("/namibia/<slug>/events/new",methods=["GET","POST"])
+def namibia_event_new(slug):
+    from services import namibia_regions as nr
+    region=nr.region(slug)
+    if not region: abort(404)
+    uid, permitted, setup = _regional_access()
+    if not permitted:
+        if request.method=="POST": abort(403)
+        return redirect(setup or url_for("login",next=request.path))
+    error=None
+    if request.method=="POST":
+        try:
+            with _db() as conn: nr.submit_event(conn,uid,slug,request.form)
+            flash("Event submitted for review.","success")
+            return redirect(url_for("namibia_detail",slug=slug),303)
+        except ValueError as exc:
+            error=str(exc)
+    return render_template("namibia/submit.html",region=region,error=error,form=request.form)
+
+
+@app.post("/namibia/<slug>/events/<int:eid>/withdraw")
+def namibia_event_withdraw(slug,eid):
+    from services import namibia_regions as nr
+    uid, permitted, _ = _regional_access()
+    if not permitted: abort(403)
+    if not nr.region(slug): abort(404)
+    with _db() as conn:
+        if not nr.withdraw_event(conn,uid,slug,eid): abort(404)
+    flash("Event withdrawn.","success")
+    return redirect(url_for("namibia_detail",slug=slug),303)
+
+
+@app.get("/admin/regional-events")
+def admin_regional_events():
+    from services import namibia_regions as nr,staff_authz_service
+    with _db() as conn:
+        context,status=staff_authz_service.require_capability(conn,session.get("user_id"),"engagement.manage")
+        if status: abort(status)
+        queue=nr.review_queue(conn)
+    return render_template("namibia/admin.html",queue=queue)
+
+
+@app.post("/admin/regional-events/<int:eid>")
+def admin_regional_event_review(eid):
+    from services import namibia_regions as nr,staff_authz_service
+    try:
+        with _db() as conn:
+            context,status=staff_authz_service.require_capability(conn,session.get("user_id"),"engagement.manage")
+            if status: abort(status)
+            nr.review_event(conn,context,eid,request.form.get("decision"),request.form.get("reason"),request.remote_addr)
+        flash("Event review saved.","success")
+    except ValueError as exc:
+        flash(str(exc),"error")
+    return redirect(url_for("admin_regional_events"),303)
 
 
 @app.route("/events")
@@ -2246,6 +2442,77 @@ def post_attachment(owner_id, filename):
         except StorageUnavailable:
             return "", 503
     response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.route("/api/photos/post/<int:media_id>", methods=["GET", "POST"])
+def api_photo_details(media_id):
+    from services.photo_signature import post_photo
+    viewer = session.get("user_id")
+    with _db() as conn:
+        photo = post_photo(conn, media_id, viewer)
+        if not photo:
+            return jsonify({"error":"Photo unavailable"}),404
+        if request.method == "POST":
+            if not viewer:
+                return jsonify({"error":"Sign in to like this photo"}),401
+            from services.post_service import like_post, unlike_post
+            wanted = (request.get_json(silent=True) or {}).get("liked")
+            if not isinstance(wanted,bool):
+                return jsonify({"error":"Invalid reaction"}),400
+            result = (like_post if wanted else unlike_post)(conn,viewer,photo["post_id"])
+            if not result.get("ok"):
+                return jsonify(result),400
+            if result.get("changed"):
+                socketio.emit("reaction_changed", {"post_id":photo["post_id"],"delta":1 if wanted else -1,"active":wanted},room=f"post:{photo['post_id']}")
+            photo = post_photo(conn,media_id,viewer)
+            if not photo:
+                return jsonify({"error":"Photo unavailable"}),404
+    return jsonify(dict(post_id=photo["post_id"], owner=photo["username"], signed_in=bool(viewer),
+        liked=bool(photo["liked"]), like_count=photo["like_count"] or 0, comment_count=photo["comment_count"] or 0,
+        allow_comments=bool(photo["allow_comments"]), preview_url=photo["preview_url"],
+        download_url=f"/api/photos/post/{media_id}/download" if photo["download"] else None,
+        share_url=f"/posts/{photo['post_id']}?photo={media_id}" if photo["share"] else None))
+
+
+@app.get("/api/photos/profile/<uuid:media_id>")
+def api_profile_photo_details(media_id):
+    from services.photo_signature import profile_photo
+    with _db() as conn:
+        photo = profile_photo(conn,media_id,session.get("user_id"))
+    if not photo:
+        return jsonify({"error":"Photo unavailable"}),404
+    return jsonify(dict(preview_url=photo["preview_url"],download_url=f"/api/photos/profile/{media_id}/download" if photo["download"] else None))
+
+
+@app.get("/api/photos/post/<int:media_id>/download")
+@app.get("/api/photos/profile/<uuid:media_id>/download")
+def api_signed_photo(media_id):
+    from services.photo_signature import post_photo, profile_photo, read_photo_bytes, signed_photo, DOWNLOAD_SLOTS, StorageUnavailable
+    from PIL import Image
+    viewer = session.get("user_id")
+    if not viewer:
+        return jsonify({"error":"Sign in to download photos"}),401
+    profile = "/profile/" in request.path
+    with _db() as conn:
+        photo = (profile_photo if profile else post_photo)(conn,media_id,viewer)
+    if not photo or not photo["download"]:
+        return jsonify({"error":"Photo downloads are restricted"}),404
+    from services.rate_limit_service import rate_check
+    if not rate_check(f"photo-download:{viewer}",12,60):
+        return jsonify({"error":"Too many downloads. Try again shortly."}),429
+    if not DOWNLOAD_SLOTS.acquire(blocking=False):
+        return jsonify({"error":"Photo service is busy. Try again shortly."}),503
+    try:
+        result,mime,ext,code = signed_photo(read_photo_bytes(photo["storage_path"]),("profile" if profile else "post",media_id),app.secret_key)
+    except (ValueError,OSError,Image.DecompressionBombError,StorageUnavailable):
+        return jsonify({"error":"Unable to prepare this photo"}),503
+    finally:
+        DOWNLOAD_SLOTS.release()
+    response = send_file(result,mimetype=mime,as_attachment=True,download_name=f"NamVibe-{code}.{ext}",max_age=0)
+    response.headers["Cache-Control"]="private, no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["X-NamVibe-Photo-Code"]=code
     return response
 
 
@@ -3283,7 +3550,7 @@ def api_call_create():
         from services.call_service import _emit
         from services.call_push import notify
         for uid in set(map(int, callee_ids)):
-            notify(uid, result["call_id"])
+            notify(uid, result["call_id"], data.get("call_type", "voice"))
             _emit(f"user:{uid}", "call:incoming", {"call_id": result["call_id"],
                 "call_type": data.get("call_type", "voice"), "caller_id": user_id})
         return jsonify(result), 201
@@ -3491,6 +3758,30 @@ def api_call_history():
     from services.call_service import call_history
     with _db() as conn:
         return jsonify({"history": call_history(conn, user_id, limit, offset)})
+
+
+@app.route("/api/calls/history/delete", methods=["POST"])
+def api_call_history_delete():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated"}), 401
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid selection"}), 400
+    ids = data.get("ids", [])
+    clear = data.get("all") is True
+    if not clear and (not isinstance(ids, list) or not ids or len(ids)>500 or any(type(i) is not int or i<=0 or i>=2**63 for i in ids)):
+        return jsonify({"error": "Invalid selection"}), 400
+    with _db() as conn:
+        with conn.cursor() as cur:
+            for table in ("call_history", "missed_calls"):
+                sql = "DELETE FROM " + table + " WHERE user_id=%s AND call_id IN (SELECT id FROM calls WHERE status IN ('ended','missed','cancelled','rejected','declined','failed'))"
+                if clear:
+                    cur.execute(sql, (uid,))
+                else:
+                    cur.execute(sql + " AND call_id=ANY(%s)", (uid, ids))
+        conn.commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/calls/missed", methods=["GET"])
@@ -3966,16 +4257,23 @@ def call_history_page():
     user_id = session.get("user_id")
     if not user_id:
         return redirect(url_for("homepage"))
-    from services.call_service import call_history, missed_calls
-    with _db() as conn:
-        history = call_history(conn, user_id, limit=100)
-        missed = missed_calls(conn, user_id)
-        from services.contact_picker import friend_contacts
-        contacts, contacts_page, more_contacts = friend_contacts(conn, user_id)
+    from services.call_service import recent_call_log, call_log_groups
+    kind = request.args.get("filter", "all")
+    if kind not in ("all","voice","video","missed"):
+        kind = "all"
+    page = max(1,min(100,request.args.get("page",1,type=int)))
     mode = "video" if request.args.get("mode") == "video" else "voice"
-    return render_template("calls/history.html", history=history, missed=missed,
-                           contact_mode=mode, contacts=contacts, contacts_page=contacts_page,
-                           more_contacts=more_contacts)
+    contacts_open = request.args.get("new") == "1" or "contacts_page" in request.args or "mode" in request.args
+    with _db() as conn:
+        history=recent_call_log(conn,user_id,kind,limit=31,offset=(page-1)*30)
+        from services.contact_picker import friend_contacts
+        contacts,contacts_page,more_contacts=friend_contacts(conn,user_id) if contacts_open else ([],1,False)
+    response = app.make_response(render_template("calls/history.html",
+        groups=call_log_groups(history[:30]), call_filter=kind, page=page, more_history=len(history)>30,
+        contact_mode=mode, contacts_open=contacts_open, contacts=contacts,
+        contacts_page=contacts_page, more_contacts=more_contacts))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.route("/calls/incoming/<int:call_id>")
@@ -4036,7 +4334,20 @@ def feed_page():
 def compose_page():
     if not session.get("user_id"):
         return redirect(url_for("homepage"))
-    return render_template("posts/composer.html")
+    reuse_id = request.args.get("reuse_photo", type=int)
+    reuse_caption = ""
+    if reuse_id:
+        from services.photo_signature import post_photo
+        with _db() as conn:
+            photo = post_photo(conn,reuse_id,session.get("user_id"))
+        if not photo or not photo["share"]:
+            return redirect(url_for("feed_page"))
+        reuse_caption = f"Photo by @{photo['username']} on NamVibe. https://www.namvibe.com/posts/{photo['post_id']}?photo={reuse_id}"
+    from services.namibia_regions import region
+    selected_region = region(request.args.get("region"))
+    if selected_region and not reuse_caption:
+        reuse_caption = "#" + selected_region["tag"] + " "
+    return render_template("posts/composer.html",reuse_caption=reuse_caption,selected_region=selected_region)
 
 
 @app.route("/posts/<int:post_id>/edit")
@@ -4744,6 +5055,7 @@ from api_routes.human_verification_routes import human_verification_bp
 from api_routes.admin_review_routes import admin_review_bp
 from api_routes.staff_admin_routes import staff_admin_bp
 from api_routes.advertising_routes import advertising_bp
+from api_routes.marketing_video_routes import bp as marketing_video_bp, pink_video_bp
 from api_routes.engagement_routes import engagement_bp
 from api_routes.whatsapp_verification_routes import whatsapp_verification_bp
 app.register_blueprint(profile_bp)
@@ -4779,7 +5091,11 @@ app.register_blueprint(vault_bp)
 from api_routes.coin_routes import bp as coin_bp
 app.register_blueprint(coin_bp)
 app.register_blueprint(advertising_bp)
+app.register_blueprint(marketing_video_bp)
+app.register_blueprint(pink_video_bp)
 app.register_blueprint(engagement_bp)
+from api_routes.business_hub_routes import bp as business_hub_bp
+app.register_blueprint(business_hub_bp)
 app.register_blueprint(whatsapp_verification_bp)
 # H1: the verification-token helper endpoint exists in the URL map ONLY when
 # the explicit test flag is enabled. In production this route never exists,
@@ -4806,7 +5122,7 @@ def safety_center():
             with _db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COUNT(*) FROM notifications WHERE user_id = %s AND is_read = FALSE",
+                        "SELECT COUNT(*) FROM notifications n WHERE n.user_id = %s AND n.is_read = FALSE AND " + notification_visibility("n"),
                         (uid,),
                     )
                     data["unread_notifications"] = cur.fetchone()[0]

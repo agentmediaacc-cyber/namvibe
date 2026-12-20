@@ -1,0 +1,11 @@
+{% extends 'namibia/base.html' %}
+{% block title %}Submit event{% endblock %}
+{% block content %}<a class="nv-region-back" href="/namibia/{{ region.slug }}">← {{ region.name }}</a>
+<section class="nv-region-section"><h1>Share an upcoming event</h1><p class="nv-region-hint">Events are reviewed before publication. Only include public venues and accurate event information.</p>
+{% if error %}<p class="nv-region-notice" role="alert">{{ error }}</p>{% endif %}
+<form class="nv-region-form" method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label>Event title<input name="title" required minlength="3" maxlength="100" value="{{ form.get('title','') }}"></label>
+<label>Public venue / town<input name="location" required minlength="3" maxlength="120" value="{{ form.get('location','') }}"></label>
+<label>Date and time (Namibia)<input type="datetime-local" name="date_time" required value="{{ form.get('date_time','') }}"></label>
+<label>Event details<textarea name="description" required minlength="10" maxlength="1000" rows="5">{{ form.get('description','') }}</textarea></label>
+<button class="nv-region-button">Submit for review</button></form></section>{% endblock %}

@@ -1,5 +1,6 @@
 {% extends 'pink/base.html' %}
 {% block body %}
+{% include "pink/_music_video.html" %}
 <div data-pf-board data-episode="{{ show.id }}" data-key='{{ [show.id,show.phase,show.on,mine.role if mine else none,mine.confirmed if mine else none]|tojson }}'></div>
 {% if show.on %}<a class="pf-watch" href="/live/{{ show.stream }}">▶ Join the live show</a>{% endif %}
 <section><small>{{ show.title }} · 18+</small><h2>Will you keep your balloon?</h2>

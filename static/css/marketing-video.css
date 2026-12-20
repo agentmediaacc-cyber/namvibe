@@ -1,0 +1,55 @@
+/* Scoped campaign styling; no changes to normal feed media. */
+.nv-campaign-card{box-sizing:border-box;display:flex;gap:14px;align-items:center;width:100%;max-width:100%;min-width:0;margin:12px 0;padding:11px;background:linear-gradient(120deg,#21133d,#5f2b78);border:1px solid #80559c;border-radius:17px;color:#fff;overflow:hidden}
+.nv-campaign-card .nv-campaign-thumb{position:relative;display:block;width:82px;flex:0 0 82px;aspect-ratio:9/16;overflow:hidden;border-radius:10px;background:#382159}
+.nv-campaign-thumb img{display:block;width:100%;height:100%;max-height:none;object-fit:cover;margin:0}
+.nv-campaign-thumb span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#160c2ab5;color:white;border:1px solid #ffffff70;font-size:17px}
+.nv-campaign-copy{flex:1;min-width:0}.nv-campaign-copy small{display:block;font-size:10px;font-weight:800;letter-spacing:.05em;color:#ffbe9e}
+.nv-campaign-copy h2{font-size:clamp(17px,4vw,22px);line-height:1.2;color:#fff;margin:5px 0;font-weight:800}
+.nv-campaign-copy p{font-size:12px;line-height:1.4;color:#e8dcf7;margin:0 0 9px}
+.nv-campaign-card .nv-campaign-watch{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;color:#21133d!important;background:#fff8f1;border-radius:11px;font-size:13px;font-weight:800;text-decoration:none}
+.nv-campaign-card a:focus-visible,.nv-music-page a:focus-visible,.nv-music-page button:focus-visible,.nv-music-page input:focus-visible{outline:3px solid #ffb587;outline-offset:3px}
+.nv-music-page{margin:0;background:#110c20;color:#fdf8ff;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.5;color-scheme:dark}
+.nv-music-page *{box-sizing:border-box}.nv-music-page a{color:inherit}.nv-music-nav{position:sticky;z-index:2;top:0;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px max(16px,calc((100vw - 1060px)/2));background:#160f29f2;backdrop-filter:blur(15px);border-bottom:1px solid #ffffff15}
+.nv-music-nav a{text-decoration:none;font-weight:700;white-space:nowrap;font-size:14px;min-height:44px;display:flex;align-items:center}.nv-music-nav .nv-music-brand{font-size:21px;gap:8px;margin-right:auto}.nv-music-brand img{border-radius:10px}
+.nv-music-nav-app{background:#8b4bd3;padding:0 14px;border-radius:11px}.nv-music-shell{max-width:1080px;margin:auto;padding:32px 24px 60px}
+.nv-music-layout{display:grid;grid-template-columns:minmax(250px,380px) minmax(0,1fr);align-items:center;gap:clamp(24px,6vw,78px)}
+.nv-music-screen{margin:0;width:100%;max-width:380px;justify-self:center}.nv-music-screen video{display:block;background:#21133d;width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;border-radius:20px;box-shadow:0 10px 45px #0008}.nv-music-screen figcaption{margin:8px 0;color:#c7b7df;font-size:13px;text-align:center}
+.nv-music-label{font-size:12px;text-transform:uppercase;color:#ffba92;font-weight:800;letter-spacing:.11em;margin:0 0 10px}.nv-music-detail h1{font-size:clamp(39px,5.5vw,66px);line-height:1.02;letter-spacing:-.045em;margin:0 0 16px;color:#fff}
+.nv-music-intro{font-size:17px;color:#d7cbe8;max-width:520px;margin:0 0 22px}
+.nv-music-actions{display:flex;flex-wrap:wrap;gap:10px}.nv-music-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:12px 17px;border-radius:13px;border:1px solid #cab6e34f;text-decoration:none;font:800 14px/1.25 system-ui;cursor:pointer;white-space:normal}.nv-music-button small{font-size:10px;font-weight:600;white-space:nowrap}
+.nv-music-button.primary{background:#eff0ff;color:#21133d;border-color:#eff0ff}.nv-music-button.secondary{background:#3e2b5c;color:#fff}.nv-music-link{margin-top:20px;display:grid;gap:6px}.nv-music-link label{font-size:12px;color:#cdbfdf}.nv-music-link input{width:100%;min-width:0;border-radius:9px;background:#201735;border:1px solid #6e5687;color:#fff;padding:10px;font-size:13px}.nv-music-status{min-height:24px;font-size:12px;color:#ffc79f;margin:4px 0}
+.nv-music-divider{height:1px;background:#ffffff1d;margin:12px 0 18px}.nv-music-detail h2,.nv-music-credits h2{font-size:20px;margin:0 0 10px}.nv-music-features{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:20px}.nv-music-features span{border:1px solid #ffffff25;border-radius:999px;padding:5px 10px;font-size:12px;color:#e7daef}.nv-music-button.join{background:#8b4bd3;color:white}.nv-music-app-link{display:block;margin-top:12px;font-weight:700;font-size:14px;color:#ffba92!important}
+.nv-music-credits{margin-top:40px;padding:20px;background:#1c1430;border-radius:16px;color:#d9cce7}.nv-music-credits p{font-size:14px;max-width:800px}.nv-music-credits details{margin:14px 0;overflow:hidden}.nv-music-credits summary{cursor:pointer;font-weight:700;min-height:44px}.nv-music-credits pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 system-ui;max-width:100%;color:#c9b9e3}.nv-music-credits a{font-weight:700;color:#ffc39f}
+@media(max-width:620px){.nv-music-nav{gap:9px;padding:8px 12px}.nv-music-nav .nv-music-brand{font-size:18px}.nv-music-nav a{font-size:12px}.nv-music-nav-app{padding:0 10px}.nv-music-shell{padding:18px 14px 35px}.nv-music-layout{grid-template-columns:1fr;gap:23px}.nv-music-screen{max-width:min(100%,360px)}.nv-music-detail h1{font-size:43px}.nv-music-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.nv-music-button.primary{flex-wrap:wrap}.nv-music-credits{margin-top:26px;padding:15px}}
+@media(prefers-reduced-motion:reduce){.nv-music-page *,.nv-campaign-card *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Pink Friday promotional media: restrained cards, portrait player, no autoplay. */
+.nv-campaign-card--pink{background:linear-gradient(125deg,#321025,#7e2052);border-color:#da74ac}
+.nv-campaign-card--pink .nv-campaign-copy small{color:#ffc1e1}
+.nv-campaign-card--pink .nv-campaign-copy p{color:#ffdeef}
+.nv-campaign-card--pink .nv-campaign-watch{color:#541034!important;background:#fff1f8}
+.nv-music-pink{background:radial-gradient(ellipse at 82% 10%,#431330,#1b0b1d 49%,#100916)}
+.nv-music-pink .nv-music-nav{background:#210b20f5}.nv-music-pink .nv-music-label,.nv-music-pink .nv-music-detail h1 em{color:#ff9bd1}
+.nv-music-pink .nv-music-detail h1 em{font-style:normal;font-size:.76em;line-height:1.08}
+.nv-music-pink .nv-music-nav-app,.nv-music-pink .nv-music-button.join{background:#a32968;color:white}
+.nv-music-pink .nv-music-button.primary{background:#ffdeeE;color:#4b1235;border-color:#ffdeee}
+.nv-music-pink .nv-music-button.secondary{background:#401a3b;color:white}
+.nv-music-pink .nv-music-screen video{background:#281025}
+.nv-pink-downloads{display:flex;flex-wrap:wrap;gap:10px}
+.nv-music-pink .nv-music-credits{background:#271329}
+.pf .pf-music{box-sizing:border-box;margin:12px 0 18px;background:linear-gradient(120deg,#3b142a,#7e2154);border:1px solid #da80b1;border-radius:16px;padding:12px;color:#fff;overflow:hidden;max-width:100%}
+.pf-music-summary{display:flex;list-style:none;gap:13px;align-items:center;cursor:pointer;min-width:0}
+.pf-music-summary::-webkit-details-marker{display:none}.pf-music-summary::marker{content:""}
+.pf-music-summary img{width:82px;flex:0 0 82px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;margin:0;display:block;height:auto}
+.pf-music-copy{min-width:0;display:flex;flex-direction:column;gap:5px;flex:1}
+.pf-music-copy small{font-size:10px;font-weight:800;color:#ffd4ea;letter-spacing:.05em}
+.pf-music-copy strong{font-size:clamp(18px,4.5vw,25px);line-height:1.18;color:white;margin:0}
+.pf-music-copy>span{font-size:13px;color:#ffe4f1;line-height:1.4}
+.pf-music-play{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;padding:0 12px;background:#fff2f9;color:#571331;font-size:13px;font-weight:800;align-self:flex-start}
+.pf-music[open] .pf-music-play{background:#ebb2d2}
+.pf-music-content{margin:15px 0 0;text-align:center;border-top:1px solid #ffddec45;padding-top:14px}
+.pf-music-content video{display:block;max-width:min(100%,360px);width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;background:#1c0b1d;margin:0 auto;border-radius:14px}
+.pf-music-links{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:14px 0}
+.pf-music-links a{display:inline-flex;align-items:center;min-height:44px;background:#fff2f9;color:#571331!important;padding:0 14px;border-radius:10px;text-decoration:none;font-weight:800;font-size:13px}
+.pf-music-content p{font-size:12px;color:#f4cce1;margin:8px 0}.pf-music-summary:focus-visible,.pf-music-links a:focus-visible{outline:3px solid #ffd5ed;outline-offset:3px}
+@media(max-width:620px){.nv-pink-downloads{display:grid;grid-template-columns:1fr}.nv-pink-downloads .nv-music-button{width:100%;white-space:normal;flex-wrap:wrap}}

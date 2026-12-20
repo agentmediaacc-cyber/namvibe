@@ -3,6 +3,16 @@
   const test = document.querySelector('#push-test');
   const info = document.querySelector('#push-status');
   if (!button || !info) return;
+  const settings=document.getElementById("call-alerts");
+  const openSettings=()=>{if(location.hash==="#call-alerts"&&settings?.tagName==="DETAILS")settings.open=true;};
+  openSettings(); window.addEventListener("hashchange",openSettings);
+  if (/NamVibeAndroid\//.test(navigator.userAgent)) {
+    info.textContent = 'Manage your Android call alerts.';
+    if (/NamVibeAndroid\/1\.0\.[2-9]/.test(navigator.userAgent)) {
+      const link=document.createElement('a');link.href='/app/call-alerts';link.textContent='Open app alert settings';link.className='btn btn--outline';info.after(link);
+    } else info.textContent = 'Long-press the NamVibe app icon and choose Call alerts.';
+    return;
+  }
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (apple && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {

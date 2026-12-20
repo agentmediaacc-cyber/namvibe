@@ -1,0 +1,6 @@
+{% from 'ads/_campaign_story.html' import story_card %}
+<section class="nv-camp-story-section nv-camp-story-feature" aria-label="Pink Friday music video">
+  <header class="nv-camp-story-heading"><h2>Pink Friday music video</h2><span>Tap to watch</span></header>
+  {{ story_card(true, feature=true) }}
+</section>
+{% include 'ads/_campaign_story_viewer.html' %}

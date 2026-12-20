@@ -21,7 +21,8 @@
       <span class="composer__name">{{ cu.first_name if cu else '' }}</span>
     </div>
 
-    <textarea class="composer__textarea" id="composer-content" aria-label="Post caption" placeholder="What’s on your mind?" rows="2" data-testid="composer-textarea"></textarea>
+    {% if selected_region %}<p class="nv-portrait-hint">Sharing with {{ selected_region.name }}? Keep #{{ selected_region.tag }} in your caption and choose Public to appear in the regional discussion.</p>{% endif %}
+    <textarea class="composer__textarea" id="composer-content" aria-label="Post caption" placeholder="What’s on your mind?" rows="2" data-testid="composer-textarea">{{ reuse_caption|default('') }}</textarea>
 
     <div class="nv-compose-creative">
       <button type="button" data-creative="emoji">☺ Emoji</button>
@@ -39,6 +40,7 @@
       <canvas id="nv-card-preview" width="1080" height="1080" aria-label="Text card preview"></canvas>
       <button type="button" id="nv-card-add">Add text card to post</button>
     </details>
+    <p class="nv-portrait-hint">Photos and videos appear in portrait frames. Wide media fits without cropping.</p>
     <div id="media-preview" class="post-stage" data-testid="media-preview" hidden></div>
     <div id="post-strip" class="post-strip" aria-label="Selected media"></div>
     <div id="post-tools" class="post-tools" hidden>
@@ -99,9 +101,9 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/posts.js?v=composer-dec08"></script>
-<script src="/static/js/photo-editor.js?v=studio20261208r4"></script>
-<script src="/static/js/post-composer.js?v=creative6"></script>
+<script src="/static/js/posts.js?v=photo17a"></script>
+<script src="/static/js/photo-editor.js?v=clarity20261217a"></script>
+<script src="/static/js/post-composer.js?v=portrait17"></script>
 <script>
 window.currentUserId = {{ session.get('user_id')|tojson }};
 window.csrfToken = '{{ csrf_token() }}';

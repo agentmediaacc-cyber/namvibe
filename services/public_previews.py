@@ -35,7 +35,7 @@ def _cache(key, photo=None):
 
 def public_preview(path):
     # Object names are immutable. Share between workers, never between buckets.
-    source = (os.getenv('SUPABASE_URL',''),PROFILE_BUCKET,path)
+    source = ('clarity-v2',os.getenv('SUPABASE_URL',''),PROFILE_BUCKET,path)
     key = sha256(repr(source).encode()).hexdigest()
     hit = _cache(key)
     if hit:
@@ -71,7 +71,7 @@ def compact_photo(path):
     """Use a smaller mobile rendition while retaining the original for detail pages."""
     from io import BytesIO
     from PIL import Image
-    key = sha256(repr(('compact-v1',os.getenv('SUPABASE_URL',''),PROFILE_BUCKET,path)).encode()).hexdigest()
+    key = sha256(repr(('compact-v2',os.getenv('SUPABASE_URL',''),PROFILE_BUCKET,path)).encode()).hexdigest()
     hit = _cache(key)
     if hit:
         return hit
@@ -80,9 +80,9 @@ def compact_photo(path):
         return image
     try:
         with Image.open(BytesIO(image)) as original:
-            original.thumbnail((640,960),Image.Resampling.LANCZOS)
+            original.thumbnail((800,1200),Image.Resampling.LANCZOS)
             buf = BytesIO()
-            original.save(buf,'WEBP',quality=64,method=3)
+            original.save(buf,'WEBP',quality=82,method=3)
             small = min((image,buf.getvalue()),key=len)
         _cache(key,small)
         return small

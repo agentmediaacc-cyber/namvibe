@@ -124,6 +124,51 @@ def create_bulk_notifications(conn, user_ids, ntype, title, message=None,
     return ids
 
 
+def call_reference_sql(alias="n"):
+    """A legacy UUID or arbitrary string must never be cast to a call ID."""
+    ref = f"coalesce({alias}.reference_id_value, {alias}.reference_id_legacy)"
+    return f"CASE WHEN {alias}.reference_type='call' AND {ref} ~ '^[0-9]{{1,18}}$' THEN ({ref})::bigint END"
+
+
+def notification_visibility(alias="n"):
+    """Keep real missed calls and pending invitations, not transient call events.
+    This is a read filter: historic notifications are preserved in storage.
+    """
+    ref=call_reference_sql(alias)
+    return f"""(
+        {alias}.type NOT IN ('call_accepted','call_rejected','call_ended')
+        AND ({alias}.type <> 'incoming_call' OR EXISTS (
+            SELECT 1 FROM calls ac JOIN call_members cm ON cm.call_id=ac.id
+            WHERE ac.id=({ref}) AND cm.user_id={alias}.user_id
+              AND cm.role='callee' AND cm.join_status='pending'
+              AND ac.status IN ('ringing','ongoing')
+              AND ac.created_at > NOW() - interval '60 seconds'
+              AND NOT EXISTS (SELECT 1 FROM profile_blocked b
+                 WHERE (b.blocker_id=cm.user_id AND b.blocked_id=ac.caller_id)
+                    OR (b.blocker_id=ac.caller_id AND b.blocked_id=cm.user_id))
+        ))
+        AND NOT ({alias}.type='message' AND COALESCE({alias}.message,'') ~ '^📞 (voice|video|group) call · /calls/active/[0-9]{{1,18}}$'
+            AND EXISTS (SELECT 1 FROM calls c JOIN call_members cm ON cm.call_id=c.id
+                        WHERE c.id=(substring({alias}.message from '/calls/active/([0-9]{{1,18}})$'))::bigint
+                        AND cm.user_id={alias}.user_id AND c.caller_id={alias}.actor_id))
+    )"""
+
+
+def present_call_notification(row):
+    if row.get("type") not in ("incoming_call","missed_call"):
+        return row
+    label={"voice":"audio","video":"video","group":"group"}.get(row.get("call_type"))
+    prefix="Incoming" if row["type"]=="incoming_call" else "Missed"
+    if label:
+        row["title"]=f"{prefix} {label} call"
+    elif not (row.get("title") or "").startswith(prefix):
+        row["title"]=f"{prefix} call"
+    row["message"]=None
+    if row["type"]=="missed_call":
+        row["link_url"]="/calls/history?filter=missed"
+    return row
+
+
 def get_user_notifications(conn, user_id, limit=50, offset=0):
     with conn.cursor() as cur:
         cur.execute("""
@@ -135,7 +180,7 @@ def get_user_notifications(conn, user_id, limit=50, offset=0):
                    u.username AS actor_username, u.avatar AS actor_avatar
             FROM notifications n
             LEFT JOIN users u ON u.id = n.actor_id
-            WHERE n.user_id = %s
+            WHERE n.user_id = %s AND """ + notification_visibility("n") + """
             ORDER BY n.created_at DESC
             LIMIT %s OFFSET %s
         """, (user_id, limit, offset))
@@ -144,15 +189,23 @@ def get_user_notifications(conn, user_id, limit=50, offset=0):
                 "is_read", "link_url", "created_at",
                 "actor_id", "reference_type", "reference_id",
                 "actor_username", "actor_avatar"]
-        return [dict(zip(cols, r)) for r in rows]
+        notices = [dict(zip(cols, r)) for r in rows]
+        for notice in notices:
+            message = notice.get("message") or ""
+            for kind, label in (("voice", "Audio"), ("video", "Video"), ("group", "Group")):
+                prefix = f"📞 {kind} call · /calls/active/"
+                if notice.get("type") == "message" and message.startswith(prefix) and message[len(prefix):].isdigit():
+                    notice["message"] = f"{label} call invitation"
+                    break
+        return notices
 
 
 def get_unread_count(conn, user_id):
     with conn.cursor() as cur:
         cur.execute("""
-            SELECT COUNT(*) FROM notifications
-            WHERE user_id = %s AND is_read = FALSE
-        """, (user_id,))
+            SELECT COUNT(*) FROM notifications n
+            WHERE n.user_id = %s AND n.is_read = FALSE AND """ + notification_visibility("n"),
+            (user_id,))
         row = cur.fetchone()
         return row[0] if row else 0
 
@@ -212,7 +265,7 @@ _ACTIVITY_TYPES = {
 def activity_page(conn, uid, category, query, limit, offset, before):
     """Read the badge and one filtered page from the same database snapshot."""
     params = {"uid": uid, "size": limit + 1, "offset": offset}
-    conditions = ["n.user_id = %(uid)s"]
+    conditions = ["n.user_id = %(uid)s", notification_visibility("n")]
     if category == "unread":
         conditions.append("NOT n.is_read")
     elif category in _ACTIVITY_TYPES:
@@ -226,17 +279,19 @@ def activity_page(conn, uid, category, query, limit, offset, before):
                             WHERE user_id=%(uid)s AND id=%(before)s)""")
         params["before"] = before
     sql = """
-        SELECT (SELECT count(*) FROM notifications WHERE user_id=%(uid)s AND NOT is_read),
+        SELECT (SELECT count(*) FROM notifications n0 WHERE n0.user_id=%(uid)s AND NOT n0.is_read AND """ + notification_visibility("n0") + """),
                coalesce(json_agg(page ORDER BY page.created_at DESC,page.id DESC),'[]'::json)
         FROM (
             SELECT n.id,n.user_id,n.type,n.title,n.message,n.is_read,n.link_url,n.created_at,
                    n.actor_id,n.reference_type,
                    coalesce(n.reference_id_value,n.reference_id::text,n.reference_id_legacy) AS reference_id,
-                   u.username AS actor_username,u.avatar AS actor_avatar
+                   u.username AS actor_username,u.avatar AS actor_avatar,u.first_name AS actor_first_name,
+                   call_ref.call_type
               FROM notifications n LEFT JOIN users u ON u.id=n.actor_id
+              LEFT JOIN calls call_ref ON call_ref.id=(""" + call_reference_sql("n") + """)
              WHERE """ + " AND ".join(conditions) + """
              ORDER BY n.created_at DESC,n.id DESC LIMIT %(size)s OFFSET %(offset)s
         ) page
     """
     unread, rows = conn.execute(sql, params).fetchone()
-    return {"notifications": rows[:limit], "unread": unread, "has_more": len(rows)>limit}
+    return {"notifications": [present_call_notification(row) for row in rows[:limit]], "unread": unread, "has_more": len(rows)>limit}

@@ -10,7 +10,7 @@
     <div class="reel-upload__preview" style="display:block">
       {% for m in reel.media %}
         {% if m.media_type == 'video' %}
-          <video src="{{ m.storage_path }}" controls muted playsinline></video>
+          <video src="{{ m.storage_path }}" controls muted playsinline controlslist="nofullscreen"></video>
         {% endif %}
       {% endfor %}
     </div>

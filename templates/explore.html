@@ -4,7 +4,7 @@
 {% block head_extra %}<link rel="stylesheet" href="/static/css/explore.css?v=1512business1">{% endblock %}
 {% block content %}
 <section class="nv-explore" data-explore>
-<h1>Discover your next vibe</h1><p>Find people, posts and conversations.</p>
+<h1>Discover your next vibe</h1><p>Find people, posts and conversations.</p><p><a href="/namibia">Explore Namibia · all 14 regions →</a> · <a href="/businesses">Local Business Hub →</a></p>
 <form id="explore-search"><label for="explore-q">Search NamVibe</label><div class="nv-explore-search"><input id="explore-q" type="search" maxlength="80" placeholder="Name, topic or hashtag"><button>Search</button></div></form>
 <div class="nv-explore-tabs" aria-label="Search category">{% for key,label in [('posts','Posts'),('people','People'),('hashtags','Hashtags'),('reels','Reels'),('communities','Communities')] %}<button type="button" data-type="{{key}}" aria-pressed="{{ 'true' if key=='posts' else 'false' }}">{{label}}</button>{% endfor %}</div>
 <section id="explore-people" aria-label="People" aria-roledescription="carousel" hidden>

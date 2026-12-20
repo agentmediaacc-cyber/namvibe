@@ -1,0 +1,35 @@
+/* Portrait cards preserve the entire photograph, with a quiet matching backdrop. */
+.nv-photo-tile{position:relative!important;display:block!important;isolation:isolate;overflow:hidden;aspect-ratio:9/16;width:min(100%,430px)!important;max-width:100%;min-width:0;flex:0 0 min(100%,430px);margin-inline:auto;border-radius:12px;background:#19202c}
+.nv-photo-tile::before{content:"";position:absolute;inset:-12%;background:var(--nv-photo-backdrop,linear-gradient(145deg,#283244,#111722)) center/cover;filter:blur(22px) brightness(.66);z-index:-1}
+.nv-photo-tile>img{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;aspect-ratio:auto!important;border-radius:0!important;background:transparent!important;margin:0!important}
+.nv-photo-tile::after{content:"⤢";position:absolute;top:10px;right:10px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:white;background:#10141dcc;font:19px system-ui;pointer-events:none}
+[data-nv-photo-id],[data-nv-profile-photo],img.chat-photo{cursor:zoom-in}
+.nv-photo-tile:focus-within{outline:2px solid #d6356b;outline-offset:-2px}
+.nv-photo-viewer{padding:0;border:0;background:#111319;color:#f7f7fa;position:fixed;inset:0;width:min(100vw,900px);height:min(100dvh,1050px);max-width:100vw;max-height:100dvh;margin:auto;border-radius:18px;box-shadow:0 18px 80px #0008;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;z-index:2147483640}
+.nv-photo-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+.nv-photo-viewer::backdrop{background:#03040ae8}
+.nv-photo-viewer button,.nv-photo-viewer a{color:inherit;font:inherit}
+.nv-pv-header,.nv-pv-actions{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#181b23}
+.nv-pv-header{padding-top:max(10px,env(safe-area-inset-top))}
+.nv-pv-title{min-width:0;flex:1;font-weight:650;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nv-pv-header button,.nv-pv-actions button,.nv-pv-actions a{border:1px solid #ffffff20;background:#252935;color:white;padding:8px 12px;border-radius:12px;min-height:42px;text-decoration:none;display:inline-flex;align-items:center;gap:5px;justify-content:center;cursor:pointer}
+.nv-pv-header button{padding:4px 13px;font-size:21px}
+.nv-pv-actions button[aria-pressed=true]{color:#ff719c;border-color:#ff719c}
+.nv-pv-actions [hidden],.nv-photo-viewer [hidden]{display:none!important}
+.nv-pv-actions{flex-wrap:wrap;justify-content:center;padding-bottom:max(10px,env(safe-area-inset-bottom));font-size:13px}
+.nv-pv-stage{position:relative;overflow:auto;display:flex;align-items:center;justify-content:center;min-height:0;overscroll-behavior:contain;background:#080a0f}
+.nv-pv-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;cursor:zoom-in}
+.nv-pv-stage.zoomed{display:block}
+.nv-pv-stage.zoomed img{max-width:none;max-height:none;width:200%;height:auto;cursor:zoom-out}
+.nv-pv-nav{position:absolute;top:50%;transform:translateY(-50%);border:0;border-radius:50%;background:#20232bcc;color:white;width:40px;height:40px;font-size:25px!important;z-index:1}
+.nv-pv-prev{left:8px}.nv-pv-next{right:8px}
+.nv-pv-stage.zoomed .nv-pv-nav{display:none}
+.nv-pv-status{margin:0;padding:6px 14px;min-height:22px;color:#bebfc9;background:#181b23;font-size:12px;text-align:center}
+.nv-pv-comments{background:#181b23;padding:10px 16px;max-height:32dvh;overflow:auto;border-top:1px solid #ffffff18;font-size:14px}
+.nv-pv-comments h3{font-size:14px;margin:0 0 8px;color:white}
+.nv-pv-comments p{margin:8px 0;overflow-wrap:anywhere;color:#f2f2f6}
+.nv-pv-comments strong{display:block;font-size:12px;color:#b9bdca;margin-bottom:3px}
+.nv-pv-form{display:flex;gap:6px;padding-top:8px}
+.nv-pv-form input{min-width:0;flex:1;border:1px solid #ffffff2a;border-radius:12px;padding:10px;background:#262a34;color:#fff;font-size:16px}
+.nv-pv-form button{border:0;background:#c72e65;color:#fff;border-radius:12px;padding:8px 12px;flex:none}
+@media(max-width:600px){.nv-photo-viewer{margin:0;border-radius:0;width:100vw;height:100dvh}.nv-pv-header,.nv-pv-actions{padding-inline:8px}.nv-pv-actions button,.nv-pv-actions a{flex:1 1 auto;padding:7px 8px}.nv-photo-tile{width:100%!important;flex-basis:100%;border-radius:8px}}

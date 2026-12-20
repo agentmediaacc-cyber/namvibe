@@ -5,3 +5,12 @@
 .nv-incoming-banner .nv-ring-controls [data-ring-action=reject] {background:#a12743;color:#fff}
 .nv-incoming-banner .nv-ring-controls button:disabled {opacity:.6;cursor:wait}
 @media(max-width:420px){.nv-incoming-banner {flex-wrap:wrap}.nv-incoming-banner .nv-ring-controls {flex-basis:100%}.nv-ring-controls button{flex:1}}
+
+.nv-incoming-banner{width:min(calc(100% - 24px),455px);padding:16px;background:linear-gradient(150deg,#1d2b4e,#344077);border:1px solid #6573a6;border-radius:22px;box-shadow:0 16px 50px #111b3d66;gap:12px}
+.nv-ring-avatar{width:56px;height:56px;background:#7665d8;color:white;font-size:22px;box-shadow:0 0 0 5px #ffffff16}.nv-incoming-banner strong{font-size:17px;color:#fff}.nv-incoming-banner small{font-size:13px;color:#dbe1ff;margin-top:4px}.nv-incoming-banner .nv-ring-controls{gap:8px}.nv-incoming-banner .nv-ring-controls button{min-height:48px;padding:0 17px;background:#22c55e;color:#082d17;font-size:14px}.nv-incoming-banner .nv-ring-controls [data-ring-action=reject]{background:#e34357;color:white}.nv-incoming-banner .nv-ring-controls button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:480px){.nv-incoming-banner{flex-wrap:wrap}.nv-incoming-banner .nv-ring-controls{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr}}
+.nv-incoming-banner{width:min(calc(100% - 22px),440px);padding:13px 14px;gap:10px;background:#19243b;border:1px solid #41516e;border-radius:20px;box-shadow:0 12px 32px #12192855}
+.nv-ring-avatar{width:46px;height:46px;box-shadow:none;background:#6954c9}
+.nv-incoming-banner strong{font-size:16px}.nv-incoming-banner small{font-size:12px;margin-top:3px;color:#d3dae9}.nv-incoming-banner .nv-ring-controls button{min-height:44px;font-size:13px;font-weight:720;padding:0 12px}
+.nv-incoming-banner .nv-ring-controls [data-ring-action=accept]{background:#24b86a;color:#062818}.nv-incoming-banner .nv-ring-controls [data-ring-action=reject]{background:#d74a5c}
+@media(max-width:480px){.nv-incoming-banner{gap:9px}.nv-incoming-banner .nv-ring-controls{flex-basis:100%;grid-template-columns:1fr 1fr}}

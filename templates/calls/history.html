@@ -1,84 +1,71 @@
 {% extends 'profile/base_profile.html' %}
 {% from 'profile/partials/_icons.html' import icon %}
-{% block title %}Call History - {{ app_name }}{% endblock %}
-{% block head_extra %}
-  <link rel="stylesheet" href="/static/css/calls.css">
-{% endblock %}
-{% block body_class %}calls-page{% endblock %}
-{% block header_title %}Call History{% endblock %}
+{% block title %}Calls · {{ app_name }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/calls.css?v=history17h">{% endblock %}
+{% block body_class %}calls-page calls-page--history{% endblock %}
+{% block header_title %}Calls{% endblock %}
 {% block content %}
-<div class="call-history" data-testid="call-history-page">
+<div class="call-history call-log" data-testid="call-history-page">
   <script defer src="/static/js/friend-communication.js?v=20261208b"></script>
-  <section class="section-card" id="call-alerts" style="padding:16px;margin:12px 0">
-    <h2 class="call-history__heading">Calls when NamVibe is closed</h2>
-    <p id="push-status" role="status" style="margin:8px 0 12px">Checking notification support…</p>
-    <button hidden type="button" class="btn btn--primary" id="push-test" style="min-height:44px;margin:4px 0">Test in 15 seconds</button>
-    <button hidden type="button" class="btn btn--primary" id="push-toggle" style="min-height:44px">Enable call alerts</button>
-    <details style="margin-top:12px;line-height:1.5">
-      <summary>Alert arrived without sound?</summary>
-      <p>Turn up notification volume and check Do Not Disturb or Focus.</p>
-      <p>Android · Allow notifications for NamVibe in your browser and select Alerting in Android notification settings.</p>
-      <p>iPhone · Add NamVibe to the Home Screen, open it there and enable alerts. In Settings → Notifications → NamVibe, allow Sounds and Lock Screen.</p>
-      <p>The phone controls the sound. A web alert may play only once.</p>
-    </details>
-  </section>
-  <script defer src="/static/js/call-opt-in.js?v=ring23"></script>
-  {% include 'profile/partials/friend_contacts.html' %}
-  {% if missed %}
-  <section class="call-history__section" data-testid="call-missed-section">
-    <h2 class="call-history__heading">Missed calls</h2>
-    {% for m in missed %}
-      <div class="call-row call-row--missed" data-testid="call-missed">
-        <div class="call-row__avatar">
-          {% if m.caller_avatar %}
-            <img src="{{ m.caller_avatar }}" alt="" class="call-row__avatar-img">
-          {% else %}
-            <div class="call-row__avatar-ph">{{ (m.caller_first_name or m.caller_username or '?')[0] }}</div>
-          {% endif %}
-        </div>
-        <div class="call-row__body">
-          <span class="call-row__name">{{ m.caller_first_name or m.caller_username }}</span>
-          <span class="call-row__meta">{{ icon('phone-off',16) }} Missed {{ 'video' if m.call_type == 'video' else 'voice' }} call · {{ m.attempted_at.strftime('%b %d, %H:%M') if m.attempted_at else '' }}</span>
-        </div>
-        <a href="/profile/@{{ m.caller_username }}" class="btn btn--outline btn--small">Profile</a>
-      </div>
-    {% endfor %}
+  <script defer src="/static/js/call-history-edit.js?v=history17h"></script>
+  <div class="nv-history-tools"><button type="button" id="history-select">Select calls</button><button type="button" id="history-clear">Clear all history</button><span id="history-selection" hidden><button type="button" id="history-mark">Select page</button><button type="button" id="history-delete">Delete selected</button><button type="button" id="history-cancel">Cancel</button></span></div>
+  <div class="call-log__toolbar">
+    <nav class="call-log__filters" aria-label="Call history filters">
+      {% for filter,label in [('all','All'),('voice','Audio'),('video','Video'),('missed','Missed')] %}
+      <a href="{{ url_for('call_history_page',filter=filter) }}" {% if filter==call_filter %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <a class="call-log__new" href="{{ url_for('call_history_page',filter=call_filter,new=1,mode=contact_mode) }}#friend-contacts" aria-label="New call">{{ icon('plus',20) }} <span>New call</span></a>
+  </div>
+  {% if contacts_open %}
+  <section class="call-log__contacts" id="friend-contacts" aria-labelledby="friend-contacts-title">
+    <div class="call-log__contacts-title"><h2 id="friend-contacts-title">New call</h2><a href="{{ url_for('call_history_page',filter=call_filter) }}" aria-label="Close contacts">{{ icon('x',20) }}</a></div>
+    <nav class="call-log__contact-tabs" aria-label="Choose call type">
+      {% for mode,label in [('voice','Audio'),('video','Video')] %}<a href="{{ url_for('call_history_page',filter=call_filter,new=1,mode=mode) }}#friend-contacts" {% if mode==contact_mode %}aria-current="page"{% endif %}>{{ icon('video' if mode=='video' else 'phone',16) }} {{ label }}</a>{% endfor %}
+    </nav>
+    {% for id,username,first,last in contacts %}
+    {% set name=((first or '') ~ ' ' ~ (last or ''))|trim or username %}
+    <button class="call-log__contact" type="button" data-friend-call="{{ id }}" data-call-type="{{ contact_mode }}"><span class="call-log__contact-avatar">{{ name[0]|upper }}</span><span>{{ name }}</span>{{ icon('video' if contact_mode=='video' else 'phone',20) }}</button>
+    {% else %}<p class="call-log__empty-copy">No available friends. <a href="/profile/connections">View connections</a></p>{% endfor %}
+    <nav class="call-log__pages" aria-label="Contact pages">{% if contacts_page > 1 %}<a href="{{ url_for('call_history_page',filter=call_filter,new=1,mode=contact_mode,contacts_page=contacts_page-1) }}#friend-contacts">Previous</a>{% endif %}{% if more_contacts %}<a href="{{ url_for('call_history_page',filter=call_filter,new=1,mode=contact_mode,contacts_page=contacts_page+1) }}#friend-contacts">More friends</a>{% endif %}</nav>
   </section>
   {% endif %}
-
-  <section class="call-history__section" data-testid="call-history-section">
-    <h2 class="call-history__heading">Recent calls</h2>
-    {% if history %}
-      {% for h in history %}
-        <div class="call-row" data-testid="call-history-row">
-          <div class="call-row__avatar">
-            {% if h.other_avatar %}
-              <img src="{{ h.other_avatar }}" alt="" class="call-row__avatar-img">
-            {% else %}
-              <div class="call-row__avatar-ph">{{ (h.other_first_name or h.other_username or '?')[0] }}</div>
-            {% endif %}
-          </div>
-          <div class="call-row__body">
-            <span class="call-row__name">{{ h.other_first_name or h.other_username }}</span>
-            <span class="call-row__meta">
-              {{ '→' if h.direction == 'outgoing' else '←' }}
-              {% if h.status == 'ended' %}{{ icon('check-circle',16) }}{% elif h.status == 'missed' %}{{ icon('phone-off',16) }}{% elif h.status == 'rejected' %}{{ icon('x-circle',16) }}{% elif h.status == 'cancelled' %}{{ icon('x',16) }}{% endif %}
-              {{ h.status }} · {{ 'video' if h.call_type == 'video' else 'voice' }}
-              {% if h.duration_ms %}
-                · {{ (h.duration_ms / 1000) | round(0, 'floor') | int // 60 }}m {{ (h.duration_ms / 1000) | round(0, 'floor') | int % 60 }}s
-              {% endif %}
-              · {{ h.created_at.strftime('%b %d, %H:%M') if h.created_at else '' }}
-            </span>
-          </div>
-          {% if h.other_user_id and h.other_username %}<button type="button" class="btn btn--action btn--small" data-friend-call="{{ h.other_user_id }}" data-call-type="{{ 'video' if h.call_type == 'video' else 'voice' }}" data-testid="call-back">Call back</button>{% endif %}
+  <section class="call-history__section call-log__entries" data-testid="call-history-section" aria-label="Recent calls">
+    {% for group in groups %}
+    <h2 class="call-log__date">{{ group.label }}</h2>
+    <div class="call-log__group">
+      {% for h in group.rows %}
+      {% set name=h.other_first_name or h.other_username or 'NamVibe member' %}
+      <article class="call-row call-log__row {% if h.status=='missed' and h.direction=='incoming' %}call-row--missed{% endif %}" data-testid="call-history-row" data-call-id="{{ h.call_id }}">
+        <input type="checkbox" class="nv-history-check" aria-label="Select call" hidden>
+        {% if h.other_username %}<a class="call-log__avatar" href="/profile/@{{ h.other_username }}" aria-label="View {{ name }}'s profile">{% else %}<span class="call-log__avatar">{% endif %}
+          {% if h.other_avatar %}<img src="{{ h.other_avatar }}" alt="" loading="lazy">{% else %}<span>{{ name[0]|upper }}</span>{% endif %}
+        {% if h.other_username %}</a>{% else %}</span>{% endif %}
+        <div class="call-log__identity">
+          <strong>{{ name }}</strong>
+          <span class="call-log__meta"><span class="call-log__type">{{ icon('video' if h.call_type=='video' else 'phone',14) }} {{ h.call_label }}</span><span aria-hidden="true">·</span>{{ h.status_label }}{% if h.duration_label %}<span aria-hidden="true">·</span>{{ h.duration_label }}{% endif %}</span>
         </div>
+        <div class="call-log__right">
+          <time>{{ h.time_label }}</time><details class="nv-history-menu"><summary aria-label="Call options">⋮</summary><button type="button" class="nv-history-one">Delete call</button><button type="button" class="nv-history-select-one">Select call</button></details>
+          {% if h.other_user_id and h.other_username and h.call_type!='group' %}<button class="call-log__dial" type="button" data-friend-call="{{ h.other_user_id }}" data-call-type="{{ h.call_type }}" data-testid="call-back" aria-label="{{ h.call_label }} call {{ name }}">{{ icon('video' if h.call_type=='video' else 'phone',20) }}</button>{% endif %}
+        </div>
+      </article>
       {% endfor %}
+    </div>
     {% else %}
-      <div class="empty-state">
-        <div class="empty-state__icon">{{ icon('phone',28) }}</div>
-        <div class="empty-state__message">No calls yet. Start one from a chat or profile.</div>
-      </div>
-    {% endif %}
+    <div class="call-log__empty">{{ icon('phone',34) }}<strong>{% if call_filter=='missed' %}No missed calls{% elif call_filter=='video' %}No video calls yet{% elif call_filter=='voice' %}No audio calls yet{% else %}No calls yet{% endif %}</strong><span>Start a call with a friend when you're ready.</span><a class="call-log__new" href="{{ url_for('call_history_page',filter=call_filter,new=1,mode='video' if call_filter=='video' else 'voice') }}#friend-contacts">New call</a></div>
+    {% endfor %}
+    {% if page>1 or more_history %}<nav class="call-log__pages" aria-label="History pages">{% if page>1 %}<a href="{{ url_for('call_history_page',filter=call_filter,page=page-1) }}">Newer</a>{% endif %}{% if more_history %}<a href="{{ url_for('call_history_page',filter=call_filter,page=page+1) }}">Older calls</a>{% endif %}</nav>{% endif %}
   </section>
+  <details class="call-log__alert-settings" id="call-alerts">
+    <summary>{{ icon('settings',20) }} Call notification settings <span>›</span></summary>
+    <div class="call-log__alert-body">
+      <p id="push-status" role="status">Checking notification support…</p>
+      <button hidden type="button" class="btn btn--primary" id="push-toggle">Enable call alerts</button>
+      <button hidden type="button" class="btn btn--outline" id="push-test">Test alert</button>
+      <a href="/profile/settings#sounds">Ringtone &amp; sound settings</a>
+    </div>
+  </details>
+  <script defer src="/static/js/call-opt-in.js?v=call17b"></script>
 </div>
 {% endblock %}

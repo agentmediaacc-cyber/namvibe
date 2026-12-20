@@ -59,8 +59,9 @@ def test_cleanup_workers_are_guarded_and_live_cleanup_is_expiry_based():
 
 def test_call_cleanup_only_marks_expired_ringing_calls():
     calls = _read("services/call_service.py")
-    assert "WHERE status = 'ringing' AND created_at < %s" in calls
+    assert "WHERE status = 'ringing' AND created_at <= clock_timestamp()" in calls
     assert "UPDATE calls SET status = 'missed'" in calls
+    assert '_finalize_history(conn, call_id, "missed", 0)' in calls
 
 
 def test_base_schema_preflight_is_explicit_and_non_destructive():

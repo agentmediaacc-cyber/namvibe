@@ -17,10 +17,11 @@ COPY api_routes/ api_routes/
 COPY services/ services/
 COPY scripts/ scripts/
 COPY sql/ sql/
+COPY downloads/android/ downloads/android/
 COPY static/ static/
 COPY templates/ templates/
 USER namvibe
-RUN ffmpeg -version >/dev/null && ffprobe -version >/dev/null \
+RUN test -s downloads/android/NamVibe-1.0.3.apk && ffmpeg -version >/dev/null && ffprobe -version >/dev/null \
     && python -c "import bcrypt, certifi, simple_websocket, supabase, livekit.api, psycopg, flask_socketio" \
     && test -w /app/instance/private && test -f scripts/gunicorn_config.py
 EXPOSE 8080

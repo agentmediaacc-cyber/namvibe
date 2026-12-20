@@ -17,7 +17,10 @@ def install(bp):
             names.append('activity-panel')
         names.extend(['namvibe-player-live', 'home-keys', 'home-discovery'])
         files = [root / 'css' / (name + '.css') for name in names]
-        files.extend([root/'css/social-circle.css', root/'css/pulse.css'])
+        files.extend([root/'css/social-circle.css', root/'css/pulse.css', root/'css/pink.css'])
+        if not member:
+            files.append(root/'css/guest-welcome.css')
+        files.extend([root/'css/portrait-media.css',root/'css/photo-experience.css'])
         if not all(p.is_file() for p in files):
             continue
         css = b'\n'.join(p.read_bytes() for p in files)
@@ -26,7 +29,7 @@ def install(bp):
         paths[member] = '/static/css/nvpack-' + key + '.css?v=' + key
 
     modules = ['js/app', 'js/namvibe-player', 'js/home-social', 'js/member-media-controls',
-               'js/home-discovery', 'js/guest-feed-async']
+               'js/home-discovery', 'js/guest-feed-async', 'js/pink', 'js/photo-experience']
     bundle = b'\n;\n'.join((root/(name+'.js')).read_bytes() for name in modules)
     script_key = sha256(bundle).hexdigest()[:20]
     scripts = (bundle, gzip.compress(bundle, compresslevel=7,mtime=0))

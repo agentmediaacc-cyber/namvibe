@@ -25,7 +25,7 @@
     }
     if (warmVideo) warmVideo.observe(v);
     var card=v.closest('.post-card'), frame=document.createElement('div');
-    frame.className='nv-video-frame'; v.before(frame); frame.append(v);
+    frame.className='nv-video-frame nv-portrait'; v.before(frame); frame.append(v);
     v.controls=false; v.playsInline=true; v.muted=muted; v.loop=true;
     v.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');
     v.disablePictureInPicture=true; v.disableRemotePlayback=true;
@@ -51,14 +51,36 @@
     v.addEventListener('volumechange',function(){sound.textContent=v.muted?'🔇':'🔊';});bar.append(sound);
     var actions=card&&card.querySelector('.post-card__actions');
     if(actions)v.addEventListener('dblclick',function(){var like=actions.querySelector('[onclick*="toggleLike"]');if(like&&!like.classList.contains('post-action--active'))like.click();});
-    var full=button('Full screen','⛶',function(){
-      if(document.fullscreenElement){document.exitFullscreen().catch(function(){});return;}
-      if(frame.requestFullscreen)frame.requestFullscreen().catch(function(){if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();});
-      else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();
+    function closeExpanded(){
+      frame.classList.remove('nv-portrait-expanded');
+      document.documentElement.classList.remove('nv-portrait-watching');
+      full.setAttribute('aria-label','Full screen');full.title='Full screen';
+    }
+    function expandInline(){
+      frame.classList.add('nv-portrait-expanded');
+      document.documentElement.classList.add('nv-portrait-watching');
+      full.setAttribute('aria-label','Exit full screen');full.title='Exit full screen';
+    }
+    var orientationLocked=false;
+    var full=button('Full screen','⛶',async function(){
+      if(frame.classList.contains('nv-portrait-expanded')){closeExpanded();return;}
+      if(document.fullscreenElement){await document.exitFullscreen().catch(function(){});return;}
+      if(!frame.requestFullscreen){expandInline();return;}
+      try{
+        await frame.requestFullscreen();
+        full.setAttribute('aria-label','Exit full screen');full.title='Exit full screen';
+        if(screen.orientation?.lock){try{await screen.orientation.lock('portrait');orientationLocked=true;}catch(_){}}
+      }catch(_){expandInline();}
     });bar.append(full);
-    v.addEventListener('loadedmetadata',function(){
-      if(v.videoWidth&&v.videoHeight){frame.classList.toggle('nv-portrait',v.videoHeight>v.videoWidth);frame.style.setProperty('--nv-ratio',v.videoWidth+'/'+v.videoHeight);}
-    });
+    p.onFullscreenChange=function(){
+      if(document.fullscreenElement!==frame && !frame.classList.contains('nv-portrait-expanded')){
+        if(orientationLocked){try{screen.orientation.unlock();}catch(_){} orientationLocked=false;}
+        full.setAttribute('aria-label','Full screen');full.title='Full screen';
+      }
+    };
+    frame.addEventListener('keydown',function(e){if(e.key==='Escape'&&frame.classList.contains('nv-portrait-expanded'))closeExpanded();});
+    // Do not switch the layout to the source's dimensions on loadedmetadata.
+    // All source ratios play within the same portrait viewport.
     function clock(t){t=Math.floor(t||0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
     function updateTime(){time.textContent=clock(v.currentTime)+' / '+(Number.isFinite(v.duration)?clock(v.duration):'–:––');seek.style.setProperty('--nv-progress',(Number.isFinite(v.duration)&&v.duration>0?100*v.currentTime/v.duration:0)+'%');}
     v.addEventListener('timeupdate',updateTime);v.addEventListener('loadedmetadata',updateTime);
@@ -84,7 +106,8 @@
     v.addEventListener('pause',function(){frame.classList.remove('nv-playing');});
 
   }
-  function scan(){players.forEach(function(_,v){if(!v.isConnected)players.delete(v);});document.querySelectorAll('[data-feed-video]').forEach(setup);}
+  document.addEventListener('fullscreenchange',function(){players.forEach(function(p){p.onFullscreenChange?.();});});
+  function scan(){players.forEach(function(_,v){if(!v.isConnected){players.delete(v);if(!document.querySelector('.nv-portrait-expanded'))document.documentElement.classList.remove('nv-portrait-watching');}});document.querySelectorAll('[data-feed-video]').forEach(setup);}
   scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
 
 })();

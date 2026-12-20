@@ -27,9 +27,9 @@
       <div class="post-card__media">
         {% for m in post.media %}
           {% if m.media_type == 'image' or m.media_type == 'gif' %}
-            <img src="{{ m.storage_path }}" alt="" class="post-card__img" loading="lazy">
+            <img src="{{ m.storage_path }}" alt="" class="post-card__img" data-nv-photo-id="{{ m.id }}" loading="lazy">
           {% elif m.media_type == 'video' %}
-            <video src="{{ m.storage_path }}" class="post-card__video" controls preload="metadata"></video>
+            <video src="{{ m.storage_path }}" class="post-card__video" controls preload="metadata" playsinline controlslist="nofullscreen"></video>
           {% endif %}
         {% endfor %}
       </div>

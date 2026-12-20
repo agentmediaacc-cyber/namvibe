@@ -123,7 +123,7 @@ def enabled(uid, token):
         return bool(db.execute("SELECT 1 FROM devices WHERE uid=? AND token=?", (uid, fingerprint(token))).fetchone())
 
 
-def _send_device(uid, token, call_id, expires):
+def _send_device(uid, token, call_id, expires, call_type=None):
     # Resolve the current subscription at send time so logout cancels pending tests.
     with storage() as db:
         row = db.execute("SELECT endpoint,p256dh,auth FROM devices WHERE uid=? AND token=?",
@@ -145,6 +145,8 @@ def _send_device(uid, token, call_id, expires):
         return
     payload = {"test": True} if call_id is None else {"call": call_id}
     payload["expires"] = expires
+    if call_id is not None and call_type in ("voice","video","group"):
+        payload["call_type"] = call_type
     topic = "nv-device-test" if call_id is None else "nv-call-" + str(call_id)
     try:
         with ProviderSession() as client:
@@ -165,15 +167,16 @@ def _send_device(uid, token, call_id, expires):
         log.warning("Call notification failed (%s)", type(exc).__name__)
 
 
-def _deliver(uid, call_id, expires):
+def _deliver(uid, call_id, expires, call_type=None):
+    kind_args = (call_type,) if call_type is not None else ()
     with storage() as db:
         tokens = db.execute("SELECT token FROM devices WHERE uid=? ORDER BY updated DESC", (uid,)).fetchall()
     if len(tokens) < 2:
         if tokens:
-            _send_device(uid, tokens[0][0], call_id, expires)
+            _send_device(uid, tokens[0][0], call_id, expires, *kind_args)
         return
     # Separate from the dispatch pool so a slow provider cannot stall other devices.
-    jobs = [_devices.submit(_send_device, uid, token, call_id, expires) for (token,) in tokens]
+    jobs = [_devices.submit(_send_device, uid, token, call_id, expires, *kind_args) for (token,) in tokens]
     for job in jobs:
         job.result()
 
@@ -201,14 +204,14 @@ def schedule_test(uid, token):
     return True
 
 
-def notify(uid, call_id):
+def notify(uid, call_id, call_type=None):
     expires = int(time.time()) + 45
     if not _slots.acquire(blocking=False):
         log.warning("Call notification queue full")
         return
     def send():
         try:
-            _deliver(uid, call_id, expires)
+            _deliver(uid, call_id, expires, call_type)
         except Exception as exc:
             log.warning("Call notification unavailable (%s)", type(exc).__name__)
         finally:

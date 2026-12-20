@@ -145,7 +145,7 @@
         player.src = message.attachment_url;
         player.setAttribute('aria-label', 'Voice message');
         body.appendChild(player);
-      } else if(message.message_type==='video'&&message.attachment_url==='/messages/media/'+message.id){const v=document.createElement('video');v.className='chat-photo';v.controls=true;v.playsInline=true;v.preload='none';v.src=message.attachment_url;body.appendChild(v);
+      } else if(message.message_type==='video'&&message.attachment_url==='/messages/media/'+message.id){const v=document.createElement('video');v.className='chat-photo';v.controls=true;v.playsInline=true;v.setAttribute("controlslist","nofullscreen");v.preload='none';v.src=message.attachment_url;body.appendChild(v);
       } else if (message.attachment_url) {
         const link = document.createElement('a');
         link.href = message.attachment_url;

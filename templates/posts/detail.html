@@ -42,9 +42,9 @@
           <div class="post-detail__media">
             {% for m in post.media %}
               {% if m.media_type == 'image' or m.media_type == 'gif' %}
-                <img src="{{ m.media_url or m.storage_path }}" alt="" class="post-detail__media-img" loading="lazy">
+                <img src="{{ m.media_url or m.storage_path }}" alt="" class="post-detail__media-img" data-nv-photo-id="{{ m.id }}" loading="lazy">
               {% elif m.media_type == 'video' %}
-                <video src="{{ m.media_url or m.storage_path }}" class="post-detail__media-video" controls preload="metadata"></video>
+                <video src="{{ m.media_url or m.storage_path }}" class="post-detail__media-video" controls preload="metadata" playsinline controlslist="nofullscreen"></video>
               {% endif %}
             {% endfor %}
           </div>
@@ -122,7 +122,7 @@
 
 {% block scripts %}
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
-<script src="/static/js/posts.js?v=composer-dec08"></script>
+<script src="/static/js/posts.js?v=photo17a"></script>
 <script>
 window.currentUserId = {{ session.get('user_id')|tojson }};
 window.csrfToken = '{{ csrf_token() }}';

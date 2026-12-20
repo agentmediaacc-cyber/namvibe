@@ -306,6 +306,7 @@
     });
     older.onclick = () => fetchNotifs(true);
     notifPanel.addEventListener('click', e => {
+      if (!e.target.closest('.activity-menu')) activityList.querySelectorAll('.activity-menu[open]').forEach(m=>m.open=false);
       if (e.target !== notifPanel) return;
       const box = notifPanel.getBoundingClientRect();
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeNotifs();
@@ -371,32 +372,37 @@
       const kind = /call/.test(n.type) ? 'call' : /message|comment|reply|mention/.test(n.type) ? 'message' : /like|reaction|match/.test(n.type) ? 'like' : /friend|follow/.test(n.type) ? 'follow' : n.type;
       const icon = document.createElement('span');
       icon.className = 'activity-icon';
-      icon.dataset.kind = kind;
+      icon.dataset.kind = kind === 'call' && n.type === 'missed_call' ? 'missed-call' : kind;
       icon.setAttribute('aria-hidden','true');
-      icon.innerHTML = kind === 'call' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 3 3-1 3 5-2 2a14 14 0 0 0 6 6l2-2 5 3-1 3c-.4 2-2 3-4 2C10 19 5 14 3 7c-.5-2 0-3 2-4Z"/></svg>' : notifIcon(kind);
-      item.append(icon);
+      icon.innerHTML = kind === 'call' && n.call_type === 'video' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-4v12l-6-4"/></svg>' : kind === 'call' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 3 3-1 3 5-2 2a14 14 0 0 0 6 6l2-2 5 3-1 3c-.4 2-2 3-4 2C10 19 5 14 3 7c-.5-2 0-3 2-4Z"/></svg>' : notifIcon(kind);
+      const identity = document.createElement('span');
+      identity.className = 'activity-identity';
+      const name = n.actor_first_name || n.actor_username || '';
+      if (name) {
+        const initial = document.createElement('span');
+        initial.className = 'activity-initial';
+        initial.textContent = Array.from(name.trim())[0]?.toUpperCase() || 'N';
+        identity.append(initial);
+      }
+      identity.append(icon);
+      item.append(identity);
       const body = document.createElement('div');
       body.className = 'activity-copy';
       const link = safeNotificationLink(n.type === 'friend_request' ? '/profile/connections?tab=requests' : n.link_url, n.actor_username);
       const title = document.createElement(link ? 'a' : 'strong');
-      title.textContent = n.title;
+      title.textContent = n.type === 'message' && name ? name + ' · New message' :
+        kind === 'call' && name ? name + ' · ' + n.title : n.title;
       if (link) {
         title.href = link;
         title.onclick = () => { if (!n.is_read) mutateActivity(n.id + '/read', 'POST', true); };
       }
       body.append(title);
-      if (n.message && n.message !== n.title) {
+      if (kind !== "call" && n.message && n.message !== n.title) {
         const preview = document.createElement('p');
         preview.textContent = n.message;
         body.append(preview);
       }
       const meta = document.createElement('small');
-      if (n.actor_username) {
-        const actor = document.createElement('a');
-        actor.href = '/profile/@' + encodeURIComponent(n.actor_username);
-        actor.textContent = '@' + n.actor_username;
-        meta.append(actor, ' · ');
-      }
       const stamp = document.createElement('time');
       stamp.dateTime = n.created_at;
       stamp.title = new Date(n.created_at).toLocaleString();
@@ -404,6 +410,20 @@
       meta.append(stamp);
       body.append(meta);
       item.append(body);
+      const menu = document.createElement('details');
+      menu.className = 'activity-menu';
+      const summary = document.createElement('summary');
+      summary.textContent = '⋯';
+      summary.setAttribute('aria-label','Notification options');
+      menu.append(summary);
+      menu.addEventListener('toggle', () => {
+        if (menu.open) {
+          activityList.querySelectorAll('.activity-menu[open]').forEach(other=>{if(other!==menu) other.open=false;});
+          const bounds = notifPanel.getBoundingClientRect(), anchor = summary.getBoundingClientRect();
+          const header = notifPanel.querySelector('.activity-topbar')?.getBoundingClientRect();
+          menu.classList.toggle('menu-up', bounds.bottom - anchor.bottom < 108 && anchor.top - (header?.bottom || bounds.top) >= 108);
+        }
+      });
       const actions = document.createElement('div');
       actions.className = 'activity-actions';
       const action = (label, path, method, glyph) => {
@@ -411,12 +431,14 @@
         button.title = label;
         button.setAttribute('aria-label',label);
         button.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="' + glyph + '"/></svg>';
-        button.onclick = () => mutateActivity(path, method);
+        button.append(document.createTextNode(label));
+        button.onclick = () => { menu.open=false; mutateActivity(path, method); };
         actions.append(button);
       };
       if (!n.is_read) action('Mark as read', n.id + '/read', 'POST', 'm5 12 4 4 10-10');
       action('Delete notification', n.id, 'DELETE', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7');
-      item.append(actions);
+      menu.append(actions);
+      item.append(menu);
       activityList.append(item);
     }
   }

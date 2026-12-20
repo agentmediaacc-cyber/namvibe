@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Namibia, One Vibe · NamVibe official music video</title>
+<meta name="description" content="Watch and download NamVibe’s official music video, celebrating all 14 regions of Namibia.">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="NamVibe — One Namibia, One Vibe">
+<meta property="og:description" content="The official NamVibe music video. Watch, download and share the vibe.">
+<meta property="og:url" content="{{ canonical_url }}">
+<meta property="og:image" content="{{ canonical_url }}/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="{{ canonical_url }}">
+<link rel="icon" href="/static/nv192.png">
+<link rel="stylesheet" href="/static/css/marketing-video.css?v=one-namibia1">
+<script defer src="/static/js/marketing-video.js?v=one-namibia1"></script>
+</head><body class="nv-music-page">
+<header class="nv-music-nav"><a href="/" class="nv-music-brand"><img src="/static/nv192.png" width="36" height="36" alt="">NamVibe</a><a href="/spotlight">Spotlight</a><a href="/download/android" class="nv-music-nav-app">Get the app</a></header>
+<main class="nv-music-shell">
+  <div class="nv-music-layout">
+    <figure class="nv-music-screen">
+      <video id="official-music-video" controls playsinline preload="none" poster="{{ url_for('marketing_video_bp.cover') }}" aria-label="One Namibia, One Vibe official NamVibe music video" width="720" height="1280">
+        <source src="{{ url_for('marketing_video_bp.watch') }}" type="video/mp4">
+        Your browser cannot play this video. <a href="{{ url_for('marketing_video_bp.download') }}">Download the MP4 instead.</a>
+      </video>
+      <figcaption>3:02 · Portrait music video</figcaption>
+    </figure>
+    <section class="nv-music-detail">
+      <p class="nv-music-label">Official NamVibe campaign</p>
+      <h1>One Namibia.<br>One Vibe.</h1>
+      <p class="nv-music-intro">From Windhoek to the Kavango and beyond. Fourteen regions, countless stories, one community. Watch our anthem and share the vibe with your people.</p>
+      <div class="nv-music-actions">
+        <a class="nv-music-button primary" href="{{ url_for('marketing_video_bp.download') }}" download>Download HD video <small>MP4 · {{ size_mb }} MB</small></a>
+        <button class="nv-music-button secondary" id="nv-music-share" type="button">Share video</button>
+      </div>
+      <div class="nv-music-link"><label for="nv-campaign-link">Shareable link</label><input id="nv-campaign-link" readonly value="{{ canonical_url }}" type="url"></div>
+      <p id="nv-music-status" role="status" aria-live="polite" class="nv-music-status"></p>
+      <div class="nv-music-divider"></div>
+      <h2>Find your vibe</h2>
+      <div class="nv-music-features"><span>Photos &amp; reels</span><span>Friends &amp; calls</span><span>Omulongo &amp; games</span><span>Pink Friday</span><span>Communities</span><span>Dating · 18+</span></div>
+      <a class="nv-music-button join" href="/auth/register">Join NamVibe for free</a>
+      <a class="nv-music-app-link" href="/download/android">Download the Android app →</a>
+    </section>
+  </div>
+  <section class="nv-music-credits">
+    <h2>Photo and music credits</h2>
+    <p>Documentary location photos and cultural scenes are credited to their original photographers. Illustrative people and product previews are not endorsements by the people or locations shown.</p>
+    <details><summary>View full photograph credits and licenses</summary><pre>{{ credit_text }}</pre></details>
+    <a href="{{ url_for('marketing_video_bp.credits') }}" download>Download photo credits</a>
+  </section>
+</main>
+</body></html>

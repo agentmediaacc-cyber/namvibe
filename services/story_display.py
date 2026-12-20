@@ -31,11 +31,11 @@ def screen_photo(object_path):
                 return None
             if picture.width * picture.height > 20000000:
                 return None
-            picture.draft("RGB", (900, 1280))
+            picture.draft("RGB", (1080, 1600))
             picture.thumbnail((900, 1280), Image.Resampling.LANCZOS)
             photo = ImageOps.exif_transpose(picture)
             output = BytesIO()
-            photo.save(output, "WEBP", quality=73, method=3, exif=b"")
+            photo.save(output, "WEBP", quality=84, method=3, exif=b"")
             encoded = output.getvalue()
     except (StorageUnavailable, OSError, ValueError, Image.DecompressionBombError, KeyError):
         return None

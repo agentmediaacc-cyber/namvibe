@@ -112,8 +112,8 @@
         var video = item.media_type === 'video';
         var element = document.createElement(video ? 'video' : 'img');
         element.className = video ? 'post-card__video' : 'post-card__img';
-        element.src = item.media_url || item.storage_path;
-        if (video) { element.controls = true; element.playsInline = true; element.preload = 'metadata'; }
+        element.src = item.media_url || item.storage_path; if(!video && item.id) element.dataset.nvPhotoId=item.id;
+        if (video) { element.controls = true; element.playsInline = true; element.setAttribute('controlslist','nofullscreen'); element.preload = 'metadata'; }
         else { element.loading = 'lazy'; element.alt = ''; }
         gallery.appendChild(element);
       });

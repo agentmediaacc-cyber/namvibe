@@ -22,6 +22,18 @@ def set_type(conn, uid, kind, name):
     if old == (kind, name):
         return
     if old[0] == "business":
+        from services.business_orders import identity_changed
+        identity_changed(conn,uid)
+        conn.execute("UPDATE business_customer_requests SET owner_visible=false,state=CASE WHEN state IN ('pending','accepted') THEN 'cancelled' ELSE state END,updated_at=NOW() WHERE business_id IN (SELECT id FROM business_directory WHERE user_id=%s)",(uid,))
+        conn.execute("DELETE FROM business_saved_items WHERE item_id IN (SELECT c.id FROM business_catalog c JOIN business_directory d ON d.id=c.business_id WHERE d.user_id=%s)",(uid,))
+        conn.execute("DELETE FROM business_cart_items WHERE item_id IN (SELECT c.id FROM business_catalog c JOIN business_directory d ON d.id=c.business_id WHERE d.user_id=%s)",(uid,))
+        conn.execute("UPDATE business_directory SET accept_requests=false WHERE user_id=%s",(uid,))
+        conn.execute("UPDATE business_catalog_photos SET state='withdrawn',image_bytes=NULL,updated_at=NOW() WHERE item_id IN (SELECT c.id FROM business_catalog c JOIN business_directory d ON d.id=c.business_id WHERE d.user_id=%s) AND state IN ('pending','published')",(uid,))
+        conn.execute("UPDATE business_customer_reviews SET state='withdrawn',updated_at=NOW() WHERE business_id IN (SELECT id FROM business_directory WHERE user_id=%s)",(uid,))
+        conn.execute("UPDATE business_promotions SET state='withdrawn',updated_at=NOW() WHERE business_id IN (SELECT id FROM business_directory WHERE user_id=%s) AND state IN ('pending','published')",(uid,))
+        conn.execute("DELETE FROM business_daily_engagement WHERE business_id IN (SELECT id FROM business_directory WHERE user_id=%s)",(uid,))
+        conn.execute("UPDATE business_catalog SET state='withdrawn',updated_at=NOW() WHERE business_id IN (SELECT id FROM business_directory WHERE user_id=%s) AND state IN ('pending','published')",(uid,))
+        conn.execute("UPDATE business_directory SET state='withdrawn',updated_at=NOW() WHERE user_id=%s AND state IN ('pending','published')",(uid,))
         # A reviewed logo belongs to the name it was submitted under.
         conn.execute("""UPDATE users SET avatar=NULL WHERE id=%s AND avatar IN (
             SELECT '/profile/photo/' || id::text FROM profile_media WHERE user_id=%s AND business_logo)""",(uid,uid))

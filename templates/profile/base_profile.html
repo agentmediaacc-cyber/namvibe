@@ -17,7 +17,7 @@
 
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">
-<script defer src="/static/js/member-media-controls.js"></script></head>
+<script defer src="/static/js/member-media-controls.js"></script><link rel="stylesheet" href="/static/css/portrait-media.css?v=portrait17"><link rel="stylesheet" href="/static/css/photo-experience.css?v=photo17a"><script defer src="/static/js/photo-experience.js?v=photo17a"></script></head>
 <body data-call-user="{{ session.get('user_id', '') }}" class="profile-page {% block body_class %}{% endblock %}">
 
   {% from 'profile/partials/_icons.html' import icon %}

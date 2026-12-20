@@ -2,11 +2,12 @@
 {% from 'profile/partials/_icons.html' import icon %}
 {% block title %}Incoming Call - {{ app_name }}{% endblock %}
 {% block head_extra %}
-  <script src="/static/js/calls.js?v=joined21" onerror="document.documentElement.dataset.callLoadFailed='1'"></script>
-  <link rel="stylesheet" href="/static/css/calls.css?v=social2">
+  <script src="/static/js/calls.js?v=signal17d" onerror="document.documentElement.dataset.callLoadFailed='1'"></script>
+  <link rel="stylesheet" href="/static/css/calls.css?v=signal17d">
 {% endblock %}
-{% block body_class %}calls-page{% endblock %}
-{% block header_title %}Incoming Call{% endblock %}
+{% block body_class %}calls-page calls-page--incoming{% endblock %}
+{% block header_title %}Incoming call{% endblock %}
+{% block member_navigation %}{% endblock %}
 {% block content %}
 <div role="alert" id="call-load-error" hidden>Call controls could not load. <a href="{{ request.path }}">Retry</a></div>
 <script>
@@ -15,6 +16,7 @@ if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
 <div class="call-incoming" data-testid="call-incoming-page">
   {% if call %}
     {% set caller = call.members | selectattr('user_id', 'eq', call.caller_id) | first %}
+    <span class="nv-call-brand">NamVibe · Incoming call</span>
     <div class="call-avatar call-avatar--large">
       {% if caller and caller.avatar %}
         <img src="{{ caller.avatar }}" alt="" class="call-avatar__img">
@@ -23,8 +25,9 @@ if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
       {% endif %}
     </div>
     <h2 class="call-incoming__name">{{ caller.first_name or caller.username if caller else 'Call' }}</h2>
-    <p class="call-incoming__meta">{{ 'Video call' if call.call_type == 'video' else 'Voice call' }}<br>
-      <span class="call-incoming__ring" data-testid="call-ringing">Incoming call</span>
+    {% if caller %}<span class="nv-call-handle">@{{ caller.username }}</span>{% endif %}
+    <small class="nv-call-location">Location not shared</small>
+    <p class="call-incoming__meta"><span class="call-incoming__ring" data-testid="call-ringing">{{ 'Incoming video call' if call.call_type == 'video' else 'Incoming group call' if call.call_type == 'group' else 'Incoming audio call' }}</span>
     </p>
 
     <div class="call-incoming__actions" data-testid="call-incoming-actions">
@@ -33,7 +36,7 @@ if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
         <span class="call-button__label">Decline</span>
       </button>
       <button class="call-button call-button--accept" onclick="window.answerCall({{ call.id }}, 'accept')" data-testid="call-accept">
-        <span class="call-button__icon">{{ icon('phone',22) }}</span>
+        <span class="call-button__icon">{{ icon('video' if call.call_type=='video' else 'phone',22) }}</span>
         <span class="call-button__label">Accept</span>
       </button>
     </div>

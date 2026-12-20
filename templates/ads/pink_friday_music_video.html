@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pink Friday · Keep it or pop it! · NamVibe lyric video</title>
+<meta name="description" content="Watch, sing along and download the official NamVibe Pink Friday lyric video.">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="Pink Friday · Keep it or pop it!">
+<meta property="og:description" content="NamVibe Pink Friday — watch and share the official lyric video.">
+<meta property="og:url" content="{{ canonical_url }}">
+<meta property="og:image" content="{{ canonical_url }}/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="{{ canonical_url }}">
+<link rel="icon" href="/static/nv192.png">
+<link rel="stylesheet" href="/static/css/marketing-video.css?v=pinkfriday2">
+<script defer src="/static/js/marketing-video.js?v=pinkfriday2"></script>
+</head><body class="nv-music-page nv-music-pink">
+<header class="nv-music-nav"><a href="/" class="nv-music-brand"><img src="/static/nv192.png" width="36" height="36" alt="">NamVibe</a><a href="/pink-friday">Pink Friday</a><a href="/download/android" class="nv-music-nav-app">Get the app</a></header>
+<main class="nv-music-shell">
+  <div class="nv-music-layout">
+    <figure class="nv-music-screen">
+      <video id="official-music-video" controls playsinline preload="none" poster="{{ url_for('pink_friday_video_bp.pink_cover') }}" aria-label="Pink Friday official lyric video" width="720" height="1280">
+        <source src="{{ url_for('pink_friday_video_bp.pink_watch') }}" type="video/mp4">
+        Your browser cannot play this video. <a href="{{ url_for('pink_friday_video_bp.pink_download_mobile') }}">Download the MP4 instead.</a>
+      </video>
+      <figcaption>3:37 · Portrait · Sing-along lyrics</figcaption>
+    </figure>
+    <section class="nv-music-detail">
+      <p class="nv-music-label">Official Pink Friday anthem · 18+</p>
+      <h1>Pink Friday.<br><em>Keep it or pop it!</em></h1>
+      <p class="nv-music-intro">Fourteen regions, one vibe. Dance, sing along, and let your heart decide. Watch the Pink Friday lyric video and share it with your friends.</p>
+      <div class="nv-pink-downloads">
+        <a class="nv-music-button primary" href="{{ url_for('pink_friday_video_bp.pink_download_mobile') }}" download>Download mobile video <small>MP4 · {{ mobile_mb }} MB</small></a>
+        {% if full_mb is not none %}<a class="nv-music-button secondary" href="{{ url_for('pink_friday_video_bp.pink_download') }}" download>Download Full HD <small>MP4 · {{ full_mb }} MB</small></a>{% endif %}
+        <button class="nv-music-button secondary" id="nv-music-share" data-share-title="Pink Friday · Keep it or pop it!" data-share-text="Watch NamVibe’s official Pink Friday lyric video" type="button">Share video</button>
+      </div>
+      <div class="nv-music-link"><label for="nv-campaign-link">Shareable link</label><input id="nv-campaign-link" readonly value="{{ canonical_url }}" type="url"></div>
+      <p id="nv-music-status" role="status" aria-live="polite" class="nv-music-status"></p>
+      <div class="nv-music-divider"></div>
+      <h2>Will you keep your balloon?</h2>
+      <div class="nv-music-features"><span>14 regions</span><span>30 matching questions</span><span>Live dating show</span><span>Respect your choice</span></div>
+      <a class="nv-music-button join" href="/pink-friday">Explore Pink Friday</a>
+      <a class="nv-music-app-link" href="/download/android">Download the Android app →</a>
+    </section>
+  </div>
+  <section class="nv-music-credits">
+    <h2>Lyrics &amp; media credits</h2>
+    <p>The video includes timed sing-along lyrics. Stock footage and generated scenes are illustrative, not actual contestants or endorsements.</p>
+    <p><a href="{{ url_for('pink_friday_video_bp.pink_lyrics') }}" download>Download timed lyrics (SRT)</a></p>
+    <details><summary>View full media credits</summary><pre>{{ credit_text }}</pre></details>
+    <a href="{{ url_for('pink_friday_video_bp.pink_credits') }}" download>Download credits</a>
+  </section>
+</main>
+</body></html>

@@ -11,12 +11,13 @@
     <input type="hidden" name="action" value="type">
     {% include 'profile/partials/account_choice.html' %}
     <p>A business name appears on your profile and in Explore. Business accounts do not receive a verification badge or staff privileges by signing up.</p>
-    {% if kind == 'business' %}<p>Changing the business name or switching to Personal withdraws your logos from display and review.</p>{% endif %}
+    {% if kind == 'business' %}<p>Changing the business name or switching to Personal withdraws your logos, business listing and catalog entries from display and review.</p>{% endif %}
     <button type="submit">Save account type</button>
   </form>
   {% if kind == 'business' %}
   <section class="account-panel" id="logo">
     <h2>Business logo</h2>
+    <p><a href="/businesses/manage">Manage Local Business Hub →</a></p>
     <strong>{{ business_name }}</strong>
     {% if logo %}
     <div class="logo-detail"><img src="/profile/photo/{{ logo[0] }}" alt="Your submitted logo">

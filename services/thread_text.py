@@ -58,7 +58,11 @@ _SQL = _ALLOWED + """
  SELECT i.recipient_id,'message','Message from '||a.uname,
     left(i.content,80)||CASE WHEN length(i.content)>80 THEN '…' ELSE '' END,
     i.sender_id,'message',i.id::text,'bigint','/messages/'||a.uname,now()
- FROM inserted i JOIN allowed a ON a.cid=i.conversation_id RETURNING id
+ FROM inserted i JOIN allowed a ON a.cid=i.conversation_id
+ WHERE NOT EXISTS (SELECT 1 FROM conversation_participants cp
+                   WHERE cp.conversation_id=i.conversation_id AND cp.user_id=i.recipient_id
+                     AND cp.muted_until>now())
+ RETURNING id
 )
 SELECT i.*,(SELECT id FROM notice) AS notice_id FROM inserted i
 UNION ALL

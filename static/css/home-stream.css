@@ -4,3 +4,7 @@
 .home-feed [data-stream-cards]{min-width:0;display:grid;gap:12px}
 .home-feed [data-stream-new]:not([hidden]){position:sticky;bottom:18px;display:block;z-index:2;margin:8px auto;padding:11px 20px;border:0;border-radius:24px;background:#6336a9;color:white;font-weight:700;box-shadow:0 3px 12px #20122e33;cursor:pointer}
 .home-feed [data-stream-status]{display:block;text-align:center;font-size:.85rem}
+
+.home-profile-setup{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px!important;background:#f6f2ff!important;border:1px solid #e6dcfc!important}.home-profile-setup h2{font-size:16px;margin:0 0 4px;color:#342663}.home-profile-setup p{font-size:13px;color:#594d78;margin:0}.home-profile-setup .home-button{min-height:44px;white-space:nowrap}.home-empty .home-button{margin:4px}.home-empty .home-button--quiet{border:1px solid #d0c8e8}
+
+.nv-feed-prefs-link{display:block;text-align:center;font-size:13px;font-weight:650;min-height:44px;padding:12px;color:#6751ac;text-decoration:none}

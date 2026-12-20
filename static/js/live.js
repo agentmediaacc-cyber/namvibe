@@ -216,13 +216,16 @@
       if(isHost) {
         try { device=sessionStorage.getItem('nv-camera-'+streamId);sessionStorage.removeItem('nv-camera-'+streamId); } catch {}
       }
-      const pub=await room.localParticipant.setCameraEnabled(true,device ? {deviceId:{exact:device}} : undefined);
+      let pub;
+      try { pub=await room.localParticipant.setCameraEnabled(true,device ? {deviceId:{exact:device}} : undefined); }
+      catch(err) { if(!device || !['NotFoundError','OverconstrainedError'].includes(err.name))throw err; pub=await room.localParticipant.setCameraEnabled(true); }
+      if(!pub || !pub.track)throw new Error('Camera track not published');
       const el=pub.track.attach();el.muted=true;el.autoplay=true;el.playsInline=true;
       const target=document.getElementById('live-broadcast-video');
       if(target){target.replaceChildren(el);document.getElementById('live-broadcast-placeholder').style.display='none'}
       else{document.querySelector('[data-self-video]')?.remove();el.dataset.selfVideo='';el.className='nv-guest-video';document.querySelector('.pf-videos').prepend(el)}
       videoOff=false;
-    }catch{videoOff=true;showToast('Camera unavailable. Allow access and retry.')}finally{renderCamera()}
+    }catch(err){videoOff=true;showToast('Camera failed: '+(err.name||'Error')+'. Tap Camera to retry.')}finally{renderCamera()}
   }
 
 

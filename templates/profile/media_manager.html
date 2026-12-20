@@ -109,7 +109,7 @@
   .media-capture-row{display:flex;gap:8px;justify-content:center;margin:10px 0}.media-capture-row button{font:inherit;font-size:.85rem;border:1px solid #ccc;border-radius:10px;padding:9px 12px;background:transparent;color:inherit}.media-file-selection{text-align:center;font-size:.85rem;overflow-wrap:anywhere}.upload-zone{padding:1.2rem .8rem}.upload-zone-icon svg{width:26px;height:26px}</style>
 <link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">
 <link rel="stylesheet" href="/static/css/photo-editor.css?v=studio20261208r4">
-<script defer src="/static/js/member-media-controls.js"></script></head>
+<script defer src="/static/js/member-media-controls.js"></script><link rel="stylesheet" href="/static/css/portrait-media.css?v=portrait17"></head>
 <body class="profile-page member-media">
   <header class="site-header" id="siteHeader" role="banner">
     <nav class="nav-bar" id="navBar" role="navigation" aria-label="Main navigation">
@@ -518,8 +518,8 @@
   <script>
     window.__CSRF_TOKEN__ = '{{ csrf_token() }}';
   </script>
-  <script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/photo-editor.js?v=studio20261208r4"></script>
-  <script src="/static/js/profile-media.js?v=studio20261208r4"></script>
+  <script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/photo-editor.js?v=clarity20261217a"></script>
+  <script src="/static/js/profile-media.js?v=portrait17"></script>
 {% include 'profile/partials/member_bottom_nav.html' %}
 {% include 'profile/partials/alert_listener.html' %}</body>
 </html>

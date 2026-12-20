@@ -106,12 +106,25 @@ def _linkify_mentions(text):
 
 
 def _render_content(text):
+    """Render plain captions, profile links, hashtags and credited photo links."""
     if not text:
         return ''
-    html = _linkify_hashtags(text)
-    html = _linkify_mentions(html)
-    html = html.replace('\n', '<br>')
-    return html
+    from html import escape
+    tokens = re.compile(r'(?P<photo>https://www\.namvibe\.com/posts/[0-9]+\?photo=[0-9]+)(?![\w/&=%#])|(?P<hashtag>#\w+)|(?P<mention>@\w+)')
+    pieces = []
+    start = 0
+    for match in tokens.finditer(text):
+        pieces.append(escape(text[start:match.start()]))
+        token = escape(match.group())
+        if match.lastgroup == 'photo':
+            pieces.append(f'<a class="post__photo-credit" href="{token}">View original photo on NamVibe</a>')
+        elif match.lastgroup == 'hashtag':
+            pieces.append(f'<a href="/posts/hashtag/{token[1:]}" class="post__hashtag">{token}</a>')
+        else:
+            pieces.append(f'<a href="/profile/@{token[1:]}" class="post__mention">{token}</a>')
+        start = match.end()
+    pieces.append(escape(text[start:]))
+    return ''.join(pieces).replace('\n', '<br>')
 
 
 def generate_link_preview(url):
@@ -960,8 +973,8 @@ def unlike_comment(conn, user_id, comment_id):
     return {"ok": True}
 
 
-def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, ascending=False):
-    cur = _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, ascending=ascending)
+def _feed_query(conn, viewer_id, where_clause, params, limit=20, offset=0, *, ascending=False, personalize=False):
+    cur = _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, ascending=ascending, personalize=personalize)
     return read_feed_posts(cur)
 
 
@@ -975,8 +988,18 @@ def guest_posts_cursor(conn, limit=6, offset=0, *, exclude_blocked_for=None):
     return _feed_cursor(conn, None, f"({visibility}) AND {HOME_MEMBER_SQL}", params, limit, offset)
 
 
-def _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, *, ascending=False):
+def _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, *, ascending=False, personalize=False):
     order = "ASC" if ascending else "DESC"
+    affinity = ""
+    affinity_params = []
+    if personalize and viewer_id is not None:
+        affinity = """, (CASE WHEN EXISTS(SELECT 1 FROM friends f
+            WHERE f.user_one=LEAST(%s,p.user_id) AND f.user_two=GREATEST(%s,p.user_id)) THEN 4 ELSE 0 END
+            + CASE WHEN EXISTS(SELECT 1 FROM profile_follows f WHERE f.follower_id=%s AND f.following_id=p.user_id) THEN 3 ELSE 0 END
+            + CASE WHEN EXISTS(SELECT 1 FROM post_likes l JOIN posts prior ON prior.id=l.post_id
+                WHERE l.user_id=%s AND prior.user_id=p.user_id AND l.created_at>NOW()-interval '30 days') THEN 2 ELSE 0 END
+            ) AS home_affinity"""
+        affinity_params = [viewer_id]*4
     # Keep the bounded primary feed selection intact, then aggregate each
     # one-to-many source independently before joining it back to those posts.
     # This preserves privacy/order/count semantics while removing the second
@@ -986,7 +1009,7 @@ def _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, *, ascend
             SELECT p.*, u.username, {feed_avatar_sql(guest=viewer_id is None)} AS avatar, u.first_name,
                    (SELECT reaction FROM post_reactions WHERE post_id = p.id AND user_id = %s) AS viewer_reaction,
                    (SELECT 1 FROM post_likes WHERE post_id = p.id AND user_id = %s) AS viewer_liked,
-                   (SELECT 1 FROM saved_posts WHERE post_id = p.id AND user_id = %s) AS viewer_saved
+                   (SELECT 1 FROM saved_posts WHERE post_id = p.id AND user_id = %s) AS viewer_saved{affinity}
             FROM posts p
             JOIN users u ON u.id = p.user_id
             WHERE p.deleted_at IS NULL AND p.is_draft = FALSE AND p.is_archived = FALSE
@@ -1068,7 +1091,7 @@ def _feed_cursor(conn, viewer_id, where_clause, params, limit, offset, *, ascend
         LEFT JOIN viewer_votes vv ON vv.post_id = fp.id
         ORDER BY fp.created_at {order}, fp.id {order}
     """
-    all_params = [viewer_id, viewer_id, viewer_id] + params + [limit, offset, viewer_id]
+    all_params = [viewer_id, viewer_id, viewer_id] + affinity_params + params + [limit, offset, viewer_id]
     cur = conn.cursor()
     try:
         cur.execute(sql, all_params)
@@ -1204,7 +1227,7 @@ def home_stream_page(conn, viewer_id, mode, cursor, newer=False, *, offset=0):
         where = f"({where}) AND (p.created_at, p.id) {comparison} (%s, %s)"
         params += list(cursor)
     where = f"({where}) AND {HOME_MEMBER_SQL}"
-    return _feed_query(conn, viewer_id, where, params, limit=7, offset=offset, ascending=newer)
+    return _feed_query(conn, viewer_id, where, params, limit=7, offset=offset, ascending=newer, personalize=mode not in ("friends", "following"))
 
 
 def following_feed(conn, viewer_id, limit=20, offset=0):

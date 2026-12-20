@@ -9,6 +9,7 @@
 {% if not detail %}
 <header><b>{{'Marketing studio' if editor else 'NamVibe promotions'}}</b><h1>Spotlight</h1>
 <p>{{'Choose a profile to edit its story, select a cover or prepare an advert.' if editor else 'Meet our fictional AI characters. Explore their photos and try a conversation starter. NamVibe manages these profiles and they are unavailable for dating or private chats.'}}</p></header>
+{% if not editor %}<p><a class="cta" href="/campaign/one-namibia">Watch &amp; download the official NamVibe music video →</a></p><p><a class="cta" href="/campaign/pink-friday">Pink Friday · Keep it or pop it! Lyric video →</a></p>{% endif %}
 <section class="cards">{% for p in items %}
 <a class="tile" href="{{root}}/{{p.slug}}"><img src="/static/cast/{{p.id*5+p.cover}}.webp" alt="" loading="lazy">
 <span class="tag">{{('Public' if p.published else 'Paused') if editor else 'AI · Promo'}}</span><div><strong>{{p.name}}, {{p.age}}</strong><span>{{p.job}}</span><span>{{p.town}}</span></div></a>

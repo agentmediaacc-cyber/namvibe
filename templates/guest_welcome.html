@@ -1,38 +1,25 @@
 <section class="nv-intro" aria-label="Welcome to NamVibe">
-  <div class="nv-sky">
-    <svg class="nv-mood" viewBox="0 0 160 170" aria-hidden="true">
+  <div class="nv-horizon">
+    <svg viewBox="0 0 500 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <defs>
-        <radialGradient id="nv-mango" cx=".33" cy=".25" r=".76">
-          <stop stop-color="#fff99e"/><stop offset=".55" stop-color="#ffce34"/><stop offset=".89" stop-color="#ff9227"/><stop offset="1" stop-color="#ef5351"/>
-        </radialGradient>
-        <linearGradient id="nv-lens" x2="0" y2="1"><stop stop-color="#472473"/><stop offset="1" stop-color="#1a0d37"/></linearGradient>
+        <linearGradient id="dusk" x2="1" y2=".55">
+          <stop stop-color="#231255"/><stop offset=".57" stop-color="#7636ba"/><stop offset=".85" stop-color="#ed577a"/><stop offset="1" stop-color="#ffad58"/>
+        </linearGradient>
+        <linearGradient id="sand"><stop stop-color="#ad2870"/><stop offset="1" stop-color="#ff835a"/></linearGradient>
       </defs>
-      <ellipse cx="91" cy="91" rx="85" ry="32" transform="rotate(-27 91 91)" fill="none" stroke="#ffdeff" opacity=".48"/>
-      <g transform="rotate(12 89 88)">
-        <circle cx="89" cy="88" r="53" fill="url(#nv-mango)"/>
-        <path d="M56 56Q66 43 83 43" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
-        <path fill="url(#nv-lens)" d="M35 67Q57 63 82 68L89 70L96 68Q120 63 143 67V74L138 77Q135 99 116 97Q99 97 94 77Q89 74 84 77Q80 97 62 97Q43 98 40 77L35 74Z"/>
-        <path d="M49 81l10-10m-3 16l15-15m33 10l11-11m-3 16l15-15" stroke="#9169df" stroke-width="4"/>
-        <path d="M67 103Q89 111 110 102C104 131 76 132 67 103" fill="#53142c"/>
-        <path d="M78 120Q88 110 100 119Q90 129 78 120" fill="#ff5276"/>
-        <path d="M71 106Q90 111 106 105L102 111Q89 115 75 111" fill="white"/>
-      </g>
-      <g class="nv-pop" transform="rotate(-14 37 38)">
-        <rect x="13" y="18" width="49" height="37" rx="13" fill="#ff397e"/>
-        <path fill="#ff397e" d="M38 52l10 11V51"/>
-        <path fill="white" d="M37 47C14 33 33 23 37 32C43 23 60 33 37 47"/>
-      </g>
-      <path fill="#fff6a2" d="M131 12q1 14 13 15q-12 1-13 15q-2-14-13-15q11-1 13-15M30 108q1 10 10 12q-9 1-10 12q-2-11-11-12q9-2 11-12"/>
-      <g transform="rotate(-12 120 141)">
-        <rect x="95" y="125" width="51" height="32" rx="15" fill="#56edda"/>
-        <path d="M106 151v13l15-13" fill="#56edda"/>
-        <path d="M110 141h21" stroke="#242058" stroke-width="6" stroke-dasharray="0 10" stroke-linecap="round"/>
-      </g>
+      <path fill="url(#dusk)" d="M0 0h500v200H0z"/>
+      <circle cx="406" cy="96" r="70" fill="#ffda88" opacity=".16"/>
+      <circle cx="406" cy="96" r="49" fill="#ffe99c"/>
+      <path fill="url(#sand)" d="M0 181Q206 97 305 112T500 89V200H0Z"/>
+      <path fill="#d93b66" d="M285 164Q453 137 500 89Q456 144 443 177Z"/>
+      <path fill="#822363" d="M0 110Q129 56 308 137T500 141V200H0Z"/>
+      <path fill="#481456" d="M0 166C180 97 263 231 500 125V200H0Z"/>
+      <path fill="#27114b" d="M0 147Q123 110 310 175T500 153V200H0Z"/>
+      <path d="M328 53q7-1 11 5 2-7 11-9m-31 19q5-1 8 3 2-5 7-6" fill="none" stroke="#35114e" stroke-width="2.6" stroke-linecap="round"/>
     </svg>
-    <h2>Hey, Namibia!<br><span>What’s your vibe?</span></h2>
-    <p>Meet friends, share stories<br>or play a round of Omulongo.</p>
-    <a href="/auth/register">Join free ↗</a>
-    <a href="#nv-posts">Browse posts ↓</a>
+    <h1>Find your people<br>in Namibia.</h1>
+    <a href="/auth/register">Join free</a>
+    <a href="/reels">Watch reels</a>
   </div>
   <nav aria-label="Find your vibe">
     <a href="/communities"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2zM15 4a4 4 0 0 1 0 8q8 0 7 9h-4q1-7-5-9 5-4 2-8"/></svg>Groups</a>

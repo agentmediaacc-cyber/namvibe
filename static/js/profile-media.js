@@ -158,7 +158,7 @@
     preview.src = form._previewUrl;
     preview.style.cssText = 'display:block;max-width:100%;max-height:240px;margin:12px auto;object-fit:contain';
     if (preview.tagName === 'IMG') preview.alt = 'Selected photo preview';
-    else { preview.controls = true; preview.preload = 'metadata'; preview.setAttribute('aria-label', 'Selected media preview'); }
+    else { preview.controls = true; if (preview.tagName === 'VIDEO') {preview.playsInline = true; preview.setAttribute('controlslist','nofullscreen');} preview.preload = 'metadata'; preview.setAttribute('aria-label', 'Selected media preview'); }
     wrapper.appendChild(preview);
     var remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'btn btn-secondary'; remove.textContent = 'Remove selection';

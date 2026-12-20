@@ -118,7 +118,8 @@
     avatar.textContent = name.slice(0,1).toUpperCase();
     const info = document.createElement('div');
     const kind = document.createElement('small');
-    kind.textContent = call.call_type === 'video' ? 'Incoming video call' : 'Incoming audio call';
+    kind.textContent = call.call_type === 'video' ? 'Incoming video call' : call.call_type === 'group' ? 'Incoming group call' : 'Incoming audio call';
+    banner.dataset.kind = call.call_type;
     info.append(title, kind);
     const controls = document.createElement('div');
     controls.className = 'nv-ring-controls';

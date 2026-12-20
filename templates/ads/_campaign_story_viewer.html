@@ -1,0 +1,27 @@
+{% from 'profile/partials/_icons.html' import icon %}
+<dialog class="nv-camp-story-viewer" data-nv-campaign-viewer aria-labelledby="nv-campaign-story-title">
+  <div class="nv-camp-story-viewer__inner">
+    <div class="nv-camp-story-viewer__progress" data-nv-story-progress role="progressbar" aria-label="Video playback" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+    <header class="nv-camp-story-viewer__header">
+      <img src="/static/nv192.png" alt="" width="36" height="36">
+      <div><strong id="nv-campaign-story-title" data-nv-story-title></strong><span>NamVibe · Official video</span></div>
+      <button type="button" data-nv-story-close aria-label="Close video" title="Close" autofocus>{{ icon('x',24) }}</button>
+    </header>
+    <div class="nv-camp-story-viewer__stage">
+      <video controls playsinline preload="none" aria-label="Official NamVibe video"></video>
+      <button type="button" class="nv-camp-story-viewer__previous" data-nv-story-step="-1" aria-label="Previous video" title="Previous video" hidden>{{ icon('chevron-left',24) }}</button>
+      <button type="button" class="nv-camp-story-viewer__next" data-nv-story-step="1" aria-label="Next video" title="Next video" hidden>{{ icon('chevron-right',24) }}</button>
+    </div>
+    <div class="nv-camp-story-viewer__caption">
+      <span data-nv-story-lyrics hidden>Sing along · Lyrics on screen</span>
+      <p data-nv-story-caption></p>
+      <div class="nv-camp-story-viewer__actions">
+        <button type="button" data-nv-story-share data-share-page="" data-share-title="" aria-label="Share video">{{ icon('share-2',20) }} Share</button>
+        <a data-nv-story-download download aria-label="Download video">{{ icon('download',20) }} Download</a>
+        <a data-nv-story-page aria-label="Open video page" title="Full video page">{{ icon('external-link',20) }} More</a>
+      </div>
+      <p data-nv-share-status role="status" hidden></p>
+      <p data-nv-story-error role="status" hidden></p>
+    </div>
+  </div>
+</dialog>

@@ -25,6 +25,17 @@ def private(response):
     return response
 
 
+def game_setup_gate(uid, game_name):
+    """Render the authoritative account gate before loading interactive table assets."""
+    with _db() as db:
+        allowed, _, state = feature_access(db, uid)
+    if allowed:
+        return None
+    return render_template("engagement/game_setup.html", game_name=game_name,
+                           setup_path=state.get("next_path") or "/profile/setup",
+                           restricted=state.get("state") == "RESTRICTED")
+
+
 @bp.get("/games/ludo")
 @bp.get("/games/ludo/<code>")
 def table(code=""):
@@ -32,7 +43,8 @@ def table(code=""):
         abort(404)
     if not session.get("user_id"):
         return redirect("/auth/login?next="+request.path)
-    return render_template("engagement/ludo.html",code=code)
+    gate = game_setup_gate(session["user_id"], "Ludo Live")
+    return gate if gate is not None else render_template("engagement/ludo.html",code=code)
 
 
 def can_share(db,uid,members):

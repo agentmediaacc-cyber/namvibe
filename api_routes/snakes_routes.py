@@ -3,7 +3,7 @@ import secrets
 import time
 from flask import Blueprint, abort, redirect, render_template, request, session
 from psycopg.types.json import Jsonb
-from api_routes.ludo_routes import ALPHABET, RECENT, valid, private, can_share
+from api_routes.ludo_routes import ALPHABET, RECENT, valid, private, can_share, game_setup_gate
 from api_routes.profile_routes import _rate_check
 from api_routes.staff_admin_routes import _db
 from services.authz_service import feature_access
@@ -20,7 +20,8 @@ def page(code=""):
         abort(404)
     if not session.get("user_id"):
         return redirect("/auth/login?next="+request.path)
-    return render_template("engagement/snakes.html", code=code, jumps=snakes.JUMPS)
+    gate = game_setup_gate(session["user_id"], "Snakes & Ladders")
+    return gate if gate is not None else render_template("engagement/snakes.html", code=code, jumps=snakes.JUMPS)
 
 
 @bp.errorhandler(snakes.RuleError)

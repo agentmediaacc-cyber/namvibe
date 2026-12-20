@@ -6,9 +6,10 @@ self.addEventListener('push', event => {
   const test = data?.test === true;
   if (!test && (!Number.isSafeInteger(data?.call) || data.call < 1)) return;
   const expired = Date.now() >= data.expires * 1000;
-  const title = test ? 'NamVibe call alert test' : expired ? 'Missed NamVibe call' : 'Incoming NamVibe call';
+  const kind = ({voice:'audio',video:'video',group:'group'})[data?.call_type] || '';
+  const title = test ? 'NamVibe call alert test' : (expired ? 'Missed ' : 'Incoming ') + (kind ? kind + ' call' : 'NamVibe call');
   event.waitUntil(self.registration.showNotification(title, {
-    body: test ? 'Your phone received the test. Tap for sound settings help.' : expired ? 'Tap to see call history.' : 'Tap to answer or decline.',
+    body: test ? 'Your phone received the test. Tap for sound settings help.' : expired ? 'View call history' : 'Tap to open call',
     icon: '/static/nv192.png', tag: test ? 'nv-device-test' : 'call-' + data.call, data, silent: false,
     vibrate: [400, 150, 400, 500, 400, 150, 400], requireInteraction: !test && !expired
   }));

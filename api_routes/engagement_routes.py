@@ -109,13 +109,18 @@ def games():
     if not session.get("user_id"):
         return redirect("/auth/login?next=/games")
     user_id = int(session["user_id"])
+    game_setup = None
     try:
+        from services.authz_service import feature_access
         with _db() as conn:
+            allowed, _, state = feature_access(conn, user_id)
+            if not allowed:
+                game_setup = state.get("next_path") or "/profile/setup"
             data = engagement.get_dashboard(conn, user_id)
     except Exception as exc:
         _app().logger.error("engagement dashboard unavailable: %s", exc)
         data = {"question": None, "answer": None, "public_answers": [], "quiz": None, "quiz_done": False, "streak": None, "challenges": [], "achievements": [], "leaderboard": []}
-    return render_template("engagement/games.html", **data)
+    return render_template("engagement/games.html", game_setup=game_setup, **data)
 
 
 @engagement_bp.post("/games/question/<int:question_id>/answer")

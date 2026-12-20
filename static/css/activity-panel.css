@@ -58,3 +58,44 @@
 #notifPanel #activityMore[hidden],#nvAlertToast[hidden]{display:none!important}
 #nvAlertToast{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:10010;width:max-content;max-width:94vw;background:#292032;color:white;border:1px solid #ffffff35;box-shadow:0 6px 25px #20102530;font:600 14px/1.4 system-ui;border-radius:24px;padding:12px 20px;cursor:pointer}
 @media(max-width:600px){#notifPanel{width:100%;max-height:88dvh}#notifPanel .activity-row{padding:12px 6px 12px 10px;gap:8px}#notifPanel .activity-head h2{font-size:18px}}
+
+.activity-icon[data-kind="missed-call"]{background:#ffe9ec;color:#c22b46}.activity-icon[data-kind="call"]{background:#eeebff;color:#6044ce}.activity-row .activity-copy>a,.activity-row .activity-copy>strong{overflow-wrap:anywhere}
+
+/* Modern activity panel: one sticky toolbar and compact, readable notifications. */
+#notifPanel{width:min(31rem,calc(100vw - 24px));border-radius:22px;--accent:#196a53;max-height:min(84dvh,48rem)}
+#notifPanel .activity-topbar{position:sticky;top:0;z-index:4;background:var(--surface);border-bottom:1px solid var(--line);padding-bottom:4px}
+#notifPanel .activity-head{position:static;padding:14px 15px 9px;align-items:center}
+#notifPanel .activity-head h2{font-size:1.35rem;font-weight:760;letter-spacing:-.035em}
+#notifPanel #nvUnread:not(:empty){display:block;padding:0;margin-top:2px;background:none;color:var(--accent);font-size:12px;font-weight:650}
+#notifPanel .activity-header-actions{display:flex;gap:5px;align-items:center}
+#notifPanel .activity-settings,#notifPanel #notifClose{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit}
+#notifPanel .activity-search-row{display:flex;align-items:center;padding:0 15px;gap:8px}
+#notifPanel .nv-find-activity{display:flex;align-items:center;flex:1;min-width:0;gap:8px;padding:0 11px;border-radius:13px;background:color-mix(in srgb,var(--ink) 4%,var(--surface));border:1px solid var(--line);color:var(--muted)}
+#notifPanel .nv-find-activity svg{flex:none}
+#notifPanel #nvNoticeSearch{padding:11px 0;flex:1;min-width:0;border:0;background:transparent;outline-offset:0;font-size:16px;border-radius:0}
+#notifPanel #notifMarkAllRead{color:var(--accent);font-size:12px;font-weight:700;padding:9px 5px;white-space:nowrap}
+#notifPanel #activityFilters{padding:10px 15px 7px;scrollbar-width:none;gap:6px}
+#notifPanel [data-activity-filter]{padding:8px 13px;font-size:13px;color:var(--muted);background:color-mix(in srgb,currentColor 4%,transparent);border:0;border-radius:20px;white-space:nowrap}
+#notifPanel [data-activity-filter][aria-pressed=true]{color:white;background:#196a53}
+#notifPanel h3{margin:14px 16px 5px;font-size:12px;font-weight:700;letter-spacing:0}
+#notifPanel .activity-row{align-items:center;gap:11px;margin:0 8px;padding:12px 8px;min-height:69px;border-bottom:1px solid var(--line);border-radius:12px}
+#notifPanel .activity-row.is-new{box-shadow:none;background:color-mix(in srgb,#3abf8f 10%,var(--surface))}
+#notifPanel .activity-identity{position:relative;width:46px;height:46px;flex:none;display:grid;place-items:center}
+#notifPanel .activity-initial{display:grid;place-items:center;width:45px;height:45px;border-radius:17px;background:#dcebe5;color:#205b40;font-size:19px;font-weight:750}
+#notifPanel .activity-initial+.activity-icon{position:absolute;bottom:-3px;right:-4px;width:23px;height:23px;border:2px solid var(--surface)}
+#notifPanel .activity-initial+.activity-icon svg{width:13px;height:13px}
+#notifPanel .activity-copy> :first-child{font-size:14px;line-height:1.35;font-weight:650}
+#notifPanel .activity-copy p{font-size:13px;color:var(--muted);line-height:1.35;-webkit-line-clamp:2;margin:4px 0}
+#notifPanel .activity-copy small{font-size:11px;margin-top:4px}
+#notifPanel .is-new .activity-copy small::before{content:'';display:inline-block;width:7px;height:7px;background:#196a53;border-radius:50%;margin-right:5px}
+#notifPanel .activity-menu{position:relative;flex:none}
+#notifPanel .activity-menu summary{display:grid;place-items:center;width:36px;height:44px;list-style:none;cursor:pointer;font-size:24px;border-radius:12px;color:var(--muted)}
+#notifPanel .activity-menu summary::-webkit-details-marker{display:none}
+#notifPanel .activity-menu[open]{z-index:3}
+#notifPanel .activity-actions{position:absolute;right:0;top:100%;width:182px;padding:5px;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 25px #18292032;border-radius:12px}
+#notifPanel .activity-menu.menu-up .activity-actions{top:auto;bottom:100%}
+#notifPanel .activity-actions button{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:8px;width:100%;min-height:42px;height:auto;font-size:13px;text-align:left}
+#notifPanel .activity-actions button:last-child{color:#ad3748}
+@media(max-width:600px){#notifPanel{inset:auto 0 0;width:100%;max-height:94dvh;border-radius:23px 23px 0 0}#notifPanel .activity-head{padding:12px 13px 8px}#notifPanel .activity-row{margin-inline:6px;padding-inline:8px;gap:10px}#notifPanel .activity-search-row{padding-inline:12px}#notifPanel #activityFilters{padding-inline:12px}}
+
+@media(max-width:600px){#notifPanel{height:92dvh;max-height:94dvh}}

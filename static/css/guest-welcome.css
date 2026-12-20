@@ -54,3 +54,6 @@ body.social-home--guest .pf-banner .pf-art i {max-width:34px}
 }
 body.social-home--guest .pf-banner:has(+ .pf-upnext:not([hidden])) {margin-bottom:-10px; border-radius:15px 15px 0 0}
 body.social-home--guest a.pf-upnext:not([hidden]) {margin:0; padding:8px; border-radius:0 0 15px 15px; font-size:12px; background:#5d123e}
+
+.nv-android-promo{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#fff;border:1px solid #e3e8e5;border-radius:15px;color:#1a6854;text-decoration:none;box-sizing:border-box;margin:4px 0 9px}
+.nv-android-promo span{flex:1;min-width:0}.nv-android-promo strong,.nv-android-promo small{display:block}.nv-android-promo strong{font-size:14px;color:#193c32}.nv-android-promo small{font-size:12px;color:#5f716a;margin-top:2px}.nv-android-promo svg{flex:none}.nv-android-promo:hover{background:#f1f8f5}.nv-android-promo:focus-visible{outline:2px solid #196a53}

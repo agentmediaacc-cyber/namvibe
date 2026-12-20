@@ -279,3 +279,69 @@ body.social-thread .thread-shell{grid-template-columns:minmax(0,1fr)}
  .thread-shell .composer{padding-inline:6px;column-gap:4px}
  .thread-shell .thread-hero{padding-inline:6px;gap:4px}
 }
+
+/* NamVibe mobile conversations — a single search, one filter row, full-screen thread. */
+body.social-inbox .profile-header__title{font-size:22px;font-weight:760;letter-spacing:-.035em}
+.modern-inbox{max-width:760px;padding:14px 16px;gap:13px;color:#172b27}
+.modern-inbox .inbox-top{display:flex;align-items:center;gap:10px;min-width:0}
+.modern-inbox .messages-search{flex:1;min-width:0;position:relative;background:#f1f5f4;border:1px solid #e0e9e5;border-radius:15px;overflow:hidden;gap:0}
+.modern-inbox .messages-search input[type=search]{flex:1;min-width:0;min-height:48px;padding:11px 14px;border:0;background:transparent;border-radius:0;font-size:16px;color:#183a31}
+.modern-inbox .messages-search button{min-width:44px;border:0;background:transparent;color:#205b40;display:grid;place-items:center;cursor:pointer}
+.modern-inbox .inbox-compose{display:grid;place-items:center;width:48px;height:48px;background:#196a53;color:white;border-radius:16px;flex:none;text-decoration:none}
+.modern-inbox .inbox-filters{display:flex;gap:6px;overflow:auto;scrollbar-width:none;padding:2px 0 5px}
+.modern-inbox .inbox-filters a{white-space:nowrap;font-size:14px;font-weight:650;padding:10px 15px;color:#52645e;background:#f1f5f3;text-decoration:none}
+.modern-inbox .inbox-filters a[aria-current]{color:white;background:#196a53}
+.modern-inbox .conversation-list{gap:0;background:white;border:1px solid #e6eeea;border-radius:17px}
+.modern-inbox .inbox-row{grid-template-columns:minmax(0,1fr) 44px;gap:0;padding-right:5px;border-bottom:1px solid #edf1ef;min-height:76px}
+.modern-inbox .inbox-row:last-child{border-bottom:0}
+.modern-inbox .conversation-card,.modern-inbox .conversation-card.is-unread{grid-template-columns:50px minmax(0,1fr) auto;gap:11px;min-height:75px;padding:12px 4px 12px 12px;border:0;border-radius:16px;background:transparent;box-shadow:none}
+.modern-inbox .conversation-card:hover{background:#f3f8f5}
+.modern-inbox .conversation-card__avatar{width:50px;height:50px;border-radius:18px;background:linear-gradient(150deg,#dcece7,#b6dcd0);color:#195740;font-size:21px}
+.modern-inbox .inbox-row:nth-child(3n+2) .conversation-card__avatar{background:#f1e6ff;color:#6d4d9a}
+.modern-inbox .inbox-row:nth-child(3n) .conversation-card__avatar{background:#ffe9df;color:#a4502e}
+.modern-inbox .conversation-card__top strong{font-size:15px;letter-spacing:-.015em;color:#18362d}
+.modern-inbox .conversation-card__meta{font-size:11px;color:#6d7b75}
+.modern-inbox .conversation-card__preview{font-size:14px;color:#687c72}
+.modern-inbox .is-unread .conversation-card__preview{color:#194d3d;font-weight:650}
+.modern-inbox .is-unread .conversation-card__meta{color:#196a53;font-weight:700}
+.modern-inbox .conversation-card__badge{background:#196a53;min-width:22px;height:22px;padding:0 5px;color:white;font-weight:700}
+.modern-inbox .conversation-flags{font-size:11px;color:#66776e}
+.modern-inbox .inbox-menu summary{width:40px;min-height:44px;display:grid;place-items:center;background:transparent;color:#536a5e;box-sizing:border-box;padding:0}
+.modern-inbox .inbox-menu button{min-height:42px;font:inherit;font-size:14px}
+.modern-inbox .new-chat{padding:8px;border-radius:16px}
+.modern-inbox .new-chat summary{background:#edf6f1;color:#195740;padding:9px 12px}
+.modern-inbox .messages-empty{padding:26px 18px;text-align:center;border:1px dashed #d3e4da;border-radius:18px}
+.modern-inbox .messages-empty h3{margin:0 0 6px}.modern-inbox .messages-empty p{color:#64766c}
+#inbox-action-status:empty{display:none}
+body.profile-page.social-thread{padding:0;min-height:100dvh;background:#eef3f1}
+body.profile-page.social-thread .profile-main{padding:0;margin:0 auto;max-width:850px;min-height:0}
+body.social-thread .thread-shell{height:100vh;height:100dvh;max-height:100dvh;border:0;border-radius:0;background:#eef3f1;min-height:0}
+.social-thread .thread-shell .thread-hero{padding:9px 10px;min-height:64px;border-radius:0;border-color:#dce7e1;gap:7px;background:white;color:#172f28}
+.social-thread .chat-avatar{width:40px;height:40px;border-radius:15px;font-size:18px;background:#d9eae2;color:#22573e}
+.social-thread .chat-person strong{font-size:16px;line-height:1.3}
+.social-thread .chat-person small{font-size:12px;color:#61746b}
+.social-thread .chat-tool{width:38px;height:42px;background:transparent;color:inherit;border-radius:14px}
+.social-thread .chat-tool:hover{background:#c2dac333}
+.social-thread .thread-messages{padding:18px 15px;gap:8px;scrollbar-width:thin;min-height:0}
+.social-thread .date-separator{padding:5px 11px;background:#e0e8e3;border-radius:20px;color:#4d6459;font-size:11px;opacity:1;margin:4px 0}
+.social-thread .thread-messages .message-bubble{padding:9px 13px;border-radius:18px 18px 18px 5px;box-shadow:0 1px 2px #173c2410;font-size:15px;line-height:1.45;max-width:85%}
+.social-thread .thread-messages .message-bubble--outgoing{border-radius:18px 18px 5px 18px;background:#d2eee3;color:#153d30}
+.social-thread .message-bubble__meta{font-size:11px;gap:5px;margin-top:3px;color:#557066}
+.social-thread .message-bubble--outgoing[data-delivery-status=read] [data-testid=message-status]{color:#146d60;font-weight:650}
+.social-thread .message-bubble[data-message-type=call] .message-bubble__body p{font-weight:680}
+.social-thread .message-bubble[data-message-type=call] .message-bubble__body p:before{content:'↗';display:inline-grid;place-items:center;margin-right:7px;border-radius:50%;width:27px;height:27px;background:#e0eee8;color:#1e6951}
+.social-thread .thread-shell .composer{padding:8px 10px max(8px,env(safe-area-inset-bottom));gap:5px;min-height:60px;border-radius:0;border-color:#dce7e1;box-sizing:border-box}
+.social-thread .composer textarea{background:#f3f6f4;border:1px solid #e1eae5;min-height:46px;line-height:24px;padding:10px 12px;font-size:16px;border-radius:23px;resize:none}
+.social-thread .composer .chat-tool{width:36px;color:#196a53}
+.social-thread .chat-attachments{gap:0}
+.social-thread .chat-send{background:#196a53;color:#fff;width:44px;height:44px}
+.social-thread .chat-typing{color:#196a53;padding-left:8px;font-weight:600}
+.social-thread .thread-shell[data-chat-theme] .thread-hero,.social-thread .thread-shell[data-chat-theme] .chat-send{background:var(--chat-accent);color:white}
+.social-thread .thread-shell[data-chat-theme] .message-bubble{background:var(--chat-in);color:var(--chat-ink)}
+.social-thread .thread-shell[data-chat-theme] .message-bubble--outgoing{background:var(--chat-out);color:var(--chat-ink)}
+.social-thread .thread-shell[data-chat-theme=midnight] .message-bubble__meta{color:#d4e4ef}
+.social-thread .thread-shell[data-chat-theme] .chat-person small{color:inherit}
+@media(max-width:400px){.modern-inbox{padding:10px 9px;gap:10px}.modern-inbox .inbox-filters a{padding:9px 12px}.modern-inbox .conversation-card,.modern-inbox .conversation-card.is-unread{grid-template-columns:44px minmax(0,1fr) auto;gap:8px;padding-left:8px}.modern-inbox .conversation-card__avatar{width:44px;height:44px;border-radius:15px}.social-thread .thread-shell .thread-hero{gap:4px;padding:8px 5px}.social-thread .chat-tool{width:34px}.social-thread .chat-avatar{width:34px;height:34px}.social-thread .thread-shell .composer{padding-inline:5px;gap:3px}.social-thread .composer .chat-tool{width:30px}.social-thread .chat-send{width:40px;height:40px}.social-thread .thread-messages{padding:12px 10px}}
+@media(min-width:850px){body.profile-page.social-thread .profile-main{max-width:850px;padding:16px 0} body.social-thread .thread-shell{height:calc(100dvh - 32px);max-height:calc(100dvh - 32px);border:1px solid #d7e5de;border-radius:20px;overflow:hidden}.social-thread .thread-messages{padding:22px 24px}}
+
+.social-thread .thread-hero .thread-actions .chat-tool .nv-icon{color:inherit;stroke:currentColor}

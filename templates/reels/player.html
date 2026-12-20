@@ -12,7 +12,7 @@
       {% for m in reel.media %}
         {% if m.media_type == 'video' %}
           <video class="reel-player__video" src="{{ m.media_url or m.storage_path }}" poster="{{ m.thumbnail_path or '' }}"
-                 controls autoplay playsinline loop preload="metadata" data-reel-id="{{ reel.id }}" data-reel-duration="{{ reel.duration_ms or m.duration_ms or 0 }}"></video>
+                 controls autoplay playsinline loop preload="metadata" data-reel-id="{{ reel.id }}" data-reel-duration="{{ reel.duration_ms or m.duration_ms or 0 }}" controlslist="nofullscreen"></video>
         {% elif m.media_type == 'image' or m.media_type == 'gif' %}
           <img class="reel-player__video" src="{{ m.media_url or m.storage_path }}" alt="">
         {% endif %}

@@ -2,11 +2,12 @@
 {% from 'profile/partials/_icons.html' import icon %}
 {% block title %}Call - {{ app_name }}{% endblock %}
 {% block head_extra %}
-  <script src="/static/js/calls.js?v=joined21" onerror="document.documentElement.dataset.callLoadFailed='1'"></script>
-  <link rel="stylesheet" href="/static/css/calls.css?v=social2">
+  <script src="/static/js/calls.js?v=camera17p" onerror="document.documentElement.dataset.callLoadFailed='1'"></script>
+  <link rel="stylesheet" href="/static/css/calls.css?v=audio17l">
 {% endblock %}
-{% block body_class %}calls-page{% endblock %}
-{% block header_title %}Call{% endblock %}
+{% block body_class %}calls-page calls-page--active{% endblock %}
+{% block header_title %}{{ 'Video call' if call.call_type == 'video' else 'Audio call' }}{% endblock %}
+{% block member_navigation %}{% endblock %}
 {% block content %}
 <div role="alert" id="call-load-error" hidden>Call controls could not load. <a href="{{ request.path }}">Retry</a></div>
 <script>
@@ -16,8 +17,22 @@ if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
   {% if livekit_configured and token %}
     <div class="call-stage" data-testid="call-stage">
       <div id="call-timer" class="call-timer" data-testid="call-timer" style="display:none">00:00</div>
-      <div id="call-quality" class="call-quality" data-testid="call-quality" title="Connection quality">—</div>
+      <div id="call-quality" class="call-quality" data-testid="call-quality" role="status" aria-live="polite" title="Connection status">Connecting…</div>
 
+      {% if call.call_type == 'voice' %}
+      {% set peers = call.members|rejectattr('user_id','eq',session.get('user_id'))|list %}
+      {% if peers|length == 1 %}
+      {% set peer = peers[0] %}
+      <div class="nv-voice-identity">
+        <span class="nv-call-brand">NamVibe · Voice call</span>
+        <div class="nv-voice-avatar">{% if peer.avatar %}<img src="{{ peer.avatar }}" alt="">{% else %}{{ (peer.first_name or peer.username or '?')[:1]|upper }}{% endif %}</div>
+        <h2>{{ peer.first_name or peer.username }}</h2>
+        <span>@{{ peer.username }}</span>
+        <small>Location not shared</small>
+        <div class="nv-voice-wave" aria-hidden="true">{% for i in range(9) %}<i style="--i:{{ i }}"></i>{% endfor %}</div>
+      </div>
+      {% endif %}
+      {% endif %}
       <div id="call-grid" class="call-grid" data-testid="call-grid">
         <div id="participant-self" class="call-tile call-tile--self" data-testid="participant-self">
           <div class="call-tile__video" id="self-video"></div>
@@ -43,29 +58,24 @@ if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
       </div>
     </div>
 
+    <details style="margin:8px 0;font-size:12px" ontoggle="if(this.open)window.inspectCallMedia()"><summary>Connection diagnostics</summary><pre id="nv-media-diagnostics" style="white-space:pre-wrap;text-align:left"></pre></details><div class="call-media-feedback" aria-live="polite"><p id="call-media-status" hidden></p><button type="button" id="call-media-retry" hidden>Enable media</button></div>
+    <div id="nv-video-request" class="nv-video-request" hidden role="dialog" aria-label="Video request">
+      <strong>Switch to video?</strong><p>You can keep your camera off.</p>
+      <button type="button" onclick="window.respondVideo(true,true)">Accept with camera</button>
+      <button type="button" onclick="window.respondVideo(true,false)">Accept with camera off</button>
+      <button type="button" onclick="window.respondVideo(false,false)">Stay on voice</button>
+    </div>
+    <details class="nv-call-chat"><summary>In-call messages</summary><div id="nv-call-chat-log" role="log" aria-live="polite"></div><form onsubmit="window.sendCallChat(event)"><input id="nv-call-chat-input" maxlength="500" placeholder="Message during call" aria-label="Call message" required><button type="submit">Send</button></form><small>Messages are temporary and are not saved to chat history.</small></details><div class="nv-call-dock">
     <div class="call-controls" data-testid="call-controls">
       <button class="call-control" id="btn-toggle-mic" onclick="window.toggleMicrophone()" data-testid="call-mic">
         <span class="call-control__icon">{{ icon('mic',24) }}</span>
         <span class="call-control__label">Mute</span>
       </button>
-      {% if call.call_type != 'voice' %}
-      <button class="call-control" id="btn-toggle-video" onclick="window.toggleCamera()" data-testid="call-video">
+      <button class="call-control" id="btn-toggle-video" onclick="window.requestVideo()" data-testid="call-video" aria-pressed="{{ 'false' if call.call_type == 'voice' else 'true' }}">
         <span class="call-control__icon">{{ icon('video',24) }}</span>
-        <span class="call-control__label">Camera</span>
+        <span class="call-control__label">Video</span>
       </button>
-      <button class="call-control" id="btn-switch-camera" onclick="window.switchCamera()" data-testid="call-switch-camera">
-        <span class="call-control__icon">{{ icon('refresh-cw',24) }}</span>
-        <span class="call-control__label">Switch</span>
-      </button>
-      {% endif %}
-      <button class="call-control" id="btn-share-screen" onclick="window.toggleScreenShare()" data-testid="call-screen-share">
-        <span class="call-control__icon">{{ icon('monitor',24) }}</span>
-        <span class="call-control__label">Share</span>
-      </button>
-      <button class="call-control" id="btn-record" onclick="window.toggleRecording()" data-testid="call-record">
-        <span class="call-control__icon">{{ icon('record',24) }}</span>
-        <span class="call-control__label">Record</span>
-      </button>
+
       <button class="call-control call-control--speaker" id="btn-speaker" onclick="window.toggleSpeaker()" data-testid="call-speaker">
         <span class="call-control__icon">{{ icon('volume',24) }}</span>
         <span class="call-control__label">Speaker</span>
@@ -76,18 +86,30 @@ if (!window.answerCall) document.getElementById('call-load-error').hidden=false;
       </button>
     </div>
 
-    <details><summary>Audio and camera settings</summary><div class="call-device-picker" data-testid="call-device-picker">
+    <details class="nv-call-options"><summary>More call options</summary><div class="nv-call-extra-controls"><button type="button" class="call-control" aria-pressed="false" onclick="window.toggleCallHold(this)">Hold call</button><button type="button" class="call-control" aria-pressed="false" onclick="window.toggleLowData(this)">Low data: off</button>      <button class="call-control" id="btn-switch-camera" onclick="window.switchCamera()" data-testid="call-switch-camera">
+        <span class="call-control__icon">{{ icon('refresh-cw',24) }}</span>
+        <span class="call-control__label">Switch</span>
+      </button><button class="call-control" type="button" onclick="window.hideIncomingVideo(this)">Hide incoming video</button>      <button class="call-control" id="btn-share-screen" onclick="window.toggleScreenShare()" data-testid="call-screen-share">
+        <span class="call-control__icon">{{ icon('monitor',24) }}</span>
+        <span class="call-control__label">Share</span>
+      </button>
+      <button class="call-control" id="btn-record" onclick="window.toggleRecording()" data-testid="call-record">
+        <span class="call-control__icon">{{ icon('record',24) }}</span>
+        <span class="call-control__label">Record</span>
+      </button>
+</div><div class="call-device-picker" data-testid="call-device-picker">
       <label for="device-audio-input">Mic
-        <select id="device-audio-input" data-testid="device-audio-input"></select>
+        <select onchange="window.chooseCallDevice('audioinput',this)" id="device-audio-input" data-testid="device-audio-input"></select>
       </label>
       <label for="device-audio-output">Speaker
-        <select id="device-audio-output" data-testid="device-audio-output"></select>
+        <select onchange="window.chooseCallDevice('audiooutput',this)" id="device-audio-output" data-testid="device-audio-output"></select>
       </label>
       <label for="device-camera">Camera
-        <select id="device-camera" data-testid="device-camera"></select>
+        <select onchange="window.chooseCallDevice('videoinput',this)" id="device-camera" data-testid="device-camera"></select>
       </label>
     </div>
   </details>
+    </div>
   {% else %}
     <div class="empty-state">
       <div class="empty-state__icon">{{ icon('phone-off',24) }}</div>
