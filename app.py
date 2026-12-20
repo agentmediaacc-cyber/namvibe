@@ -180,6 +180,9 @@ atexit.register(_close_pool)
 @contextmanager
 def _db():
     with _get_pool().connection() as conn:
+        if os.getenv("NAMVIBE_ROW_CONTEXT") == "1" and has_request_context() and session.get("user_id"):
+            # Transaction-local, so pooled connections cannot retain the previous viewer.
+            conn.execute("SELECT set_config('namvibe.viewer', %s, true)", (str(session["user_id"]),))
         yield conn
 
 def _feed_read(operation):
@@ -188,12 +191,14 @@ def _feed_read(operation):
         try:
             with _db() as conn:
                 previous = conn.autocommit
-                conn.autocommit = True
+                if not getattr(getattr(conn, "info", None), "transaction_status", 0):
+                    conn.autocommit = True
                 try:
                     return operation(conn)
                 finally:
                     if not conn.closed:
-                        conn.autocommit = previous
+                        if not getattr(getattr(conn, "info", None), "transaction_status", 0):
+                            conn.autocommit = previous
         except psycopg.OperationalError as exc:
             if attempt or isinstance(exc, psycopg_pool.PoolTimeout) or (
                     exc.sqlstate and not exc.sqlstate.startswith("08")):

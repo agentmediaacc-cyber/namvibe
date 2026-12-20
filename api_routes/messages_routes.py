@@ -152,12 +152,14 @@ def send_thread_text(uid, data):
 
     with _db() as conn:
         previous = conn.autocommit
-        conn.autocommit = True
+        if not getattr(getattr(conn, "info", None), "transaction_status", 0):
+            conn.autocommit = True
         try:
             row = write_text(conn, uid, data)
         finally:
             if not conn.closed:
-                conn.autocommit = previous
+                if not getattr(getattr(conn, "info", None), "transaction_status", 0):
+                    conn.autocommit = previous
     if not row:
         return {"ok": False, "error": "Message or conversation unavailable."}
     message = _message_payload(row)

@@ -134,12 +134,14 @@ def _profile_connection(read_only):
         if not read_only or not hasattr(conn, "autocommit") or conn.autocommit:
             yield conn
             return
-        conn.autocommit = True
+        if not getattr(getattr(conn, "info", None), "transaction_status", 0):
+            conn.autocommit = True
         try:
             yield conn
         finally:
             if not conn.closed:
-                conn.autocommit = False
+                if not getattr(getattr(conn, "info", None), "transaction_status", 0):
+                    conn.autocommit = False
 
 
 def _is_registration_profile(conn, user_id):
