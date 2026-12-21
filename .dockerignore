@@ -9,6 +9,7 @@
 !scripts/
 !scripts/gunicorn_config.py
 !scripts/cloud_restore.py
+!scripts/campaign_sync.py
 !scripts/run_migrations.py
 !scripts/reconcile_preledger.py
 !scripts/reels_preservation.py
