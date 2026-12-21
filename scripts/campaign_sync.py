@@ -15,7 +15,10 @@ def sync_campaigns():
             if tmp.exists():tmp.unlink()
             assert shutil.disk_usage(base).free>size+24000000
             h=hashlib.sha256()
-            with urllib.request.urlopen('https://www.namvibe.com/campaign/'+slug+'/'+route,timeout=60) as src,tmp.open('xb') as f:
+            origin='https://www.namvibe.com/'
+            req=urllib.request.Request(origin+'campaign/'+slug+'/'+route,
+                headers={'User-Agent':'NamVibeMigration/1.0','Referer':origin})
+            with urllib.request.urlopen(req,timeout=60) as src,tmp.open('xb') as f:
                 while block:=src.read(65536):
                     if f.tell()+len(block)>size:raise ValueError()
                     h.update(block)
