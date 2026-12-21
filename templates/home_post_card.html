@@ -5,7 +5,7 @@
       {% if post.avatar %}
         <img src="{{ post.avatar }}" alt="" class="post-card__avatar" loading="lazy" decoding="async">
       {% else %}
-        <div class="post-card__avatar-placeholder">{{ post.first_name[0] if post.first_name else '?' }}</div>
+        <div class="post-card__avatar-placeholder">{{ (post.first_name or post.username or 'N')[0]|upper }}</div>
       {% endif %}
       <span class="post-card__user-info">
         <span class="post-card__name">{{ post.first_name or post.username }}</span>
@@ -46,9 +46,15 @@
     {% endif %}
   </div>
 
+  {% set palette = [('like','👍','Like'),('love','❤️','Love'),('laugh','😂','Laugh'),('wow','😮','Wow'),('sad','😢','Sad'),('angry','😠','Angry')] %}
   <div class="post-card__stats">
-    <span>{{ post.like_count or 0 }} likes</span>
-    <span>{{ post.comment_count or 0 }} comments</span>
+    {% if show_actions %}
+    <button class="nv-reaction-trigger" type="button" aria-label="Choose reaction" aria-expanded="false">
+      {{ icon('smile',18) }}<b>{% for key,emoji,label in palette if key==post.viewer_reaction %}{{ emoji }} {{ label }}{% else %}React{% endfor %}</b>
+    </button>
+    {% endif %}
+    <span>{{ post.like_count or 0 }} {{ "like" if post.like_count == 1 else "likes" }}</span>
+    <span data-comment-count>{{ post.comment_count or 0 }} {{ "comment" if post.comment_count == 1 else "comments" }}</span>
   </div>
 
   {% if show_actions %}
@@ -58,8 +64,17 @@
       <button type="button" class="post-action{% if post.viewer_saved %} post-action--active{% endif %}" onclick="window.toggleSave({{ post.id }})" data-testid="homepage-post-save" aria-label="Save post" aria-pressed="{{ 'true' if post.viewer_saved else 'false' }}">{{ icon('bookmark',20) }}<span class="nv-action-label">Save</span></button>
       <button {% if not post.allow_sharing or post.visibility != "public" %}hidden disabled{% endif %} type="button" class="post-action" onclick="window.sharePost({{ post.id }})" data-testid="homepage-post-share" aria-label="Share post">{{ icon('share-2',20) }}<span class="nv-action-label">Share</span></button>
     </div>
-    <div class="nv-reactions" hidden><div>{% for key,emoji,label in [('like','👍','Like'),('love','❤️','Love'),('laugh','😂','Laugh'),('wow','😮','Wow'),('sad','😢','Sad'),('angry','😠','Angry')] %}<button type="button" data-nv-reaction="{{ key }}" aria-label="{{ label }}">{{ emoji }}</button>{% endfor %}</div><small data-nv-reaction-status role="status"></small></div>
-    <div class="nv-inline-comments" hidden><div data-nv-comments-list></div><div class="nv-reply-banner" hidden><span></span><button type="button" data-cancel-reply aria-label="Cancel reply">×</button></div><form data-nv-comment-form><div class="nv-comment-label"><textarea aria-label="Write a comment" name="content" maxlength="1000" rows="2" placeholder="Say something…"></textarea><button type="button" class="nv-comment-camera" aria-label="Attach photo or video">{{ icon('camera',22) }}</button><input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden><button type="button" class="nv-comment-emoji" aria-label="Insert emoji" aria-expanded="false">{{ icon('smile',22) }}</button></div><button type="submit" aria-label="Send comment">{{ icon('send',20) }}</button></form><div class="nv-comment-preview" hidden><span></span><button type="button" data-remove-comment-media aria-label="Remove attachment">×</button></div><div class="nv-comment-emoji-picker" hidden aria-label="Choose an emoji">{% for emoji in ['😀','😃','😄','😁','😂','🤣','😊','😍','🥰','😘','😎','🤩','😉','🙃','😅','😇','🤔','😮','😢','😭','😡','❤️','💕','💖','💯','🔥','✨','🎉','🙏','👏','👍','🙌','🤝','💪','🌹','🥳','🫶','💜','💙','🇳🇦'] %}<button type="button" data-comment-emoji="{{ emoji }}" aria-label="Insert {{ emoji }}">{{ emoji }}</button>{% endfor %}</div><small data-nv-comment-status role="status"></small></div>
+    <div class="nv-reactions" hidden>
+      <div role="group" aria-label="Choose a reaction">
+        {% for key,emoji,label in palette %}
+        <button type="button" data-nv-reaction="{{ key }}" aria-label="{{ label }}" aria-pressed="{{ 'true' if key==post.viewer_reaction else 'false' }}"><span>{{ emoji }}</span><small>{{ label }}</small></button>
+        {% endfor %}
+      </div>
+      <small data-nv-reaction-status role="status"></small>
+    </div>
+    <div class="nv-inline-comments" hidden>
+      <div class="nv-thread-head"><strong>Conversation</strong><button type="button" aria-label="Close comments" data-close-thread>×</button></div>
+      <div data-nv-comments-list></div><div class="nv-reply-banner" hidden><span></span><button type="button" data-cancel-reply aria-label="Cancel reply">×</button></div>{% if post.allow_comments is not sameas false %}<form data-nv-comment-form><div class="nv-comment-label"><textarea aria-label="Write a comment" name="content" maxlength="1000" rows="1" placeholder="Add to the conversation…"></textarea><button type="button" class="nv-comment-camera" aria-label="Attach photo or video">{{ icon('camera',22) }}</button><input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden><button type="button" class="nv-comment-emoji" aria-label="Insert emoji" aria-expanded="false">{{ icon('smile',22) }}</button></div><button type="submit" aria-label="Send comment">{{ icon('send',20) }}</button></form><div class="nv-comment-preview" hidden><span></span><button type="button" data-remove-comment-media aria-label="Remove attachment">×</button></div><div class="nv-comment-emoji-picker" hidden aria-label="Choose an emoji">{% for emoji in ['😀','😃','😄','😁','😂','🤣','😊','😍','🥰','😘','😎','🤩','😉','🙃','😅','😇','🤔','😮','😢','😭','😡','❤️','💕','💖','💯','🔥','✨','🎉','🙏','👏','👍','🙌','🤝','💪','🌹','🥳','🫶','💜','💙','🇳🇦'] %}<button type="button" data-comment-emoji="{{ emoji }}" aria-label="Insert {{ emoji }}">{{ emoji }}</button>{% endfor %}</div><div class="nv-write-meta"><span data-length></span><span>Ctrl / ⌘ + Enter to send</span></div>{% else %}<p>Comments are turned off for this post.</p>{% endif %}<small data-nv-comment-status role="status"></small></div>
   {% endif %}
 
 </article>

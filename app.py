@@ -1594,12 +1594,19 @@ def guest_home_feed():
 
 def _guest_homepage():
     offset=max(0,min(request.args.get("post_offset",0,type=int) or 0,100))
-    shell=render_template("home.html",logged_in=False,data={},stream_guest=True)
-    if request.args.get("full")=="1":
-        try:return shell.replace("<!--guest-feed-slot-->",_guest_feed_html(offset),1)
-        except Exception:
-            logger.exception("Guest homepage feed unavailable")
-            return shell.replace("<!--guest-feed-slot-->",'<p>Feed temporarily unavailable. <a href="/">Try again</a></p>',1)
+    # Deliver the first batch in the document. Never cache personalized HTML.
+    # If the initial read fails, the browser can retry without reloading the page.
+    try:
+        feed = _guest_feed_html(offset)
+    except Exception:
+        logger.exception("Guest homepage feed unavailable")
+        feed = None
+    shell = render_template("home.html", logged_in=False, data={}, stream_guest=True,
+                            retry_guest_feed=feed is None)
+    if feed is not None:
+        return shell.replace("<!--guest-feed-slot-->", feed, 1)
+    if request.args.get("full") == "1":
+        return shell.replace("<!--guest-feed-slot-->", '<p>Feed temporarily unavailable. <a href="/">Try again</a></p>', 1)
     return shell.replace("<!--guest-feed-slot-->",f'<section id="guest-feed-async" data-offset="{offset}" aria-busy="true"><p role="status">Loading latest posts…</p><noscript><a href="/?full=1&amp;post_offset={offset}">View latest posts</a></noscript></section>',1)
 
 

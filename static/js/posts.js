@@ -192,11 +192,14 @@
 
   function updatePostStat(card, label, delta) {
     var stat = Array.prototype.slice.call(card.querySelectorAll('.post-card__stats span')).find(function (node) {
-      return new RegExp('\\b' + label + '\\b', 'i').test(node.textContent);
+      return label === 'likes' ? /\blikes?\b/i.test(node.textContent) : node.textContent.includes(label);
     });
     if (!stat) return;
     var match = stat.textContent.match(/(\d+)/);
-    if (match) stat.textContent = Math.max(0, parseInt(match[1], 10) + delta) + ' ' + label;
+    if (match) {
+      const total = Math.max(0, parseInt(match[1], 10) + delta);
+      stat.textContent = total + ' ' + (total === 1 && label === 'likes' ? 'like' : label);
+    }
   }
 
   /* React */

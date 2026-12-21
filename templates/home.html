@@ -33,14 +33,22 @@
       }).catch(function () {return null;});
   </script>
   {% endif %}
-  {% if not logged_in and stream_guest and request.args.get('full') != '1' %}
-  <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',priority:'low',signal:window.nvGuestController.signal}).catch(()=>null);</script>
+  {% if retry_guest_feed|default(false) and not logged_in and stream_guest and request.args.get('full') != '1' %}
+  <script>window.nvGuestController=new AbortController();window.nvGuestFeed=fetch('/api/home/guest-feed?post_offset='+{{ ([0,[request.args.get('post_offset',0,type=int) or 0,100]|min]|max)|tojson }},{credentials:'same-origin',priority:'high',signal:window.nvGuestController.signal}).catch(()=>null);</script>
   {% endif %}
   {% set packed = not logged_in and nv_guest_scripts|default(false) %}
   {% if packed %}<script defer data-editor-owner="" src="{{ nv_guest_scripts }}"></script>{% endif %}
   {% set bundled = (nv_home_styles|default({})).get(logged_in) %}
   {% if bundled %}<link rel="stylesheet" href="{{ bundled }}" fetchpriority="high">{% endif %}
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#211735">
+  <script>
+    (() => {
+      let choice;
+      try { choice = localStorage.getItem('namvibe.home.theme'); } catch {}
+      document.documentElement.dataset.nvTheme = ['dark','light'].includes(choice)
+        ? choice : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    })();
+  </script>
   <title>{{ app_name }} — {% if logged_in %}Where vibes become connections{% else %}Meet people in Namibia, share stories and play games{% endif %}</title>
   {% if logged_in %}  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,8 +57,8 @@
   {% if not bundled %}<link rel="stylesheet" href="/static/css/app.css?v=ui-polish-dec09c">{% endif %}
   {% if not bundled %}<link rel="stylesheet" href="/static/css/posts.css?v=signature-player2">{% endif %}
   {% if not packed %}<script src="/static/js/app.js?v=chat17" defer></script>{% endif %}{% if logged_in %}<script src="/static/js/friend-shortcuts.js?v=explore16" defer></script>{% if not bundled %}<link rel="stylesheet" href="/static/css/friend-shortcuts.css?v=adaptive4">{% endif %}
-  {% if not preview_only %}<script src="/static/js/posts.js?v=photo17a" defer></script>{% endif %}
-    {% endif %}{% if not packed %}<script src="/static/js/namvibe-player.js?v=portrait17" defer></script>{% endif %}{% if logged_in and not preview_only %}<script src="/static/js/home-feed.js?v=mobile16a" defer></script>{% endif %}
+  {% if not preview_only %}<script src="/static/js/posts.js?v=pulse21" defer></script>{% endif %}
+    {% endif %}{% if not packed %}<script src="/static/js/namvibe-player.js?v=portrait21" defer></script>{% endif %}{% if logged_in and not preview_only %}<script src="/static/js/home-feed.js?v=mobile16a" defer></script>{% endif %}
     {% if logged_in %}<script src="/static/vendor/chat/socket.io-4.7.5.min.js" crossorigin="anonymous" defer></script>{% endif %}{% if not packed %}<script data-editor-owner="{{ session.get('user_id', '') }}" src="/static/js/home-social.js?v=portrait17" defer></script>{% endif %}
   {% if data.get("advertisements") %}<script src="/static/js/ads.js" defer></script>{% endif %}
   <script>
@@ -60,16 +68,18 @@
       LOGGED_IN: {{ logged_in|tojson }}
     };
   </script>
-{% if not logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/guest-editions.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/stories-modern.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not packed %}<script defer src="/static/js/member-media-controls.js?v=14a"></script>{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-stream.css">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/activity-panel.css?v=chat17">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/namvibe-player-live.css?v=6">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-keys.css?v=18">{% endif %}{% if logged_in %}<script defer src="/static/js/home-reel-rail.js?v=2"></script>{% endif %}{% if logged_in %}<script defer src="/static/js/home-interactions.js?v=9"></script>{% endif %}
+{% if not logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/guest-editions.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/member-app.css?v=20261207e">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/stories-modern.css?v=ui-polish-dec09d">{% endif %}{% endif %}{% if not packed %}<script defer src="/static/js/member-media-controls.js?v=14a"></script>{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-stream.css">{% endif %}{% if logged_in %}{% if not bundled %}<link rel="stylesheet" href="/static/css/activity-panel.css?v=chat17">{% endif %}{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/namvibe-player-live.css?v=6">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/home-keys.css?v=18">{% endif %}{% if logged_in %}<script defer src="/static/js/home-reel-rail.js?v=2"></script>{% endif %}{% if logged_in %}<script defer src="/static/js/home-interactions.js?v=pulse21"></script>{% endif %}
 {% if not bundled %}<link rel="stylesheet" href="/static/css/home-discovery.css?v=14">{% endif %}
 {% if not packed %}<script defer src="/static/js/home-discovery.js?v=24"></script>{% endif %}
 {% if not bundled %}<link rel="stylesheet" href="/static/css/social-circle.css?v=stage19">{% endif %}{% if not bundled %}<link rel="stylesheet" href="/static/css/pulse.css?v=24">{% endif %}
 {% if not bundled %}<link rel="stylesheet" href="/static/css/pink.css?v=pf3">{% endif %}{% if not packed %}<script src="/static/js/pink.js?v=pf4" defer></script>{% endif %}
 {% if not logged_in and not bundled %}<link rel="stylesheet" href="/static/css/guest-welcome.css?v=android17">{% endif %}
 {% if not bundled %}<link rel="stylesheet" href="/static/css/portrait-media.css?v=portrait17">{% endif %}
-{% if not bundled %}<link rel="stylesheet" href="/static/css/photo-experience.css?v=photo17a">{% endif %}{% if not packed %}<script defer src="/static/js/photo-experience.js?v=photo17a"></script>{% endif %}<link rel="stylesheet" href="/static/css/marketing-video.css?v=pinkfriday2"><link rel="stylesheet" href="/static/css/campaign-story.css?v=story2"><script defer src="/static/js/campaign-story.js?v=story1"></script>
-<link rel="stylesheet" href="/static/css/home-view.css?v=1">
-<script defer src="/static/js/home-view.js?v=1"></script>
+{% if not bundled %}<link rel="stylesheet" href="/static/css/photo-experience.css?v=photo17a">{% endif %}{% if not packed %}<script defer src="/static/js/photo-experience.js?v=lens21"></script>{% endif %}<link rel="stylesheet" href="/static/css/marketing-video.css?v=pinkfriday2"><link rel="stylesheet" href="/static/css/campaign-story.css?v=story2"><script defer src="/static/js/campaign-story.js?v=story1"></script>
+<link rel="stylesheet" href="/static/css/home-view.css?v=lens21">
+<script defer src="/static/js/home-view.js?v=lens21"></script>
+<link rel="stylesheet" href="/static/css/home-dusk.css?v=1">
+<script defer src="/static/js/home-dusk.js?v=1"></script>
 </head>
 <body data-call-user="{{ session.get('user_id', '') }}" class="social-home{% if logged_in %} social-home--member{% else %} social-home--guest{% endif %}">
   <header class="social-home__header" role="banner">
@@ -87,6 +97,9 @@
   <div class="drawer-overlay" id="drawerOverlay" aria-hidden="true"></div>
   <aside class="mobile-drawer" id="mobileDrawer" inert role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
     <div class="drawer-header"><strong>{{ app_name }}</strong><button class="drawer-close" id="drawerClose" type="button" aria-label="Close menu">×</button></div>
+    <div class="nv-appearance"><label for="nv-appearance">Homepage theme</label>
+      <select id="nv-appearance"><option value="auto">Device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    </div>
     <nav class="drawer-nav" aria-label="Mobile navigation"><ul class="drawer-links" id="drawerLinks">
       {% if logged_in %}{% for group,links in [('Your account',[('/profile/connections','Friends','users'),('/wallet','Wallet','wallet'),('/profile/settings','Settings','settings')]),('Explore NamVibe',[('/explore','Explore','search'),('/namibia','Explore Namibia','map-pin'),('/businesses','Local Business Hub','users'),('/dating','Dating','heart'),('/pink-friday','Pink Friday','heart'),('/spotlight','Spotlight · Promotions','star'),('/campaign/one-namibia','Official music video','video'),('/campaign/pink-friday','Pink Friday lyric video','video'),('/reels','Reels','play'),('/games','Games','gamepad'),('/live','Live','video'),('/communities','Communities','users'),('/events','Events','calendar'),('/calls','Calls','phone')]),('Support',[('/download/android','Get the Android app','download'),('/safety','Safety Center','shield')])] %}<li class="nv-menu-group">{{ group }}</li>{% for path,label,glyph in links %}<li><a href="{{ path }}">{{ icon(glyph,20) }}<span>{{ label }}</span></a></li>{% endfor %}{% endfor %}
       <li><form method="post" action="/auth/logout">
@@ -95,8 +108,9 @@
       </form></li>
       {% else %}
       <li class="guest-menu-title">Explore NamVibe</li>
-      {% for path, label in [('/', 'Discover'), ('/namibia','Explore Namibia'), ('/businesses','Local Business Hub'), ('/games', 'Games'), ('/dating', 'Dating'), ('/pink-friday','Pink Friday'), ('/spotlight', 'Spotlight · Promotions'), ('/campaign/one-namibia','Official music video'),('/campaign/pink-friday','Pink Friday lyric video'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/download/android','Download Android app'), ('/safety', 'Safety Center')] %}
-      <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>
+      {% for path, label in [('/', 'Home'), ('/namibia','Explore Namibia'), ('/businesses','Local Business Hub'), ('/games', 'Games'), ('/dating', 'Dating'), ('/pink-friday','Pink Friday'), ('/spotlight', 'Spotlight · Promotions'), ('/campaign/one-namibia','Official music video'),('/campaign/pink-friday','Pink Friday lyric video'), ('/communities', 'Communities'), ('/live', 'Live shows'), ('/download/android','Download Android app'), ('/safety', 'Safety Center')] %}
+      {% set guest_icons = {'/':'home', '/namibia':'map-pin', '/businesses':'users', '/games':'gamepad', '/dating':'heart', '/pink-friday':'heart', '/spotlight':'star', '/communities':'users', '/live':'video', '/download/android':'download', '/safety':'shield'} %}
+      <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ icon(guest_icons.get(path,'play'),20) }}<span>{{ label }}</span></a></li>
       {% endfor %}
       {% endif %}
     </ul></nav>{% if logged_in %}<section class="home-card nv-friends" aria-label="Find friends"><div class="nv-friends-head"><strong>Find friends</strong><a href="/profile/connections?tab=requests">Requests <span data-friend-count></span></a><a href="/profile/connections">My friends</a></div><form id="home-friend-search" data-friend-search role="search"><input aria-label="Search members" placeholder="Search name or username" maxlength="60"><button type="submit">Find</button></form><div data-friend-results aria-live="polite"></div><section data-friend-suggestions hidden><h3>People you may know</h3><div data-suggestion-items></div></section></section>{% endif %}
@@ -106,6 +120,7 @@
       {% set people = (data.get('nearby_users') or data.get('featured_members') or []) if logged_in else [] %}
       <div class="social-home__layout">
         <nav class="pulse-links" aria-label="Explore NamVibe">
+          <span class="nv-section-name">Explore</span>
           {% for path, label, glyph in [('/', 'Home','home'),('/reels','Reels','video'),('/communities','Communities','users'),('/dating','Dating','heart'),('/live','Live shows','record')] %}
           <a href="{{ path }}" {% if path == '/' %}aria-current="page"{% endif %}>{{ icon(glyph,23) }}{{ label }}</a>
           {% endfor %}
@@ -113,23 +128,41 @@
           {% for path, label, glyph in [('/profile/connections','Friends','user-check'),('/calls','Calls','phone'),('/games','Games','gamepad')] %}
           <a href="{{ path }}">{{ icon(glyph,23) }}{{ label }}</a>{% endfor %}
           {% endif %}
-          <hr><a class="pulse-safety" href="/safety">{{ icon('shield-check',18) }} Safety Center</a>
+          <hr>
+          <a href="/namibia">{{ icon('map-pin',22) }}Namibia</a>
+          <a href="/pink-friday">{{ icon('heart',22) }}Pink Friday</a>
+          <a class="pulse-safety" href="/safety">{{ icon('shield-check',18) }} Safety Center</a>
         </nav>
 
 
         <div class="social-home__feed-column">
           <div class="nv-view">
+            <div class="nv-modes" role="group" aria-label="Home view" hidden>
+              <button type="button" data-view="feed" aria-pressed="true">Feed</button>
+              <button type="button" data-view="discover" aria-pressed="false">Discover</button>
+              <a href="/reels">{{ icon('video',17) }} Reels</a>
+            </div>
             <a href="{{ '#feed-title' if logged_in else '#nv-posts' }}">Skip to posts
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v11M3 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
             </a>
-            <button type="button" hidden aria-pressed="false" data-compact>
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4h14M1 8h14M1 12h14" stroke="currentColor" stroke-width="1.8"/></svg>
-              Compact view
+            <button type="button" hidden id="find-in-feed" aria-label="Find in feed" aria-haspopup="dialog" aria-controls="feed-finder" title="Find in feed (/)">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <span>Find</span>
+            </button>
+            <button type="button" hidden aria-label="Compact view" title="Compact view" aria-pressed="false" data-compact>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v4H2zM2 10h12v4H2z" stroke="currentColor" stroke-width="1.8"/></svg>
+              <span>Compact</span>
+            </button>
+            <button type="button" id="nv-theme" hidden aria-label="Dark mode" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path class="nv-moon" d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/>
+                <g class="nv-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+              </svg>
             </button>
           </div>
           {% if not logged_in %}{% include 'guest_welcome.html' %}
           <a class="nv-android-promo" href="/download/android">{{ icon('smartphone',22) }}<span><strong>Get the NamVibe app</strong><small>Free for Android &amp; Huawei</small></span>{{ icon('download',20) }}</a>{% endif %}
-          <section class="home-card home-stories" aria-labelledby="stories-title" data-story-rail{% if story_setup %} data-story-setup{% endif %}><div class="home-card__heading"><div><p class="eyebrow">NAMVIBE</p><h2 id="stories-title">Stories</h2></div>
+          <section class="home-card home-stories" aria-labelledby="stories-title" data-story-rail{% if story_setup %} data-story-setup{% endif %}><div class="home-card__heading"><div><p class="eyebrow">NAMVIBE</p><h2 id="stories-title"><svg viewBox="0 0 26 20" width="26" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M2 8v4m5-8v12m6-14v16m6-13v10m5-7v4"/></svg>Stories</h2></div>
             <div class="nv-rail-controls">
               <button type="button" data-play-stories hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1L11 6 2 11Z" fill="currentColor"/></svg>Watch all</button>
               <button type="button" data-rail-step="-1" aria-label="Scroll stories left" hidden>‹</button>
@@ -183,5 +216,17 @@
   </nav>{% endif %}
 {% include 'profile/partials/alert_listener.html' %}
 {% include 'ads/_campaign_story_viewer.html' %}
+<dialog id="feed-finder" aria-labelledby="finder-title">
+  <header><h2 id="finder-title">Find in feed</h2><button type="button" aria-label="Close search" data-find-close>×</button></header>
+  <input type="search" maxlength="120" autocomplete="off" aria-label="Search loaded posts by name or caption" placeholder="Name, username or caption" autofocus>
+  <div class="finder-filters" role="group" aria-label="Post type">
+    {% for key,label in [('all','All'),('photo','Photos'),('video','Videos'),('text','Text')] %}
+    <button type="button" data-kind="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+  <p role="status"></p>
+  <div class="finder-results"></div>
+</dialog>
+<div id="feed-resume" hidden><button type="button" data-resume>↓ Return to post</button><button type="button" aria-label="Dismiss return shortcut" data-dismiss>×</button></div>
 </body>
 </html>

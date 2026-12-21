@@ -117,3 +117,44 @@ def test_actual_landscape_video_plays_in_portrait(pw,tmp_path):
         page.screenshot(path='/tmp/nv-portrait-real-video.png')
     finally:
         ctx.close();b.close()
+
+
+@pytest.mark.parametrize("width", [320, 1366])
+def test_home_video_controls_and_seek(pw, tmp_path, width):
+    import shutil
+    import subprocess
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("ffmpeg not installed")
+    path = tmp_path / "player.webm"
+    subprocess.run([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+        "-i", "testsrc2=size=180x320:rate=8", "-t", "22", "-c:v", "libvpx",
+        "-deadline", "realtime", "-cpu-used", "8", "-an", str(path)
+    ], check=True, timeout=40)
+    # Serve a seekable video without using the network or member uploads.
+    media = base64.b64encode(path.read_bytes()).decode("ascii")
+    browser = pw.chromium.launch()
+    try:
+        page = browser.new_page(viewport={"width": width, "height": 800},
+                                is_mobile=width < 500, has_touch=width < 500)
+        page.set_content(f'''<meta name="viewport" content="width=device-width,initial-scale=1">
+          <body class="social-home"><article class="post-card homepage-post-card">
+          <div class="post-card__media"><video data-feed-video playsinline muted
+          class="post-card__video" src="data:video/webm;base64,{media}"></video></div></article>''')
+        for name in ["posts", "namvibe-player-live", "portrait-media", "home-view"]:
+            page.add_style_tag(path=str(ROOT / "static/css" / (name + ".css")))
+        page.add_script_tag(path=str(ROOT / "static/js/namvibe-player.js"))
+        frame = page.locator(".nv-wave-player")
+        frame.locator(".nv-video-center").click()
+        page.wait_for_function("document.querySelector('video').currentTime > 0")
+        frame.get_by_label("Pause video").click()
+        frame.get_by_label("Forward 10 seconds").click()
+        assert frame.locator("video").evaluate("v=>v.currentTime") >= 10
+        frame.press("ArrowLeft")
+        assert frame.locator("video").evaluate("v=>v.currentTime") < 10
+        frame.press("m")
+        assert not frame.locator("video").evaluate("v=>v.muted")
+        assert frame.locator(".nv-video-bar").evaluate("bar=>bar.scrollWidth<=bar.clientWidth")
+    finally:
+        browser.close()

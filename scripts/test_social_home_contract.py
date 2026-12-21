@@ -142,3 +142,28 @@ def test_public_preview_checks_both_block_directions(monkeypatch):
     result=post_service.guest_posts_cursor(None,exclude_blocked_for=42)
     assert result[1] is None and result[3]==[42,42]
     assert "p.visibility = 'public'" in result[2] and "profile_blocked" in result[2]
+
+
+def test_guest_first_posts_are_in_document_with_no_duplicate_fetch(monkeypatch):
+    import app as mod
+    with mod.app.test_request_context("/?post_offset=6"):
+        seen = []
+        def batch(offset):
+            seen.append(offset)
+            return '<article id="first-batch"></article>'
+        monkeypatch.setattr(mod, "_guest_feed_html", batch)
+        page = mod._guest_homepage()
+        assert seen == [6] and page.count('id="first-batch"') == 1
+        assert "window.nvGuestFeed=fetch" not in page
+        assert 'id="guest-feed-async"' not in page
+
+
+def test_guest_first_batch_failure_retains_retry(monkeypatch):
+    import app as mod
+    def fail(offset):
+        raise RuntimeError("unavailable")
+    monkeypatch.setattr(mod, "_guest_feed_html", fail)
+    with mod.app.test_request_context("/"):
+        page = mod._guest_homepage()
+        assert 'id="guest-feed-async"' in page
+        assert "window.nvGuestFeed=fetch" in page

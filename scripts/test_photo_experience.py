@@ -94,6 +94,16 @@ def test_full_photo_viewer(pw,width,height):
         viewer.get_by_role('button',name='Zoom photo').click()
         viewer.get_by_role('button',name='Next photo').click()
         viewer.get_by_text('@test_creator · 2/2',exact=True).wait_for()
+        if width < 500:
+            stage = viewer.locator('.nv-pv-stage')
+            stage.evaluate('''stage=>{
+              const touch=x=>new Touch({identifier:1,target:stage,clientX:x,clientY:160});
+              stage.dispatchEvent(new TouchEvent("touchstart",{touches:[touch(68)]}));
+              stage.dispatchEvent(new TouchEvent("touchend",{changedTouches:[touch(240)],cancelable:true}));
+            }''')
+        else:
+            page.keyboard.press('ArrowLeft')
+        viewer.get_by_text('@test_creator · 1/2',exact=True).wait_for()
         viewer.get_by_role('button',name='Close photo').click()
         assert not viewer.is_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')

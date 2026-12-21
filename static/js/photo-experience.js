@@ -40,13 +40,49 @@
   const q = s => dialog.querySelector(s);
   const show = (s, visible) => { q(s).hidden = !visible; };
   const status = msg => { q('.nv-pv-status').textContent = msg || ''; };
+  function clearPreview() {
+    q('.nv-pv-preview')?.remove();
+  }
+  function showPreview(img) {
+    clearPreview();
+    if (!img.closest('.homepage-post-card') || !img.complete || !img.naturalWidth) return;
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 1200 / Math.max(img.naturalWidth,img.naturalHeight));
+    canvas.width = Math.max(1,Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1,Math.round(img.naturalHeight * scale));
+    canvas.className = 'nv-pv-preview';
+    canvas.setAttribute('aria-hidden','true');
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(img,0,0,canvas.width,canvas.height);
+    q('.nv-pv-stage').prepend(canvas);
+  }
   function init() {
     if (dialog) return;
     dialog = document.createElement('dialog'); dialog.className='nv-photo-viewer';
     dialog.setAttribute('aria-label','Full photo viewer');
     dialog.innerHTML = '<header class="nv-pv-header"><span class="nv-pv-title">Photo</span><button type="button" data-pv="zoom" aria-label="Zoom photo">＋</button><button type="button" data-pv="close" aria-label="Close photo">×</button></header><div class="nv-pv-stage"><img alt="Full photograph"><button type="button" class="nv-pv-nav nv-pv-prev" data-pv="prev" aria-label="Previous photo">‹</button><button type="button" class="nv-pv-nav nv-pv-next" data-pv="next" aria-label="Next photo">›</button></div><section class="nv-pv-comments" hidden><h3>Post comments</h3><div class="nv-pv-comment-list"></div><form class="nv-pv-form"><input maxlength="1000" aria-label="Write a comment" placeholder="Write a comment…" required><button type="submit">Send</button></form></section><footer><p class="nv-pv-status" role="status" aria-live="polite"></p><div class="nv-pv-actions"><button type="button" data-pv="like" aria-pressed="false" hidden>♡ <span>Like</span></button><button type="button" data-pv="comments" hidden>◌ <span>Comments</span></button><button type="button" data-pv="share" hidden>↗ Share with credit</button><a data-pv="reuse" hidden>↻ Reuse</a><a data-pv="download" hidden>↓ Download</a><a data-pv="signin" href="/auth/login" hidden>Sign in</a></div></footer>';
     document.body.append(dialog);
-    dialog.addEventListener('close', () => { generation++; commentGeneration++; q('.nv-pv-stage img').removeAttribute('src'); current?.focus({preventScroll:true}); });
+    const stage = q('.nv-pv-stage');
+    let start;
+    stage.addEventListener('touchstart', e => {
+      start = null;
+      if (group.length < 2 || e.touches.length !== 1 || stage.classList.contains('zoomed') ||
+          e.target.closest('button') || q('.nv-pv-form input').value.trim()) return;
+      const point = e.touches[0];
+      start = {x:point.clientX, y:point.clientY};
+    }, {passive:true});
+    stage.addEventListener('touchcancel', () => { start = null; });
+    stage.addEventListener('touchend', e => {
+      if (!start) return;
+      const point = e.changedTouches[0];
+      const dx = point.clientX - start.x, dy = point.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < 1.6 * Math.abs(dy)) return;
+      if (e.cancelable) e.preventDefault();
+      open(group[(index + (dx < 0 ? 1 : -1) + group.length) % group.length], true);
+    }, {passive:false});
+    dialog.addEventListener('close', () => { generation++; commentGeneration++; clearPreview(); q('.nv-pv-stage img').removeAttribute('src'); current?.focus({preventScroll:true}); });
     dialog.addEventListener('click', async e => {
       const target = e.target.closest('[data-pv]');
       if (!target) { if(e.target === q('.nv-pv-stage img')) zoom(); return; }
@@ -83,7 +119,16 @@
       catch(_){if(stamp===generation)status('Comment could not be sent. Try again.');}
       finally{button.disabled=false;}
     });
-    q('.nv-pv-stage img').addEventListener('error',()=>status('Photo could not load. Please try again.'));
+    const photo = q('.nv-pv-stage img');
+    photo.addEventListener('load', () => {
+      if (!photo.naturalWidth || !dialog.open) return;
+      clearPreview();
+      status(meta?.download_url?'Download includes a discreet NamVibe signature.':meta?.post_id && !meta.signed_in?'Sign in to interact with photos.':'Full photo · tap to zoom');
+    });
+    photo.addEventListener('error',()=>{
+      if (!photo.hasAttribute('src')) return;
+      status(q('.nv-pv-preview') ? 'Showing the feed preview. Reopen to retry full quality.' : 'Photo could not load. Please try again.');
+    });
   }
   function endpoint(img) {
     if (/^\d+$/.test(img.dataset.nvPhotoId||'')) return '/api/photos/post/'+img.dataset.nvPhotoId;
@@ -92,7 +137,10 @@
   }
   function zoom() {
     const stage=q('.nv-pv-stage'), on=stage.classList.toggle('zoomed');
-    q('[data-pv=zoom]').textContent=on?'−':'＋'; if(!on){stage.scrollTop=0;stage.scrollLeft=0;}
+    q('[data-pv=zoom]').textContent=on?'−':'＋';
+    q('[data-pv=zoom]').setAttribute('aria-pressed', String(on));
+    stage.scrollLeft = on ? (stage.scrollWidth - stage.clientWidth) / 2 : 0;
+    stage.scrollTop = on ? (stage.scrollHeight - stage.clientHeight) / 2 : 0;
   }
   function render() {
     const hasPost=!!meta?.post_id;
@@ -109,7 +157,7 @@
         const btn=card.querySelector('[data-testid="homepage-post-like"]');
         if(btn){btn.setAttribute('aria-pressed',String(!!meta.liked));btn.classList.toggle('post-action--active',!!meta.liked);}
         const stats=card.querySelector('.post-card__stats');
-        if(stats){for(const span of stats.querySelectorAll('span')){if(/^\d+ likes$/.test(span.textContent.trim()))span.textContent=meta.like_count+' likes';if(/^\d+ comments$/.test(span.textContent.trim()))span.textContent=meta.comment_count+' comments';}}
+        if(stats){for(const span of stats.querySelectorAll('span')){if(/^\d+ likes?$/.test(span.textContent.trim()))span.textContent=meta.like_count+(meta.like_count===1?' like':' likes');if(/^\d+ comments?$/.test(span.textContent.trim()))span.textContent=meta.comment_count+(meta.comment_count===1?' comment':' comments');}}
       }
     }
     q('.nv-pv-title').textContent=(meta?.owner?'@'+meta.owner:'Photo')+(group.length>1?' · '+(index+1)+'/'+group.length:'');
@@ -133,20 +181,21 @@
       group=album?Array.from(album.querySelectorAll('img[data-nv-photo-ready]')):[img];
       if(!group.includes(img))group=[img];
     }
-    index=group.indexOf(img);q('.nv-pv-comments').hidden=true;q('.nv-pv-form input').value='';
-    q('.nv-pv-stage').classList.remove('zoomed');q('[data-pv=zoom]').textContent='＋';
+    index=group.indexOf(img);q('.nv-pv-comments').hidden=true;
+    if(!keepGroup) q('.nv-pv-form input').value='';
+    q('.nv-pv-stage').classList.remove('zoomed');q('[data-pv=zoom]').textContent='＋';q('[data-pv=zoom]').setAttribute('aria-pressed','false');
     show('.nv-pv-prev',group.length>1);show('.nv-pv-next',group.length>1);
-    q('.nv-pv-stage img').removeAttribute('src'); render();status('Opening photo…');
+    q('.nv-pv-stage img').removeAttribute('src'); showPreview(img);render();status('Opening photo…');
     if(!dialog.open)dialog.showModal();
     let url=img.dataset.fullSrc||img.currentSrc||img.src;
     const path=endpoint(img);
     if(path) {
       try {const data=await api(path);if(stamp!==generation)return;meta=data;url=data.preview_url||url;render();}
-      catch(_){if(stamp===generation)status('This photo is unavailable.');return;}
+      catch(_){if(stamp===generation){clearPreview();status('This photo is unavailable.');}return;}
     }
     if(stamp!==generation)return;
+    if (q('.nv-pv-preview')) status('Loading full quality…');
     q('.nv-pv-stage img').src=url;
-    status(meta?.download_url?'Download includes a discreet NamVibe signature.':meta?.post_id && !meta.signed_in?'Sign in to interact with photos.':'Full photo · tap to zoom');
   }
   function intercept(e) {
     const img=e.target.closest?.('img[data-nv-photo-ready]');

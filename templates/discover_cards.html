@@ -1,5 +1,10 @@
 {% macro action_icon(action) %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if action=='like' %}<path d="M20 5c-3-3-7-1-8 2-1-3-5-5-8-2-5 5 3 11 8 15 5-4 13-10 8-15z"/>{% elif action=='comments' %}<path d="M21 11a9 9 0 01-9 9H3l2-5a9 9 0 1116-4z"/>{% elif action=='follow' %}<circle cx="9" cy="7" r="4"/><path d="M2 21v-3a7 7 0 0114 0v3M19 8v8m-4-4h8"/>{% else %}<path d="M13 3l9 9-9 9v-6C7 15 4 17 2 21c0-10 5-13 11-13z"/>{% endif %}</svg>{% endmacro %}
-{% for post in posts %}<article class="community-tile" id="post-{{ post.id }}">{% set show_actions=false %}{% set lead_guest_post=loop.first and request.endpoint in ('guest_home_feed','homepage') %}{% include 'home_post_card.html' %}<div class="post-social"><a href="{{ '/posts/' ~ post.id if session.get('user_id') else '/auth/login?next=/posts/' ~ post.id }}">{{ action_icon('like') }}Like</a><a href="/posts/{{ post.id }}">{{ action_icon('comments') }}Comments</a><a href="{{ '/profile/@' ~ post.username if session.get('user_id') else '/auth/login?next=/profile/@' ~ post.username }}">{{ action_icon('follow') }}Follow</a><button data-share-post="{{ post.id }}">{{ action_icon('share') }}Share</button></div></article>{% endfor %}
+{% for post in posts %}<article class="community-tile" id="post-{{ post.id }}">{% set show_actions=false %}{% set lead_guest_post=loop.first and request.endpoint in ('guest_home_feed','homepage') %}{% include 'home_post_card.html' %}<div class="post-social"><a href="{{ '/posts/' ~ post.id if session.get('user_id') else '/auth/login?next=/posts/' ~ post.id }}">{{ action_icon('like') }}Like</a><a href="/posts/{{ post.id }}">{{ action_icon('comments') }}Comments</a><a href="{{ '/profile/@' ~ post.username if session.get('user_id') else '/auth/login?next=/profile/@' ~ post.username }}">{{ action_icon('follow') }}Follow</a><button data-share-post="{{ post.id }}">{{ action_icon('share') }}Share</button></div></article>
+{% if loop.first and guest_official_ads is defined and guest_campaign_first|default(true) %}
+  {% set official_campaigns = guest_official_ads %}
+  {% include 'ads/_official_video_rail.html' %}
+{% endif %}
+{% endfor %}
 
 {% for id,kind,title,caption,mime,published_at in editions %}
 <article class="vibe-frame" id="edition-{{ id }}" data-edition="{{ id }}">
